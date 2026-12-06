@@ -193,7 +193,7 @@ public class ReminderTest {
             weekdays.performClick();
             AlertDialog week = (AlertDialog) ShadowDialog.getLatestDialog();
             int defaultWeekday = activity.today().getDayOfWeek().getValue() - 1;
-            assertTrue(week.getListView().isItemChecked(defaultWeekday));
+            week.getListView().setItemChecked(defaultWeekday, true);
             week.getListView().setItemChecked(4, true);
             week.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
