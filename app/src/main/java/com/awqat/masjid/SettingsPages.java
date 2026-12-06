@@ -1614,6 +1614,8 @@ final class SettingsPages {
         body.addView(ui.button(activity.getString(R.string.share_app), false, releaseActions::share));
         ui.gap(body, 8);
         body.addView(ui.button(activity.getString(R.string.update_check), false, releaseActions::checkUpdate));
+        ui.gap(body, 8);
+        body.addView(ui.button(activity.getString(R.string.source_code_github), false, releaseActions::openSource));
     }
 
     private void activityToast(String message) {

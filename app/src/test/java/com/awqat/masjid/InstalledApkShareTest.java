@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.view.View;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -26,6 +27,7 @@ import org.robolectric.shadows.ShadowAlertDialog;
 
 import java.io.FileNotFoundException;
 import java.nio.file.Files;
+import java.util.ArrayList;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
@@ -105,5 +107,48 @@ public final class InstalledApkShareTest {
                     share.getStringExtra(Intent.EXTRA_TEXT));
             assertNull(share.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class));
         }
+    }
+
+    @Test public void sourceLinksShareAndOpenTheRepository() {
+        String source = "https://github.com/itachitama2020/wa-aqimu-al-salah";
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            new ReleaseActions(activity, activity.ui::showDialog).share();
+            var menu = ShadowAlertDialog.getLatestAlertDialog().getListView();
+            assertEquals(activity.getString(R.string.share_source_link), menu.getAdapter().getItem(2));
+            menu.performItemClick(menu.getAdapter().getView(2, null, menu), 2, menu.getItemIdAtPosition(2));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+            Intent chooser = Shadows.shadowOf(activity).getNextStartedActivity();
+            assertNotNull(chooser);
+            assertEquals(Intent.ACTION_CHOOSER, chooser.getAction());
+            Intent share = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+            assertNotNull(share);
+            assertEquals(Intent.ACTION_SEND, share.getAction());
+            assertEquals("text/plain", share.getType());
+            assertEquals(source, share.getStringExtra(Intent.EXTRA_TEXT));
+
+            activity.openTab(3);
+            clickText(activity, R.string.about_app);
+            clickText(activity, R.string.source_code_github);
+            Intent browse = Shadows.shadowOf(activity).getNextStartedActivity();
+            assertNotNull(browse);
+            assertEquals(Intent.ACTION_VIEW, browse.getAction());
+            assertEquals(source, browse.getDataString());
+        }
+    }
+
+    private static void clickText(MainActivity activity, int text) {
+        var matches = new ArrayList<View>();
+        activity.getWindow().getDecorView().findViewsWithText(matches, activity.getString(text), View.FIND_VIEWS_WITH_TEXT);
+        for (View match : matches) {
+            for (View view = match; view != null; view = view.getParent() instanceof View parent ? parent : null) {
+                if (view.isClickable()) {
+                    assertTrue(view.performClick());
+                    return;
+                }
+            }
+        }
+        throw new AssertionError(activity.getString(text));
     }
 }

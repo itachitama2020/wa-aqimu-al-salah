@@ -68,6 +68,10 @@
     <string name="update_retry">Try again</string>
     <string name="update_failed">Could not check for updates. Check your connection and try again.</string>
     <string name="update_browser_unavailable">Could not open the download link.</string>
+    <string name="share_source_link">Share source code link</string>
+    <string name="source_code">Source code</string>
+    <string name="source_code_github">Source code on GitHub</string>
+    <string name="source_browser_unavailable">Could not open the source code link.</string>
     <string name="appwidget_description">Today’s prayer times on your home screen</string>
     <string name="widget_countdown">Next prayer</string>
     <string name="widget_clock">Clock and prayer</string>

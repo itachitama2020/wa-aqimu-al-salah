@@ -35,12 +35,16 @@ final class ReleaseActions {
     void share() {
         String[] options = {
             activity.getString(R.string.share_installer),
-            activity.getString(R.string.share_latest_link)
+            activity.getString(R.string.share_latest_link),
+            activity.getString(R.string.share_source_link)
         };
         show.accept(new AlertDialog.Builder(activity).setTitle(R.string.share_app)
                 .setItems(options, (dialog, choice) -> {
-                    if (choice == 0) shareInstaller();
-                    else shareLatest();
+                    switch (choice) {
+                        case 0 -> shareInstaller();
+                        case 1 -> shareLink(releases == null ? null : releases.latestDownloadUrl(), R.string.share_latest_link);
+                        case 2 -> shareLink(releases == null ? null : releases.projectUrl(), R.string.share_source_link);
+                    }
                 }).setNegativeButton(android.R.string.cancel, null).create());
     }
 
@@ -54,16 +58,24 @@ final class ReleaseActions {
                 R.string.share_app_no_receiver);
     }
 
-    private void shareLatest() {
-        if (releases == null) {
+    private void shareLink(String url, int label) {
+        if (url == null) {
             activity.toast(activity.getString(R.string.release_link_unavailable));
             return;
         }
         Intent share = new Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, releases.latestDownloadUrl());
-        launch(Intent.createChooser(share, activity.getString(R.string.share_latest_link)),
+                .putExtra(Intent.EXTRA_TEXT, url);
+        launch(Intent.createChooser(share, activity.getString(label)),
                 R.string.share_link_no_receiver);
+    }
+
+    void openSource() {
+        if (releases == null) {
+            activity.toast(activity.getString(R.string.release_link_unavailable));
+            return;
+        }
+        launch(new Intent(Intent.ACTION_VIEW, Uri.parse(releases.projectUrl())), R.string.source_browser_unavailable);
     }
 
     void checkUpdate() {
@@ -113,7 +125,8 @@ final class ReleaseActions {
         activeCheck = null;
         if (activity.isDestroyed() || activity.isFinishing() || checking == null || !checking.isShowing()) return;
         checking.dismiss();
-        AlertDialog.Builder detail = new AlertDialog.Builder(activity).setTitle(R.string.update_title);
+        AlertDialog.Builder detail = new AlertDialog.Builder(activity).setTitle(R.string.update_title)
+                .setNeutralButton(R.string.source_code, (dialog, which) -> openSource());
         if (result.version != null) {
             String version = "\u2066" + DisplayFormat.digits(result.version) + "\u2069";
             detail.setMessage(activity.getString(R.string.update_available, version))

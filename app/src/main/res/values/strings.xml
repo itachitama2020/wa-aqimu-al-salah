@@ -70,6 +70,10 @@
     <string name="update_retry">إعادة المحاولة</string>
     <string name="update_failed">تعذّر التحقق من التحديث. تحقّق من اتصالك بالإنترنت وحاول مجددًا.</string>
     <string name="update_browser_unavailable">تعذّر فتح رابط التحميل.</string>
+    <string name="share_source_link">إرسال رابط الكود المصدري</string>
+    <string name="source_code">الكود المصدري</string>
+    <string name="source_code_github">الكود المصدري على GitHub</string>
+    <string name="source_browser_unavailable">تعذّر فتح رابط الكود المصدري.</string>
     <string name="appwidget_description">مواقيت اليوم على الشاشة الرئيسية</string>
     <string name="widget_countdown">الصلاة القادمة</string>
     <string name="widget_clock">الساعة والصلاة</string>
