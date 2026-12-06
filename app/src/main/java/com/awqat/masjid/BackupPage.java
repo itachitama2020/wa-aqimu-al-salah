@@ -209,7 +209,10 @@ final class BackupPage {
     }
 
     void cancelPendingRestore() {
-        if (content != null) backups.cancelRestore();
+        if (content != null) {
+            pendingConsent = null;
+            backups.cancelRestore();
+        }
     }
 
     private String date(long date) {

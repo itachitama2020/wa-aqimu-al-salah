@@ -146,6 +146,11 @@ final class DriveBackups {
         begin();
         try {
             authorization.request(result -> main.post(() -> {
+                if (action == CloudAction.RESTORE && candidate == null) {
+                    finish(0);
+                    resume();
+                    return;
+                }
                 if (result != null && result.token != null) {
                     cloudWork(action, result.token);
                 } else if (result != null && result.consent != null && prompt != null && !discardInspection) {
@@ -435,6 +440,12 @@ final class DriveBackups {
     }
 
     private void finishRestore(Candidate selected, BackupArchive.Restored restored, long startGeneration) {
+        if (candidate != selected) {
+            if (restored != null) worker.execute(() -> BackupArchive.discard(restored.folder));
+            finish(0);
+            resume();
+            return;
+        }
         if (restored == null || !selected.header.revision.equals(restored.header.revision) || startGeneration != generation) {
             if (restored != null) worker.execute(() -> BackupArchive.discard(restored.folder));
             finish(R.string.backup_read_failed);

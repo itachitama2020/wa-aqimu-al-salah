@@ -117,6 +117,23 @@ public final class CloudDriveBackupTest {
         assertEquals("Pending change", new AppSettings(context).city);
     }
 
+    @Test public void leavingDuringRestoreKeepsTheCurrentData() throws Exception {
+        city("Cloud settings");
+        drive.record = drive.metadata("existing", BackupArchive.write(context, drive.archive));
+        city("Local settings");
+        action(DriveBackups.CloudAction.LINK);
+        assertNotNull(backups.candidate());
+
+        drive.afterDownload = backups::cancelRestore;
+        action(DriveBackups.CloudAction.RESTORE);
+        assertFalse(backups.busy());
+        assertNull(backups.candidate());
+        assertEquals(0, backups.restoreCount());
+        assertEquals("Local settings", new AppSettings(context).city);
+        passDebounce();
+        assertEquals(0, drive.writes);
+    }
+
     private void city(String name) {
         AppSettings settings = new AppSettings(context);
         settings.city = name;
@@ -142,6 +159,7 @@ public final class CloudDriveBackupTest {
         String account = "initial";
         int creates;
         int writes;
+        Runnable afterDownload = () -> {};
 
         FakeDrive(File archive) { this.archive = archive; }
 
@@ -157,6 +175,7 @@ public final class CloudDriveBackupTest {
         @Override public String newId() { return "remote-id"; }
         @Override public void download(DriveAppData.Record expected, File destination) throws IOException {
             Files.copy(archive.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            afterDownload.run();
         }
         @Override public DriveAppData.Record create(String id, File file, BackupArchive.Header header) throws IOException {
             creates++;
