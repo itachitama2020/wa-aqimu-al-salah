@@ -2,7 +2,8 @@
 param(
     [string]$JavaHome = $env:JAVA_HOME,
     [string]$AndroidSdk = $env:ANDROID_HOME,
-    [string]$Output
+    [string]$Output,
+    [switch]$WithoutGoogleDrive
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +20,7 @@ $versionCode = [regex]::Match($buildConfig, '(?m)^\s*versionCode\s+(\d+)').Group
 $versionName = [regex]::Match($buildConfig, "(?m)^\s*versionName\s+'([^']+)'").Groups[1].Value
 if (!$versionCode -or !$versionName) { throw 'The application version was not found in app/build.gradle.' }
 $artifacts = Join-Path $project 'artifacts'
-$releaseName = "wa-aqimu-al-salah-$versionName.apk"
+$releaseName = if ($WithoutGoogleDrive) { "wa-aqimu-al-salah-$versionName-local.apk" } else { "wa-aqimu-al-salah-$versionName.apk" }
 if (!$Output) { $Output = Join-Path $artifacts $releaseName }
 $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) ('awqat-build-' + [Guid]::NewGuid().ToString('N'))
@@ -50,6 +51,31 @@ function Remove-OlderApkReleases([string]$ArtifactsDirectory) {
 New-Item -Path $stage -ItemType Directory | Out-Null
 Push-Location -LiteralPath $stage
 try {
+    if (!$WithoutGoogleDrive) {
+        $gradleInputs = @('app','gradle','gradlew.bat','build.gradle','settings.gradle','gradle.properties')
+        foreach ($item in $gradleInputs) {
+            if ($item -eq 'app') {
+                New-Item -Path 'app' -ItemType Directory | Out-Null
+                Copy-Item -LiteralPath (Join-Path $project 'app/src'), (Join-Path $project 'app/build.gradle') -Destination 'app' -Recurse
+            } else {
+                Copy-Item -LiteralPath (Join-Path $project $item) -Destination . -Recurse
+            }
+        }
+        $previousJavaHome = $env:JAVA_HOME
+        $previousSdkHome = $env:ANDROID_HOME
+        $previousSdkRoot = $env:ANDROID_SDK_ROOT
+        try {
+            $env:JAVA_HOME = $JavaHome
+            $env:ANDROID_HOME = $AndroidSdk
+            $env:ANDROID_SDK_ROOT = $AndroidSdk
+            Invoke-Checked (Join-Path $stage 'gradlew.bat') @('--no-daemon', ':app:assembleRelease')
+        } finally {
+            $env:JAVA_HOME = $previousJavaHome
+            $env:ANDROID_HOME = $previousSdkHome
+            $env:ANDROID_SDK_ROOT = $previousSdkRoot
+        }
+        Copy-Item -LiteralPath 'app/build/outputs/apk/release/app-release-unsigned.apk' -Destination 'unsigned.apk'
+    } else {
     $main = Join-Path $project 'app/src/main'
     Copy-Item -LiteralPath (Join-Path $main 'java'), (Join-Path $main 'res') -Destination . -Recurse
     Copy-Item -LiteralPath $jar -Destination 'android.jar'
@@ -70,7 +96,7 @@ try {
     Invoke-Checked (Join-Path $JavaHome 'bin/javac.exe') @(
         '-encoding','UTF-8','--release','17','-cp','android.jar','-d','classes','@sources.txt')
     Invoke-Checked (Join-Path $JavaHome 'bin/jar.exe') @('--create','--file','classes.jar','-C','classes','.')
-    Copy-Item -LiteralPath (Join-Path $tools 'lib/d8.jar'), (Join-Path $tools 'lib/apksigner.jar') -Destination .
+    Copy-Item -LiteralPath (Join-Path $tools 'lib/d8.jar') -Destination .
     Invoke-Checked (Join-Path $JavaHome 'bin/java.exe') @(
         '-cp','d8.jar','com.android.tools.r8.D8','--lib','android.jar','--min-api','26','--release',
         '--output','dex','classes.jar')
@@ -84,6 +110,8 @@ try {
                 $apk, $_.FullName, $_.Name, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
         }
     } finally { $apk.Dispose() }
+    }
+    Copy-Item -LiteralPath (Join-Path $tools 'lib/apksigner.jar') -Destination .
     Invoke-Checked (Join-Path $tools 'zipalign.exe') @('-f','-P','16','4','unsigned.apk','aligned.apk')
 
     if (Test-Path -LiteralPath $keyPath) {
@@ -105,7 +133,7 @@ try {
     New-Item -Path (Split-Path $Output -Parent) -ItemType Directory -Force | Out-Null
     Copy-Item -LiteralPath 'awqat.apk' -Destination $Output -Force
     Get-Item -LiteralPath $Output
-    if ((Split-Path $Output -Leaf) -eq $releaseName -and
+    if (!$WithoutGoogleDrive -and (Split-Path $Output -Leaf) -eq $releaseName -and
             (Split-Path $Output -Parent) -eq $artifacts) {
         Remove-OlderApkReleases $artifacts
     }

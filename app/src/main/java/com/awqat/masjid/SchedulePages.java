@@ -7,13 +7,16 @@ import static com.awqat.masjid.Ui.*;
 
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
+import android.content.Context;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.method.DigitsKeyListener;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
@@ -32,9 +35,11 @@ import java.time.format.TextStyle;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 final class SchedulePages {
     private enum ViewMode { CALENDAR, TIMETABLE, EVENTS }
+    private static final int MONTH_SWIPE_DISTANCE_DP = 48;
     private static final DayOfWeek[] WEEK = {DayOfWeek.SUNDAY, DayOfWeek.MONDAY,
         DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY};
     private static final String[] WEEK_LABELS = {"الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"};
@@ -112,13 +117,14 @@ final class SchedulePages {
         }
         LocalDate first = monthStart(focus);
         LocalDate after = monthEnd(first);
-        LinearLayout month = ui.card(page);
+        MonthSwipeCard month = new MonthSwipeCard(activity, ui.dp(MONTH_SWIPE_DISTANCE_DP),
+                next -> moveCalendarMonth(first, after, next));
+        month.setBackground(ui.cardSurface());
+        month.setClipToOutline(true);
+        page.addView(month, new LinearLayout.LayoutParams(MATCH, WRAP));
         ui.pad(month, 7, 8, 10);
         LinearLayout heading = ui.row();
-        TextView previous = ui.quietButton(L10n.previousArrow(), () -> {
-            focus = first.minusDays(1);
-            activity.render(false);
-        });
+        TextView previous = ui.quietButton(L10n.previousArrow(), () -> moveCalendarMonth(first, after, false));
         previous.setContentDescription(tr("الشهر السابق"));
         previous.setTextSize(25);
         heading.addView(previous, new LinearLayout.LayoutParams(ui.dp(48), WRAP));
@@ -133,10 +139,7 @@ final class SchedulePages {
         source.setGravity(Gravity.CENTER);
         label.addView(source);
         ui.weighted(heading, label);
-        TextView next = ui.quietButton(L10n.nextArrow(), () -> {
-            focus = after;
-            activity.render(false);
-        });
+        TextView next = ui.quietButton(L10n.nextArrow(), () -> moveCalendarMonth(first, after, true));
         next.setContentDescription(tr("الشهر التالي"));
         next.setTextSize(25);
         heading.addView(next, new LinearLayout.LayoutParams(ui.dp(48), WRAP));
@@ -174,6 +177,78 @@ final class SchedulePages {
         ui.gap(page, 9);
         page.addView(ui.button(tr("إضافة تذكير لهذا اليوم"), false, () -> reminderEditor(null, focus, !hijriMode)));
         activity.note(page, tr(settings.calendar.description));
+    }
+
+    private void moveCalendarMonth(LocalDate first, LocalDate after, boolean next) {
+        focus = next ? after : first.minusDays(1);
+        activity.render(false);
+    }
+
+    static final class MonthSwipeCard extends LinearLayout {
+        private enum Gesture { UNDECIDED, HORIZONTAL, OTHER }
+        private static final int MINIMUM_SLOP_MULTIPLIER = 3;
+        private static final float MINIMUM_HORIZONTAL_SLOPE = 1.25f;
+
+        private final int touchSlop;
+        private final int minimumDistance;
+        private final Consumer<Boolean> changeMonth;
+        private float downX;
+        private float downY;
+        private Gesture gesture = Gesture.OTHER;
+
+        MonthSwipeCard(Context context, int minimumDistance, Consumer<Boolean> changeMonth) {
+            super(context);
+            touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            this.minimumDistance = Math.max(minimumDistance, MINIMUM_SLOP_MULTIPLIER * touchSlop);
+            this.changeMonth = changeMonth;
+            setOrientation(VERTICAL);
+            setLayoutDirection(L10n.layout());
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            track(event);
+            return gesture == Gesture.HORIZONTAL;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            track(event);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                float distance = event.getX() - downX;
+                float verticalDistance = event.getY() - downY;
+                boolean swipe = gesture == Gesture.HORIZONTAL && Math.abs(distance) >= minimumDistance
+                        && Math.abs(distance) > Math.abs(verticalDistance);
+                gesture = Gesture.OTHER;
+                if (swipe) changeMonth.accept(getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? distance > 0 : distance < 0);
+            }
+            // When a swipe begins on the empty part of the grid there is no child touch target.
+            return true;
+        }
+
+        private void track(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = event.getX();
+                    downY = event.getY();
+                    gesture = Gesture.UNDECIDED;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (gesture != Gesture.UNDECIDED) break;
+                    float horizontal = Math.abs(event.getX() - downX);
+                    float vertical = Math.abs(event.getY() - downY);
+                    if (vertical > touchSlop && vertical >= horizontal) {
+                        gesture = Gesture.OTHER;
+                    } else if (horizontal > touchSlop && horizontal > MINIMUM_HORIZONTAL_SLOPE * vertical) {
+                        gesture = Gesture.HORIZONTAL;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    break;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                case MotionEvent.ACTION_CANCEL:
+                    gesture = Gesture.OTHER;
+                    break;
+                default: break;
+            }
+        }
     }
 
     void openEvents() {

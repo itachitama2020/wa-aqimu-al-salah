@@ -74,7 +74,6 @@ final class SettingsPages {
     private Bundle draftBaseline;
     private boolean draftDirty;
     private final ArrayList<String> draftVoiceRemovals = new ArrayList<>();
-    private Boolean draftBackupAutomatic;
     private boolean generalPage;
     private Prayer prayerPage;
     private Integer directPrayerOffset;
@@ -99,8 +98,8 @@ final class SettingsPages {
         state.putBoolean("settingsGeneralPage", generalPage);
         state.putBoolean("settingsLocationPermissionPending", locationPermissionPending);
         if (section != null) state.putString("settingsSection", section.name());
-        if (draftBaseline != null && draftDirty) {
-            Bundle changes = settings.draftChanges(draftBaseline);
+        Bundle changes = settingsChanges();
+        if (!changes.isEmpty()) {
             Bundle original = new Bundle(draftBaseline);
             for (String key : new ArrayList<>(original.keySet())) {
                 if (!changes.containsKey(key)) original.remove(key);
@@ -108,7 +107,6 @@ final class SettingsPages {
             state.putBundle("settingsBaseline", original);
             state.putBundle("settingsDraft", changes);
             state.putStringArrayList("settingsDraftVoiceRemovals", new ArrayList<>(draftVoiceRemovals));
-            if (draftBackupAutomatic != null) state.putBoolean("settingsDraftBackupAutomatic", draftBackupAutomatic);
         }
         if (prayerPage != null) state.putString("settingsPrayerPage", prayerPage.name());
         if (pendingRecording != null) state.putString("settingsPendingRecording", pendingRecording.name());
@@ -132,7 +130,7 @@ final class SettingsPages {
         if (section != null) beginDraft();
         Bundle draft = state.getBundle("settingsDraft");
         Bundle baseline = state.getBundle("settingsBaseline");
-        if (draft != null && baseline != null) {
+        if (draft != null && baseline != null && draftBaseline != null) {
             Bundle restored = settings.snapshot();
             restored.putAll(draft);
             settings.restoreSnapshot(restored);
@@ -140,9 +138,6 @@ final class SettingsPages {
             draftDirty = true;
             ArrayList<String> removals = state.getStringArrayList("settingsDraftVoiceRemovals");
             if (removals != null) draftVoiceRemovals.addAll(removals);
-            if (state.containsKey("settingsDraftBackupAutomatic")) {
-                draftBackupAutomatic = state.getBoolean("settingsDraftBackupAutomatic");
-            }
         }
         pendingRecording = readPrayer(state.getString("settingsPendingRecording", "all"));
         recordingPending = state.getBoolean("settingsRecordingPending");
@@ -207,11 +202,7 @@ final class SettingsPages {
             return;
         }
         if (section == Section.BACKUP) {
-            activity.backupPage.render(page, this::goBack, draftBackupAutomatic, automatic -> {
-                draftBackupAutomatic = activity.backupPage.savedMode() == automatic ? null : automatic;
-                markDraftChanged();
-                activity.render(false);
-            });
+            activity.backupPage.render(page, this::goBack);
             return;
         }
         if (section == null) {
@@ -408,7 +399,9 @@ final class SettingsPages {
     }
 
     private void beginDraft() {
-        if (section != null && section != Section.ABOUT) draftBaseline = settings.snapshot();
+        if (section != null && section != Section.ABOUT && section != Section.BACKUP) {
+            draftBaseline = settings.snapshot();
+        }
     }
 
     boolean hasSettingsDraft() {
@@ -420,7 +413,15 @@ final class SettingsPages {
     }
 
     boolean canSaveSection() {
-        return hasSettingsDraft() && (!settings.settingsLocked || section == Section.LOCK);
+        return (!settings.settingsLocked || section == Section.LOCK) && hasUnsavedChanges();
+    }
+
+    private Bundle settingsChanges() {
+        return draftBaseline != null && draftDirty ? settings.draftChanges(draftBaseline) : Bundle.EMPTY;
+    }
+
+    private boolean hasUnsavedChanges() {
+        return !settingsChanges().isEmpty();
     }
 
     void markDraftChanged() {
@@ -429,19 +430,15 @@ final class SettingsPages {
 
     void saveSection() {
         if (!canSaveSection()) return;
-        if (draftDirty) {
-            settings.saveChanges(draftBaseline);
-            if (draftBackupAutomatic != null) activity.backupPage.saveMode(draftBackupAutomatic);
-            settings.reload();
-            for (String path : draftVoiceRemovals) {
-                if (!settings.voices.containsKey(path)) removeVoiceFile(path);
-            }
-            draftVoiceRemovals.clear();
-            draftBackupAutomatic = null;
-            draftDirty = false;
-            beginDraft();
-            activity.applySavedSection();
+        settings.saveChanges(draftBaseline);
+        settings.reload();
+        for (String path : draftVoiceRemovals) {
+            if (!settings.voices.containsKey(path)) removeVoiceFile(path);
         }
+        draftVoiceRemovals.clear();
+        draftDirty = false;
+        beginDraft();
+        activity.applySavedSection();
         activityToast(activity.getString(R.string.settings_saved));
     }
 
@@ -456,9 +453,7 @@ final class SettingsPages {
     }
 
     private void resolveDraft(Runnable proceed) {
-        boolean unsaved = draftDirty &&
-                (draftBackupAutomatic != null || !settings.draftChanges(draftBaseline).isEmpty());
-        if (!unsaved) {
+        if (!hasUnsavedChanges()) {
             clearDraft();
             proceed.run();
             return;
@@ -496,7 +491,6 @@ final class SettingsPages {
         draftBaseline = null;
         draftDirty = false;
         draftVoiceRemovals.clear();
-        draftBackupAutomatic = null;
     }
 
     void endDraftForRestoredBackup() {
@@ -756,6 +750,7 @@ final class SettingsPages {
                 } else if (settings.adjustPrayerOffset(prayer, step)) {
                     markDraftChanged();
                     update.accept(settings.prayerOffset(prayer));
+                    activity.updateSettingsSave();
                 }
                 refreshTime.run();
             };

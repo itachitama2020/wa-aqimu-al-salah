@@ -1,0 +1,197 @@
+package com.awqat.masjid;
+
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+
+import java.time.LocalDate;
+import java.util.function.Predicate;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 36, qualifiers = "ar-rIQ-w384dp-h823dp-xhdpi")
+public class CalendarSwipeTest {
+    @Test public void arabicRightSwipeAdvancesAndRotationKeepsTheMonth() {
+        try (var calendar = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = calendar.get();
+            activity.openTab(1);
+            tapText(activity, "ميلادي");
+            LocalDate original = activity.today();
+            LocalDate nextMonth = original.withDayOfMonth(1).plusMonths(1);
+
+            dragMonth(activity, 1);
+            assertSelectedDate(activity, nextMonth);
+            calendar.recreate();
+            activity = calendar.get();
+            assertSelectedDate(activity, nextMonth);
+
+            dragMonth(activity, -1);
+            assertSelectedDate(activity, nextMonth.minusDays(1));
+        }
+    }
+
+    @Test public void englishLeftSwipeAndNextArrowNavigateInTheSameDirection() {
+        AppSettings saved = new AppSettings(RuntimeEnvironment.getApplication());
+        saved.english = true;
+        saved.save();
+
+        try (var calendar = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = calendar.get();
+            activity.openTab(1);
+            tapText(activity, "Gregorian");
+            LocalDate firstOfMonth = activity.today().withDayOfMonth(1);
+
+            dragMonth(activity, -1);
+            assertSelectedDate(activity, firstOfMonth.plusMonths(1));
+            tapArrow(activity, "Next month");
+            assertSelectedDate(activity, firstOfMonth.plusMonths(2));
+            tapArrow(activity, "Previous month");
+            assertSelectedDate(activity, firstOfMonth.plusMonths(2).minusDays(1));
+        }
+    }
+
+    @Test public void hijriSwipeUsesTheSelectedHijriCalendarBoundaries() {
+        try (var calendar = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = calendar.get();
+            activity.openTab(1);
+            AppSettings settings = activity.settings;
+            HijriEngine.Date current = HijriEngine.date(activity.today(), settings.calendar, settings.hijriAdjustment);
+            int targetYear = current.month == 12 ? current.year + 1 : current.year;
+            int targetMonth = current.month % 12 + 1;
+            LocalDate firstOfNextMonth = HijriEngine.gregorian(targetYear, targetMonth, 1,
+                    settings.calendar, settings.hijriAdjustment);
+
+            dragMonth(activity, 1);
+            assertSelectedDate(activity, firstOfNextMonth);
+        }
+    }
+
+    @Test public void aShortHorizontalDragDoesNotChangeTheMonthAndARealTapSelectsTheDay() {
+        try (var calendar = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = calendar.get();
+            activity.openTab(1);
+            tapText(activity, "ميلادي");
+            View month = measureMonth(activity);
+            float centerX = month.getWidth() / 2f;
+            float centerY = month.getHeight() / 2f;
+            float shortDrag = ViewConfiguration.get(activity).getScaledTouchSlop() * 2.5f;
+            drag(month, centerX, centerY, centerX + shortDrag, centerY);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertSelectedDate(activity, activity.today());
+
+            month = measureMonth(activity);
+            LocalDate picked = activity.today().withDayOfMonth(activity.today().getDayOfMonth() == 12 ? 15 : 12);
+            String date = DisplayFormat.gregorianLabel(picked);
+            View selectedCell = locate(month, view -> view.getContentDescription() != null
+                    && view.getContentDescription().toString().contains(date));
+            assertNotNull(selectedCell);
+            View row = (View) selectedCell.getParent();
+            float x = row.getLeft() + selectedCell.getLeft() + selectedCell.getWidth() / 2f;
+            float y = row.getTop() + selectedCell.getTop() + selectedCell.getHeight() / 2f;
+            long started = SystemClock.uptimeMillis();
+            touch(month, started, started, MotionEvent.ACTION_DOWN, x, y);
+            touch(month, started, started + 20, MotionEvent.ACTION_UP, x, y);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertSelectedDate(activity, picked);
+        }
+    }
+
+    @Test public void verticalGestureStillScrollsPastTheCalendarWithoutChangingItsMonth() {
+        try (var calendar = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = calendar.get();
+            activity.openTab(1);
+            View month = measureMonth(activity);
+            ScrollView scroll = (ScrollView) month.getParent().getParent();
+            float startX = month.getLeft() + month.getWidth() / 2f;
+            float startY = month.getTop() + month.getHeight() / 2f;
+            drag(scroll, startX, startY, startX + 4, startY - 260);
+            assertTrue(scroll.getScrollY() > 0);
+            assertSelectedDate(activity, activity.today());
+        }
+    }
+
+    private static void dragMonth(MainActivity activity, int direction) {
+        View month = measureMonth(activity);
+        View scroll = (View) month.getParent().getParent();
+        float x = month.getLeft() + month.getWidth() / 2f;
+        float y = month.getTop() + month.getHeight() / 2f;
+        drag(scroll, x, y, x + direction * month.getWidth() / 3f, y + 4);
+    }
+
+    private static void drag(View view, float fromX, float fromY, float toX, float toY) {
+        long started = SystemClock.uptimeMillis();
+        touch(view, started, started, MotionEvent.ACTION_DOWN, fromX, fromY);
+        for (int fraction = 1; fraction <= 3; fraction++) {
+            touch(view, started, started + fraction * 35L, MotionEvent.ACTION_MOVE,
+                    fromX + fraction * (toX - fromX) / 4, fromY + fraction * (toY - fromY) / 4);
+        }
+        touch(view, started, started + 140, MotionEvent.ACTION_UP, toX, toY);
+    }
+
+    private static void touch(View view, long started, long at, int action, float x, float y) {
+        MotionEvent event = MotionEvent.obtain(started, at, action, x, y, 0);
+        try {
+            view.dispatchTouchEvent(event);
+        } finally {
+            event.recycle();
+        }
+    }
+
+    private static void tapText(MainActivity activity, String title) {
+        View button = locate(content(activity), view -> view instanceof TextView text && title.contentEquals(text.getText()));
+        assertNotNull(title, button);
+        assertTrue(button.performClick());
+    }
+
+    private static void tapArrow(MainActivity activity, String label) {
+        View button = locate(content(activity), view -> label.equals(view.getContentDescription()));
+        assertNotNull(label, button);
+        assertTrue(button.performClick());
+    }
+
+    private static void assertSelectedDate(MainActivity activity, LocalDate selected) {
+        String date = DisplayFormat.gregorianLabel(selected);
+        assertNotNull(date, locate(content(activity), view -> view instanceof TextView text && date.contentEquals(text.getText())));
+    }
+
+    private static View content(MainActivity activity) {
+        return activity.findViewById(android.R.id.content);
+    }
+
+    private static View measureMonth(MainActivity activity) {
+        View root = content(activity);
+        root.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 720, 1100);
+        SchedulePages.MonthSwipeCard month = (SchedulePages.MonthSwipeCard)
+                locate(root, SchedulePages.MonthSwipeCard.class::isInstance);
+        assertNotNull(month);
+        return month;
+    }
+
+    private static View locate(View view, Predicate<View> predicate) {
+        if (predicate.test(view)) return view;
+        if (view instanceof ViewGroup children) {
+            for (int index = 0; index < children.getChildCount(); index++) {
+                View found = locate(children.getChildAt(index), predicate);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+}

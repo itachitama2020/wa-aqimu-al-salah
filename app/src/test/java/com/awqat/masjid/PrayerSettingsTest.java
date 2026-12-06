@@ -311,10 +311,11 @@ public class PrayerSettingsTest {
             assertNull(findView(content(activity), Switch.class::isInstance));
 
             tapText(activity, "المظهر واللغة");
-            assertFixedSave(activity);
+            assertNoVisibleSave(activity);
             tapText(activity, "تنسيق الساعة");
             selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "٢٤ ساعة");
             assertNotNull(findText(content(activity), "٢٤ ساعة"));
+            assertFixedSave(activity);
             assertFalse(new AppSettings(activity).use24Hour);
             controller.recreate();
             activity = controller.get();
@@ -351,6 +352,7 @@ public class PrayerSettingsTest {
             AppSettings persisted = new AppSettings(activity);
             assertTrue(persisted.use24Hour);
             assertEquals("مدينة محفوظة من جلسة أخرى", persisted.city);
+            assertNoVisibleSave(activity);
 
             activity.openTab(0);
             tapText(activity, "العصر");
@@ -359,6 +361,43 @@ public class PrayerSettingsTest {
             AppSettings afterPrayerEdit = new AppSettings(activity);
             assertEquals(1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
             assertEquals("مدينة محفوظة من جلسة أخرى", afterPrayerEdit.city);
+        }
+    }
+
+    @Test public void saveFooterReflectsOnlyRealSettingsChanges() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "المظهر واللغة");
+            assertNoVisibleSave(activity);
+            tapText(activity, "تنسيق الساعة");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "١٢ ساعة");
+            assertNoVisibleSave(activity);
+            tapText(activity, "تنسيق الساعة");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "٢٤ ساعة");
+            assertFixedSave(activity);
+            tapText(activity, "تنسيق الساعة");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "١٢ ساعة");
+            assertNoVisibleSave(activity);
+            activity.onBackPressed();
+            assertNotNull(findAction(content(activity), "المظهر واللغة"));
+
+            tapText(activity, "إعدادات الصلوات");
+            assertNoVisibleSave(activity);
+            tapText(activity, "كل الصلوات");
+            assertNoVisibleSave(activity);
+            View plus = findAction(content(activity), "+");
+            assertNotNull(plus);
+            assertTrue(plus.performClick());
+            assertFixedSave(activity);
+            assertSame(plus, findAction(content(activity), "+"));
+            tapText(activity, "−");
+            assertNoVisibleSave(activity);
+            tapText(activity, "+");
+            assertFixedSave(activity);
+            tapText(activity, "حفظ");
+            assertNoVisibleSave(activity);
+            assertEquals(1, new AppSettings(activity).allPrayerOffset);
         }
     }
 
@@ -410,6 +449,66 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void backupModeAppliesImmediatelyWithoutAddingASettingsSaveAction() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("drive_backup", Context.MODE_PRIVATE)
+                .edit().clear().apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.backup_settings));
+            assertTrue(DriveBackups.get(activity).automatic());
+            assertNoVisibleSave(activity);
+            tapText(activity, activity.getString(R.string.backup_auto));
+            assertNoVisibleSave(activity);
+            tapText(activity, activity.getString(R.string.backup_manual));
+            assertFalse(DriveBackups.get(activity).automatic());
+            assertNoVisibleSave(activity);
+            tapText(activity, activity.getString(R.string.backup_auto));
+            assertTrue(DriveBackups.get(activity).automatic());
+            assertNoVisibleSave(activity);
+            tapText(activity, activity.getString(R.string.backup_manual));
+            controller.recreate();
+            activity = controller.get();
+            assertFalse(DriveBackups.get(activity).automatic());
+            assertNoVisibleSave(activity);
+        }
+    }
+
+    @Test public void linkedBackupHasOneSaveActionOnlyWhenManualAndDirty() {
+        Context context = RuntimeEnvironment.getApplication();
+        var backupState = context.getSharedPreferences("drive_backup", Context.MODE_PRIVATE);
+        backupState.edit().clear().putString("document", "content://backup.test/linked")
+                .putBoolean("automatic", false).apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.backup_settings));
+            assertNoVisibleSave(activity);
+            backupState.edit().putBoolean("dirty", true).apply();
+            activity.backupPage.refresh();
+            View save = findAction(content(activity), activity.getString(R.string.settings_save));
+            assertNotNull(save);
+            int matches = 0;
+            boolean inPage = false;
+            var stack = new java.util.ArrayDeque<View>();
+            stack.add(content(activity));
+            while (!stack.isEmpty()) {
+                View next = stack.removeFirst();
+                if (next instanceof TextView text && activity.getString(R.string.settings_save).contentEquals(text.getText())) matches++;
+                if (next instanceof ViewGroup group) {
+                    for (int i = 0; i < group.getChildCount(); i++) stack.add(group.getChildAt(i));
+                }
+            }
+            for (View parent = save; parent != null; parent = parent.getParent() instanceof View view ? view : null) {
+                if (parent instanceof ScrollView) inPage = true;
+            }
+            assertEquals(1, matches);
+            assertTrue(inPage);
+            tapText(activity, activity.getString(R.string.backup_auto));
+            assertNoVisibleSave(activity);
+        }
+    }
+
     @Test public void discardingVoiceRemovalLeavesTheSavedRecordingAndItsFile() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         File folder = new File(context.getFilesDir(), "prayer_voices");
@@ -455,11 +554,13 @@ public class PrayerSettingsTest {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, "قفل الإعدادات");
+            assertNoVisibleSave(activity);
             tapText(activity, "قفل الإعدادات");
             assertFalse(new AppSettings(activity).settingsLocked);
             assertFixedSave(activity);
             tapText(activity, "حفظ");
             assertTrue(new AppSettings(activity).settingsLocked);
+            assertNoVisibleSave(activity);
             activity.openTab(0);
             tapText(activity, "الفجر");
             assertDisabledOption(activity, "مستوى صوت الأذان");

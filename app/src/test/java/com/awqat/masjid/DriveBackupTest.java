@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -98,6 +99,8 @@ public final class DriveBackupTest {
     }
 
     @Test public void automaticIsDefaultAndManualCanBeSelectedWithoutLinking() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("drive_backup", Context.MODE_PRIVATE)
+                .edit().clear().apply();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(3);
@@ -106,14 +109,11 @@ public final class DriveBackupTest {
             assertTrue(backups.automatic());
             assertFalse(backups.linked());
             click(activity.findViewById(android.R.id.content), activity.getString(R.string.backup_manual));
-            assertTrue(backups.automatic());
+            assertFalse(backups.automatic());
             controller.recreate();
             activity = controller.get();
-            assertTrue(DriveBackups.get(activity).automatic());
-            click(activity.findViewById(android.R.id.content), activity.getString(R.string.settings_save));
             assertFalse(DriveBackups.get(activity).automatic());
-            controller.recreate();
-            assertFalse(DriveBackups.get(controller.get()).automatic());
+            assertNull(find(activity.findViewById(android.R.id.content), activity.getString(R.string.settings_save)));
         }
     }
 

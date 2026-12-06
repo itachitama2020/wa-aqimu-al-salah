@@ -1,0 +1,78 @@
+package com.awqat.masjid;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.io.IOException;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 36, manifest = Config.NONE)
+public class DriveAppDataTest {
+    private static final String FILE_ID = "1aBc_oP-rS";
+    private static final String REVISION = "12345678-abcd-1234-abcd-123456789abc";
+    private static final long SAVED_AT = 1_796_607_241_101L;
+    private static final BackupArchive.Header HEADER = new BackupArchive.Header(REVISION, SAVED_AT);
+
+    @Test public void createsPrivatelyWithPregeneratedIdAndUpdatesOnlyBackupMetadata() throws Exception {
+        JSONObject create = DriveAppData.metadata(FILE_ID, HEADER, true);
+        assertEquals(FILE_ID, create.getString("id"));
+        assertEquals("wa-aqimu-al-salah-backup.zip", create.getString("name"));
+        assertEquals("application/zip", create.getString("mimeType"));
+        assertEquals("appDataFolder", create.getJSONArray("parents").getString(0));
+        JSONObject update = DriveAppData.metadata(FILE_ID, HEADER, false);
+        assertEquals(REVISION, update.getJSONObject("appProperties").getString("revision"));
+        assertEquals(Long.toString(SAVED_AT), update.getJSONObject("appProperties").getString("savedAt"));
+        assertFalse(update.has("id"));
+        assertFalse(update.has("parents"));
+    }
+
+    @Test public void validatesLookupMetadataBeforeAnyBackupCanBeDownloaded() throws Exception {
+        JSONObject record = recordJson();
+        DriveAppData.Record parsed = DriveAppData.record(record);
+        assertEquals(FILE_ID, parsed.id);
+        assertEquals(REVISION, parsed.revision);
+        assertEquals(SAVED_AT, parsed.savedAt);
+        assertEquals(2048, parsed.size);
+        assertEquals("25", parsed.version);
+
+        assertThrows(IOException.class, () -> DriveAppData.record(record.put("size", BackupArchive.FILE_LIMIT + 1)));
+        record.put("size", "2048");
+        assertThrows(IOException.class, () -> DriveAppData.record(record.put("spaces", new JSONArray().put("drive"))));
+        record.put("spaces", new JSONArray().put("appDataFolder"));
+        assertThrows(IOException.class, () -> DriveAppData.record(record.put("appProperties", new JSONObject())));
+        record.put("appProperties", DriveAppData.metadata(FILE_ID, HEADER, false).getJSONObject("appProperties"));
+        assertThrows(IOException.class, () -> DriveAppData.record(record.put("mimeType", "text/plain")));
+    }
+
+    @Test public void rejectsTokensWithHeaderCharactersAndFileIdWithPathCharactersBeforeNetwork() {
+        assertThrows(IllegalArgumentException.class, () -> new DriveAppData("fake\r\nX-Other: fake"));
+        DriveAppData drive = new DriveAppData("fake.private-token");
+        assertThrows(IOException.class, () -> drive.get("../files"));
+        assertThrows(IOException.class, () -> drive.get("file?alt=media"));
+        assertThrows(IOException.class, () -> drive.get("%2F.."));
+    }
+
+    @Test public void resumableSessionAcceptsOnlyTheExpectedDriveHttpsUploadEndpoint() throws Exception {
+        String path = "/upload/drive/v3/files/" + FILE_ID;
+        String query = "?uploadType=resumable&upload_id=abc_DEF-120";
+        assertEquals(path + query, DriveAppData.sessionPath("https://www.googleapis.com" + path + query, path));
+        assertThrows(IOException.class, () -> DriveAppData.sessionPath("http://www.googleapis.com" + path + query, path));
+        assertThrows(IOException.class, () -> DriveAppData.sessionPath("https://www.googleapis.com.example" + path + query, path));
+        assertThrows(IOException.class, () -> DriveAppData.sessionPath("https://attacker@www.googleapis.com" + path + query, path));
+        assertThrows(IOException.class, () -> DriveAppData.sessionPath("https://www.googleapis.com/upload/drive/v3/files/other" + query, path));
+        assertThrows(IOException.class, () -> DriveAppData.sessionPath("https://www.googleapis.com" + path + "?upload_id=bad%0Avalue", path));
+    }
+
+    private JSONObject recordJson() throws Exception {
+        return DriveAppData.metadata(FILE_ID, HEADER, true).put("spaces", new JSONArray().put("appDataFolder"))
+                .put("size", "2048").put("version", "25");
+    }
+}

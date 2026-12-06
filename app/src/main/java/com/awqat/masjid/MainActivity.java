@@ -47,6 +47,7 @@ public final class MainActivity extends LocalizedActivity {
     private SettingsPages preferences;
     private SchedulePages schedules;
     private LinearLayout root;
+    private LinearLayout settingsSaveFooter;
     private ScrollView scroll;
     private int tab;
     private PrayerEngine.Prayer schedulePrayer;
@@ -103,6 +104,7 @@ public final class MainActivity extends LocalizedActivity {
             scheduleScroll = state.getInt("scheduleScroll");
             schedules.restoreState(state);
             preferences.restoreState(state);
+            backupPage.restoreState(state);
         }
         if (state == null && NotificationManager.ACTION_AUTOMATIC_ZEN_RULE.equals(getIntent().getAction())) {
             tab = 3;
@@ -126,6 +128,7 @@ public final class MainActivity extends LocalizedActivity {
         }
         schedules.saveState(state);
         preferences.saveState(state);
+        backupPage.saveState(state);
         super.onSaveInstanceState(state);
     }
 
@@ -248,9 +251,8 @@ public final class MainActivity extends LocalizedActivity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if ((request == BackupPage.CREATE_DOCUMENT || request == BackupPage.OPEN_DOCUMENT)
-                && result == RESULT_OK && data != null) {
-            backupPage.handleResult(request, data);
+        if (request == BackupPage.AUTHORIZE_DRIVE || request == BackupPage.OPEN_DOCUMENT) {
+            backupPage.handleResult(request, result == RESULT_OK ? data : null);
             return;
         }
         if (request == AUDIO && result == RESULT_OK && data != null && data.getData() != null) {
@@ -350,6 +352,7 @@ public final class MainActivity extends LocalizedActivity {
         Ui.applyColors(this, initialDark);
         countdown = null;
         root = ui.column();
+        settingsSaveFooter = null;
         root.setBackgroundColor(BG);
         Ui.insetPage(getWindow(), root, initialDark);
         addHeader();
@@ -373,7 +376,7 @@ public final class MainActivity extends LocalizedActivity {
                 default: home(screen); break;
             }
         }
-        if (tab == 3 && preferences.canSaveSection()) addSettingsSave();
+        updateSettingsSave();
         addNavigation();
         setContentView(root);
         root.requestApplyInsets();
@@ -381,16 +384,23 @@ public final class MainActivity extends LocalizedActivity {
         updateBackNavigation();
     }
 
-    private void addSettingsSave() {
-        LinearLayout footer = ui.column();
-        ui.pad(footer, pageInset(20), 6, 8);
+    void updateSettingsSave() {
+        boolean show = tab == 3 && preferences.canSaveSection();
+        if (!show) {
+            if (settingsSaveFooter != null) root.removeView(settingsSaveFooter);
+            settingsSaveFooter = null;
+            return;
+        }
+        if (settingsSaveFooter != null) return;
+        settingsSaveFooter = ui.column();
+        ui.pad(settingsSaveFooter, pageInset(20), 6, 8);
         TextView save = ui.button(getString(R.string.settings_save), true, preferences::saveSection);
         save.setMinimumWidth(ui.dp(96));
         save.setElevation(ui.dp(2));
         LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(WRAP, WRAP);
         position.gravity = Gravity.LEFT;
-        footer.addView(save, position);
-        root.addView(footer, new LinearLayout.LayoutParams(MATCH, WRAP));
+        settingsSaveFooter.addView(save, position);
+        root.addView(settingsSaveFooter, root.indexOfChild(scroll) + 1, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
     private void restoreScroll(int savedScroll) {

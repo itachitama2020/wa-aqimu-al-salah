@@ -10,8 +10,8 @@ android {
         applicationId 'com.awqat.masjid'
         minSdk 26
         targetSdk 36
-        versionCode 13
-        versionName '1.0.5'
+        versionCode 14
+        versionName '1.0.6'
     }
 
     compileOptions {
@@ -26,9 +26,12 @@ android {
             jvmArgs '--add-opens=java.base/java.io=ALL-UNNAMED'
         }
     }
+
+    sourceSets.main.java.srcDir 'src/drive/java'
 }
 
 dependencies {
+    implementation 'com.google.android.gms:play-services-auth:22.0.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.16.1'
 }
