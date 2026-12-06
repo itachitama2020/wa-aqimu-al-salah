@@ -39,6 +39,7 @@ public final class AlertScheduler {
     private static final String EARLY_CHANNEL = "prayer_early";
     private static final String REMINDER_CHANNEL = "hijri_reminders";
     private static final String WAKE_CHANNEL = "sunrise_suhoor";
+    private static final String DHIKR_CHANNEL = "preset_dhikr";
     private static final String POPUP_CHANNEL = "adhan_screen";
     static final String QUIET_CHANNEL = "prayer_quiet_notifications";
     private static final String STORE = "scheduled_prayer_alarms";
@@ -54,6 +55,7 @@ public final class AlertScheduler {
     private static final int WAKE = 6;
     private static final int WIDGET_BOUNDARY = 7;
     private static final int STATUS_BOUNDARY = 8;
+    private static final int PRESET = 9;
     private static final String ACTION_REFRESH = "com.awqat.masjid.REFRESH_PRAYER_SCHEDULE";
     static final String ACTION_RETRY = "com.awqat.masjid.RETRY_PRAYER_SCHEDULE";
     static final String ACTION_STATUS_VISUAL = "com.awqat.masjid.PAINT_PRAYER_STATUS";
@@ -95,21 +97,20 @@ public final class AlertScheduler {
     }
 
     public static void reschedule(Context suppliedContext) {
-        reschedule(suppliedContext, true);
+        reschedule(suppliedContext, true, System.currentTimeMillis());
     }
 
     static void retrySchedule(Context context) {
-        reschedule(context, false);
+        reschedule(context, false, System.currentTimeMillis());
     }
 
-    private static void reschedule(Context suppliedContext, boolean allowRetry) {
+    static void reschedule(Context suppliedContext, boolean allowRetry, long now) {
         Context context = suppliedContext.getApplicationContext();
         AppSettings settings = new AppSettings(context);
         AlarmManager alarmManager = context.getSystemService(AlarmManager.class);
         if (alarmManager == null) return;
         registerChannels(context);
         boolean notificationsEnabled = PrayerNotifications.allowed(context);
-        long now = System.currentTimeMillis();
         LocalDate today = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
         boolean status = PrayerNotifications.updateStatus(context, settings, Instant.ofEpochMilli(now));
         boolean widget = PrayerWidget.hasChangingWidgets(context);
@@ -118,9 +119,9 @@ public final class AlertScheduler {
         long horizon = epoch(today.plusDays(3).atStartOfDay(settings.zone()));
         TreeMap<Long, ArrayList<Bundle>> timeline = plan.timeline;
         boolean refreshNeeded = settings.hasPrayerAlerts() ||
-                !settings.reminders.isEmpty() || settings.hasQuietWindows() || widget || status ||
-                settings.sunriseAlarm || settings.suhoorAlarm || settings.fastingMondaysAndThursdays ||
-                settings.fastingWhiteDays || settings.fastingOccasions;
+                settings.reminders.stream().anyMatch(reminder -> reminder.enabled) || settings.hasQuietWindows() || widget || status ||
+                settings.suhoorAlarm || PresetReminders.fastingEnabled(settings)
+                || PresetReminders.dhikrAndSunriseEnabled(settings);
         long refresh = refreshNeeded ? epoch(today.plusDays(1).atTime(0, 7).atZone(settings.zone())) : 0;
         inexactCheck(context, alarmManager, ACTION_REFRESH, refresh);
 
@@ -139,7 +140,7 @@ public final class AlertScheduler {
             ArrayList<Bundle> events = entry.getValue();
             try {
                 PendingIntent pending = alarmIntent(context, at, events, PendingIntent.FLAG_UPDATE_CURRENT);
-                boolean adhanAlarm = includes(events, ADHAN) || includes(events, WAKE);
+                boolean adhanAlarm = includes(events, ADHAN) || includes(events, WAKE) || hasPresetWakeup(events);
                 try {
                     schedule(alarmManager, pending, exact, adhanAlarm, at, context);
                 } catch (SecurityException permissionChanged) {
@@ -246,7 +247,10 @@ public final class AlertScheduler {
     }
 
     static void deliver(Context context, Intent intent) {
-        long now = System.currentTimeMillis();
+        deliver(context, intent, System.currentTimeMillis());
+    }
+
+    static void deliver(Context context, Intent intent, long now) {
         long at = intent.getLongExtra("at", 0L);
         SharedPreferences store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
         Set<String> scheduled = new HashSet<>(store.getStringSet("times", Collections.emptySet()));
@@ -264,7 +268,7 @@ public final class AlertScheduler {
         for (Bundle event : events) {
             int type = event.getInt("type");
             if (type == QUIET_BOUNDARY || type == WIDGET_BOUNDARY || type == STATUS_BOUNDARY || !isTimely(event, at, now)) continue;
-            if (showAlert(context, settings, event, quiet, audioAvailable, now)) audioAvailable = false;
+            if (showAlert(context, settings, event, quiet, audioAvailable, at, now)) audioAvailable = false;
         }
         boolean prayerBoundary = includes(events, ADHAN) || includes(events, IQAMA);
         boolean widgetBoundary = includes(events, WIDGET_BOUNDARY);
@@ -284,26 +288,49 @@ public final class AlertScheduler {
             case ADHAN:
             case IQAMA: return now - at < 75 * MINUTE_MS;
             case WAKE: return now - at < 20 * MINUTE_MS;
+            case PRESET:
+                if (event.getBoolean("presetWake")) return now - at < 20 * MINUTE_MS;
+                return now < event.getLong("presetDeadline", Long.MAX_VALUE) && now - at < 8 * 60 * MINUTE_MS;
             case REMINDER: return now - at < 8 * 60 * MINUTE_MS;
             default: return false;
         }
     }
 
     private static boolean showAlert(Context context, AppSettings settings, Bundle event, boolean quiet,
-                                     boolean timelyAudio, long now) {
+                                     boolean timelyAudio, long at, long now) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return false;
         String key = event.getString("key", "");
+        int type = event.getInt("type");
+        AppSettings.Reminder personal = null;
+        if (type == REMINDER && key.startsWith("hijri/")) {
+            personal = currentReminder(settings, key, at);
+            if (personal == null) return false;
+        }
         SharedPreferences deliveries = context.getSharedPreferences(DELIVERY_STORE, Context.MODE_PRIVATE);
         if (deliveries.contains(key)) return false;
         deliveries.edit().putLong(key, now).apply();
         String title = event.getString("title", "");
         String body = event.getString("body", "");
-        int type = event.getInt("type");
+        if (type == PRESET) {
+            if (event.containsKey("fastingDate")) {
+                LocalDate fastingDate = LocalDate.ofEpochDay(event.getLong("fastingDate"));
+                LocalDate notificationDate = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
+                title = fastingTitle(context, fastingDate, notificationDate);
+            }
+            showPresetAlert(context, manager, event, key, title, body, quiet, timelyAudio);
+            return false;
+        }
         boolean prayerAudio = type == ADHAN || type == IQAMA;
         String channel = channel(type);
         NotificationChannel selected = manager.getNotificationChannel(channel);
         if (selected == null || selected.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        if (personal != null) {
+            String personalChannel = quiet ? QUIET_CHANNEL : ReminderAudio.channel(context, personal.sound,
+                    personal.customSound, channel, tr("التذكيرات"));
+            notify(context, key, title, body, personalChannel);
+            return false;
+        }
         PrayerEngine.Prayer prayer = null;
         AppSettings.Tone tone = AppSettings.Tone.ADHAN;
         if (type == ADHAN && event.containsKey("prayer")) {
@@ -346,6 +373,20 @@ public final class AlertScheduler {
         } catch (SecurityException ignored) {
             // The primary sound or notification is still delivered.
         }
+    }
+
+    private static void showPresetAlert(Context context, NotificationManager manager, Bundle event,
+                                        String key, String title, String body, boolean quiet, boolean timelyAudio) {
+        boolean wake = event.getBoolean("presetWake");
+        String base = wake ? WAKE_CHANNEL : event.getBoolean("presetFasting") ? REMINDER_CHANNEL : DHIKR_CHANNEL;
+        NotificationChannel main = manager.getNotificationChannel(base);
+        if (main == null || main.getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+        AppSettings.ReminderSound sound = AppSettings.readEnum(AppSettings.ReminderSound.DEFAULT,
+                event.getString("presetSound", "DEFAULT"));
+        String channel = quiet || wake && !timelyAudio || sound == AppSettings.ReminderSound.SILENT
+                ? QUIET_CHANNEL : ReminderAudio.channel(context, sound, event.getString("presetCustomSound", ""),
+                base, event.getBoolean("presetFasting") ? main.getName().toString() : title);
+        notify(context, key, title, body, channel);
     }
 
     static void clearAdhanScreen(Context context, String key) {
@@ -394,6 +435,7 @@ public final class AlertScheduler {
         channels.add(silent);
         channels.add(new NotificationChannel(EARLY_CHANNEL, tr("التنبيه المبكر"), NotificationManager.IMPORTANCE_DEFAULT));
         channels.add(new NotificationChannel(REMINDER_CHANNEL, tr("التذكيرات"), NotificationManager.IMPORTANCE_DEFAULT));
+        channels.add(new NotificationChannel(DHIKR_CHANNEL, tr("أذكار الصباح والمساء"), NotificationManager.IMPORTANCE_DEFAULT));
         NotificationChannel wake = new NotificationChannel(WAKE_CHANNEL, tr("السحور والشروق"), NotificationManager.IMPORTANCE_HIGH);
         wake.setSound(alarmSound, alarmAttributes);
         channels.add(wake);
@@ -414,6 +456,7 @@ public final class AlertScheduler {
         Plan plan = new Plan();
         ZoneId zone = settings.zone();
         if (includeNotifications) addReminders(plan.timeline, settings, today, today.plusDays(3));
+        Map<PrayerEngine.Prayer, ZonedDateTime> previousPrayers = Map.of();
         for (int offset = -2; offset <= 3; offset++) {
             LocalDate day = today.plusDays(offset);
             Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(day);
@@ -448,10 +491,11 @@ public final class AlertScheduler {
                 ZonedDateTime start = times.get(PrayerEngine.Prayer.ISHA).plusMinutes(clampDuration(settings.tarawihDelayMinutes));
                 addPrayerQuiet(plan, start, settings.tarawihQuietBeforeMinutes, settings.tarawihDurationMinutes);
             }
-            if (includeNotifications && offset >= 0) {
-                addFastingAndSunrise(plan.timeline, settings, day, times);
+            if (includeNotifications && offset >= -1) {
+                addCalendarExtras(plan.timeline, settings, day, times, previousPrayers);
             }
             if (widget && offset >= 0) addWidgetEvent(plan.timeline, day.atStartOfDay(zone));
+            previousPrayers = times;
         }
         plan.addQuietBoundaries();
         return plan;
@@ -493,27 +537,58 @@ public final class AlertScheduler {
         add(timeline, epoch(time), update);
     }
 
-    private static void addFastingAndSunrise(TreeMap<Long, ArrayList<Bundle>> timeline, AppSettings settings,
-            LocalDate day, Map<PrayerEngine.Prayer, ZonedDateTime> times) {
-        if (settings.sunriseAlarm) {
-            ZonedDateTime at = times.get(PrayerEngine.Prayer.SUNRISE);
-            add(timeline, epoch(at.minusMinutes(settings.sunriseMinutes)),
-                    event(WAKE, day + "/sunrise", tr("تنبيه الشروق"), tr("شروق الشمس الساعة ") + ClockFormat.time(settings, at)));
+    private static void addCalendarExtras(TreeMap<Long, ArrayList<Bundle>> timeline, AppSettings settings,
+            LocalDate day, Map<PrayerEngine.Prayer, ZonedDateTime> times,
+            Map<PrayerEngine.Prayer, ZonedDateTime> previousPrayers) {
+        for (PresetReminders.Kind kind : PresetReminders.Kind.values()) {
+            PresetReminders.Daily preset = settings.presetDaily.get(kind);
+            ZonedDateTime at = preset.time(day, settings, times);
+            if (at == null) continue;
+            boolean sunrise = kind == PresetReminders.Kind.SUNRISE;
+            String details = sunrise ? tr("شروق الشمس الساعة ")
+                    + ClockFormat.time(settings, times.get(PrayerEngine.Prayer.SUNRISE)) : ClockFormat.time(settings, at);
+            String key = sunrise ? day + "/sunrise" : day + "/dhikr/" + kind.name();
+            add(timeline, epoch(at), presetEvent(key, tr(kind.alertName), details, preset.sound(),
+                    false, sunrise));
         }
-        if (!(settings.suhoorAlarm || settings.fastingMondaysAndThursdays || settings.fastingWhiteDays
-                || settings.fastingOccasions)) return;
+        if (!settings.suhoorAlarm && !PresetReminders.fastingEnabled(settings)) return;
         HijriEngine.Date lunar = HijriEngine.date(day, settings.calendar, settings.hijriAdjustment);
-        String fast = PrayerExtras.recommendedFast(settings, day, lunar);
-        if (!fast.isEmpty()) {
-            ZonedDateTime at = day.minusDays(1).atTime(Math.max(0, Math.min(23, settings.fastingHour)), clampMinute(settings.fastingMinute))
-                    .atZone(settings.zone());
-            add(timeline, epoch(at), event(REMINDER, day + "/fasting", tr("تذكير بصيام الغد"), fast));
+        PresetReminders.Fasting fasting = settings.presetFasting;
+        String fast = fasting.reason(day, lunar);
+        ZonedDateTime dawn = times.get(PrayerEngine.Prayer.FAJR);
+        if (fasting.enabled() && !fast.isEmpty()) {
+            ZonedDateTime at = fasting.time(day, settings, previousPrayers, dawn);
+            if (at != null) {
+                Bundle alert = presetEvent(day + "/fasting", "", fast, fasting.sound(), true, false);
+                alert.putLong("fastingDate", day.toEpochDay());
+                if (fasting.anchor() != PresetReminders.FastingAnchor.CLOCK) {
+                    long grace = at.isEqual(dawn) ? MINUTE_MS : 0;
+                    alert.putLong("presetDeadline", epoch(dawn) + grace);
+                }
+                add(timeline, epoch(at), alert);
+            }
         }
         if (settings.suhoorAlarm && (lunar.month == 9 || !fast.isEmpty())) {
-            ZonedDateTime dawn = times.get(PrayerEngine.Prayer.FAJR);
             add(timeline, epoch(dawn.minusMinutes(settings.suhoorMinutes)),
                     event(WAKE, day + "/suhoor", tr("وقت السحور"), tr("الفجر الساعة ") + ClockFormat.time(settings, dawn)));
         }
+    }
+
+    private static String fastingTitle(Context context, LocalDate fastingDate, LocalDate notificationDate) {
+        if (fastingDate.equals(notificationDate.plusDays(1))) return tr("تذكير بصيام الغد");
+        int title = fastingDate.equals(notificationDate)
+                ? R.string.preset_fasting_today_alert : R.string.preset_fasting_generic_alert;
+        return L10n.localized(context).getString(title);
+    }
+
+    private static Bundle presetEvent(String key, String title, String body, PresetReminders.Sound sound,
+                                      boolean fasting, boolean wake) {
+        Bundle alert = event(PRESET, key, title, body);
+        alert.putString("presetSound", sound.type().name());
+        alert.putString("presetCustomSound", sound.custom());
+        alert.putBoolean("presetFasting", fasting);
+        alert.putBoolean("presetWake", wake);
+        return alert;
     }
 
     private static void addReminders(TreeMap<Long, ArrayList<Bundle>> timeline, AppSettings settings,
@@ -521,17 +596,35 @@ public final class AlertScheduler {
         Instant from = start.atStartOfDay(settings.zone()).toInstant().minusNanos(1);
         Instant until = end.atStartOfDay(settings.zone()).toInstant();
         for (AppSettings.Reminder reminder : settings.reminders) {
-            ZonedDateTime time = nextReminder(settings, reminder, from);
-            while (time != null && time.toInstant().isBefore(until)) {
-                LocalDate day = time.toLocalDate();
-                String key = "hijri/" + reminder.id + "/" + day;
-                String date = reminder.gregorian ? DisplayFormat.gregorianLabel(day)
-                        : DisplayFormat.hijriLabel(reminder.date(day, settings));
-                add(timeline, epoch(time), event(REMINDER, key, reminder.title.isEmpty() ? tr("تذكير") : reminder.title,
-                        date + " • " + ClockFormat.time(settings, time)));
-                time = nextReminder(settings, reminder, time.toInstant());
+            ReminderSchedule.Occurrence occurrence = ReminderSchedule.nextOccurrence(settings, reminder, from);
+            while (occurrence != null && occurrence.time().toInstant().isBefore(until)) {
+                LocalDate date = occurrence.date();
+                ZonedDateTime time = occurrence.time();
+                String label = reminder.gregorian ? DisplayFormat.gregorianLabel(date)
+                        : DisplayFormat.hijriLabel(reminder.date(date, settings));
+                add(timeline, epoch(time), event(REMINDER, reminderKey(reminder, date),
+                        reminder.title.isEmpty() ? tr("تذكير") : reminder.title, label + " • " + ClockFormat.time(settings, time)));
+                occurrence = ReminderSchedule.nextOccurrence(settings, reminder, time.toInstant());
             }
         }
+    }
+
+    private static AppSettings.Reminder currentReminder(AppSettings settings, String key, long at) {
+        int end = key.lastIndexOf('/');
+        if (end <= "hijri/".length()) return null;
+        String id = key.substring("hijri/".length(), end);
+        Instant before = Instant.ofEpochMilli(at).minusNanos(1);
+        for (AppSettings.Reminder reminder : settings.reminders) {
+            if (!id.equals(reminder.id)) continue;
+            ReminderSchedule.Occurrence next = ReminderSchedule.nextOccurrence(settings, reminder, before);
+            if (next != null && epoch(next.time()) == at && key.equals(reminderKey(reminder, next.date()))) return reminder;
+        }
+        return null;
+    }
+
+    private static String reminderKey(AppSettings.Reminder reminder, LocalDate date) {
+        // Keep the deduplication key on the recurrence date even when a prayer offset crosses midnight.
+        return "hijri/" + reminder.id + "/" + date;
     }
 
     private static void addPrayerQuiet(Plan plan, ZonedDateTime time, int before, int after) {
@@ -567,6 +660,14 @@ public final class AlertScheduler {
     private static boolean includes(List<Bundle> events, int type) {
         for (Bundle event : events) {
             if (event.getInt("type") == type) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasPresetWakeup(List<Bundle> events) {
+        for (Bundle event : events) {
+            if (event.getBoolean("presetWake")
+                    && !AppSettings.ReminderSound.SILENT.name().equals(event.getString("presetSound"))) return true;
         }
         return false;
     }

@@ -19,6 +19,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -127,6 +128,7 @@ public class PrayerSettingsTest {
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, "كل الصلوات");
+            tapText(activity, "التنبيه المبكر والإقامة");
             tapText(activity, "دقائق التنبيه قبل الأذان");
             View editor = ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView();
             EditText input = findEditor(editor);
@@ -168,6 +170,9 @@ public class PrayerSettingsTest {
             assertNull(ShadowAlertDialog.getLatestAlertDialog());
             assertNull(findText(content(activity), "صلوات اليوم"));
             assertNoVisibleSave(activity);
+            tapText(activity, "الأذان");
+            tapText(activity, "التنبيه المبكر والإقامة");
+            tapText(activity, "الصامت التلقائي");
             assertDisabledOption(activity, "نغمة الأذان");
             assertDisabledOption(activity, "مستوى صوت الأذان");
             assertDisabledOption(activity, "تنبيه الإقامة");
@@ -256,6 +261,7 @@ public class PrayerSettingsTest {
             MainActivity activity = controller.get();
             tapText(activity, "العصر");
             tapText(activity, "+");
+            tapText(activity, "الأذان");
             tapText(activity, "الأذان عند دخول الوقت");
             AlertDialog choices = ShadowAlertDialog.getLatestAlertDialog();
             assertTrue(choices.isShowing());
@@ -304,7 +310,7 @@ public class PrayerSettingsTest {
             assertNotNull(findAction(content(activity), "الموقع والحساب"));
             assertNotNull(findAction(content(activity), "التقويم الهجري"));
             assertNotNull(findAction(content(activity), "الإشعارات"));
-            assertNotNull(findAction(content(activity), "قفل الإعدادات"));
+            assertNull(findAction(content(activity), "قفل الإعدادات"));
             assertNull(findText(content(activity), "كل الصلوات"));
             assertNull(findText(content(activity), "تنسيق الساعة"));
             assertNull(findText(content(activity), "حفظ"));
@@ -361,6 +367,90 @@ public class PrayerSettingsTest {
             AppSettings afterPrayerEdit = new AppSettings(activity);
             assertEquals(1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
             assertEquals("مدينة محفوظة من جلسة أخرى", afterPrayerEdit.city);
+        }
+    }
+
+    @Test public void selectedSettingsTabReturnsFromNestedPrayerBackupAndAboutToTheDirectory() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "كل الصلوات");
+            assertNotNull(findAction(content(activity), "+"));
+            tapSelectedSettingsTab(activity);
+            assertNull(findText(content(activity), "كل الصلوات"));
+            assertNotNull(findAction(content(activity), "إعدادات الصلوات"));
+
+            tapText(activity, activity.getString(R.string.backup_settings));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_restore_my_data)));
+            tapSelectedSettingsTab(activity);
+            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_settings)));
+            assertNull(findText(content(activity), activity.getString(R.string.backup_restore_my_data)));
+
+            tapText(activity, activity.getString(R.string.about_app));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.update_check)));
+            tapSelectedSettingsTab(activity);
+            assertNotNull(findAction(content(activity), activity.getString(R.string.about_app)));
+            assertNull(findText(content(activity), activity.getString(R.string.update_check)));
+        }
+    }
+
+    @Test public void selectedSettingsTabResolvesAChangedNestedPrayerDraft() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "كل الصلوات");
+            int savedOffset = new AppSettings(activity).allPrayerOffset;
+            tapText(activity, "+");
+            assertFixedSave(activity);
+
+            tapSelectedSettingsTab(activity);
+            tapDiscardChoice(activity, R.string.settings_keep_editing);
+            assertNotNull(findAction(content(activity), "+"));
+            assertFixedSave(activity);
+            assertEquals(savedOffset, new AppSettings(activity).allPrayerOffset);
+
+            tapSelectedSettingsTab(activity);
+            tapDiscardChoice(activity, R.string.settings_discard);
+            assertNotNull(findAction(content(activity), "إعدادات الصلوات"));
+            assertNull(findText(content(activity), "كل الصلوات"));
+            assertNoVisibleSave(activity);
+            assertEquals(savedOffset, new AppSettings(activity).allPrayerOffset);
+        }
+    }
+
+    @Test public void changingReminderLayoutFromAppearancePreservesTheSelection() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.settings_appearance));
+            tapText(activity, activity.getString(R.string.reminder_layout));
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(),
+                    activity.getString(R.string.reminder_layout_list));
+            assertFalse(activity.settings.remindersGrid);
+            assertTrue(new AppSettings(activity).remindersGrid);
+            tapText(activity, activity.getString(R.string.settings_save));
+            assertFalse(new AppSettings(activity).remindersGrid);
+            tapSelectedSettingsTab(activity);
+            assertNotNull(findAction(content(activity), activity.getString(R.string.settings_appearance)));
+        }
+    }
+
+    @Test public void appearanceShowsThreeThemeModesAndSavesOnlyTheSelectedChange() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.settings_appearance));
+            tapText(activity, activity.getString(R.string.theme_title));
+            ListView choices = ShadowAlertDialog.getLatestAlertDialog().getListView();
+            assertEquals(3, choices.getCount());
+            selectChoice(choices, activity.getString(R.string.theme_mode_dark));
+            assertEquals(AppSettings.ThemeMode.DARK, activity.settings.themeMode);
+            assertEquals(AppSettings.ThemeMode.SYSTEM, new AppSettings(activity).themeMode);
+            assertFixedSave(activity);
+            tapText(activity, activity.getString(R.string.settings_save));
+            assertEquals(AppSettings.ThemeMode.DARK, new AppSettings(activity).themeMode);
         }
     }
 
@@ -560,6 +650,7 @@ public class PrayerSettingsTest {
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, "كل الصلوات");
+            tapText(activity, "الأذان");
             tapText(activity, "تسجيل الأذان");
             selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "اختيار تسجيل محفوظ");
             AlertDialog library = ShadowAlertDialog.getLatestAlertDialog();
@@ -582,28 +673,82 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void lockChangesOnlyOnSaveAndStillAllowsPreview() {
+    @Test public void onePrayerLockNeedsSavedChangesAndAppliesInBothEntryPoints() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(3);
-            tapText(activity, "قفل الإعدادات");
-            assertNoVisibleSave(activity);
-            tapText(activity, "قفل الإعدادات");
-            assertFalse(new AppSettings(activity).settingsLocked);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "الفجر");
+            tapText(activity, "+");
+            tapDescription(activity, R.string.prayer_lock_action);
+            assertFalse(new AppSettings(activity).prayerLocked(FAJR));
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
             assertFixedSave(activity);
-            tapText(activity, "حفظ");
-            assertTrue(new AppSettings(activity).settingsLocked);
+            tapText(activity, activity.getString(R.string.settings_save));
+            tapDescription(activity, R.string.prayer_lock_action);
+            assertTrue(new AppSettings(activity).prayerLocked(FAJR));
+            assertFalse(new AppSettings(activity).prayerLocked(ASR));
             assertNoVisibleSave(activity);
             activity.openTab(0);
             tapText(activity, "الفجر");
+            tapText(activity, "الأذان");
             assertDisabledOption(activity, "مستوى صوت الأذان");
             assertNull(findText(content(activity), "+"));
             assertNull(findText(content(activity), "حفظ"));
+            controller.recreate();
+            activity = controller.get();
+            assertDisabledOption(activity, "مستوى صوت الأذان");
+            tapDescription(activity, R.string.prayer_unlock_action);
+            assertFalse(new AppSettings(activity).prayerLocked(FAJR));
+            assertNotNull(findAction(content(activity), "+"));
+            activity.onBackPressed();
+            tapText(activity, "العصر");
+            assertNotNull(findAction(content(activity), "+"));
         }
+    }
+
+    @Test public void prayerLockBacksUpIndividuallyAndIgnoresTheOldGlobalFlag() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var prefs = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("settingsLocked", true).putInt("offset_FAJR", 8).apply();
+        AppSettings settings = new AppSettings(context);
+        assertFalse(settings.prayerLocked(FAJR));
+        settings.savePrayerLock(FAJR, true);
+        assertFalse(settings.adjustPrayerOffset(FAJR, 1));
+        settings.savePrayerOffset(FAJR, 11);
+        assertEquals(8, settings.prayerOffset(FAJR));
+        assertTrue(settings.adjustPrayerOffset(ASR, 1));
+        assertTrue(settings.adjustPrayerOffset(null, 1));
+        var backup = BackupData.capture(context).encode();
+        backup.getJSONObject(AppSettings.STORE).put("settingsLocked", true);
+        settings.savePrayerLock(FAJR, false);
+        settings.savePrayerLock(ASR, true);
+        BackupData.decode(backup).restore(context);
+        settings.reload();
+        assertTrue(settings.prayerLocked(FAJR));
+        assertFalse(settings.prayerLocked(ASR));
+        assertFalse(prefs.contains("settingsLocked"));
+        assertEquals(8, settings.prayerOffset(FAJR));
     }
 
     private static void tapText(MainActivity activity, String label) {
         tapText(content(activity), label);
+    }
+
+    private static void tapDescription(MainActivity activity, int description) {
+        String label = activity.getString(description);
+        View action = findView(content(activity), view -> view.isClickable()
+                && TextUtils.equals(label, view.getContentDescription()));
+        assertNotNull(label, action);
+        assertTrue(label, action.performClick());
+    }
+
+    private static void tapSelectedSettingsTab(MainActivity activity) {
+        View tab = findView(content(activity), view -> view.isSelected() && view.isClickable()
+                && TextUtils.equals(activity.getString(R.string.settings_directory_action), view.getContentDescription()));
+        assertNotNull(tab);
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, tab.getImportantForAccessibility());
+        assertTrue(tab.performClick());
     }
 
     private static void tapText(View root, String label) {

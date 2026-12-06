@@ -381,6 +381,14 @@ final class Ui {
                     c.drawRoundRect(4, 4, 20, 20, 4, 4, paint);
                     path(c, 8, 12, 11, 15, 16, 9);
                     break;
+                case "lock":
+                case "unlock":
+                    c.drawRoundRect(5, 10, 19, 21, 2, 2, paint);
+                    c.drawArc(8, 3, 16, 11, 180, 180, false, paint);
+                    path(c, 8, 7, 8, 10);
+                    if (name.equals("lock")) path(c, 16, 7, 16, 10);
+                    path(c, 12, 14, 12, 17);
+                    break;
                 case "moon":
                     Path moon = new Path();
                     moon.moveTo(13, 3);

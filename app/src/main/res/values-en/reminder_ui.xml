@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminder_navigation_compact">Alerts</string>
+    <string name="reminder_fasting">Fasting reminders</string>
+    <string name="reminder_dhikr_sunrise">Sunrise, morning and evening dhikr</string>
+    <string name="reminder_personal">Personal reminders</string>
+    <string name="reminder_on">On</string>
+    <string name="reminder_off">Off</string>
+    <string name="reminder_ended">Ended</string>
+    <string name="reminder_enabled_for">Enable reminder %1$s</string>
+    <string name="reminder_edit_named">Edit reminder %1$s</string>
+    <string name="reminder_delete_named">Delete reminder %1$s</string>
+    <string name="reminder_discard_title">Discard changes to this reminder?</string>
+    <string name="reminder_discard">Discard changes</string>
+    <string name="reminder_editor_back">Back</string>
+    <string name="reminder_start">Start date</string>
+    <string name="reminder_date_expanded">Date details expanded</string>
+    <string name="reminder_date_collapsed">Date details collapsed</string>
+    <string name="reminder_time_basis">Reminder time</string>
+    <string name="reminder_local_time">Local time</string>
+    <string name="reminder_prayer_time">Prayer time</string>
+    <string name="reminder_prayer">Prayer</string>
+    <string name="reminder_prayer_offset">Offset in minutes</string>
+    <string name="reminder_prayer_offset_hint">Negative is before prayer. Positive is after.</string>
+    <string name="reminder_repeat">Repeat</string>
+    <string name="reminder_weekdays">Weekdays</string>
+    <string name="reminder_same_weekday">Weekday of the start date</string>
+    <string name="reminder_all_weekdays">Every day</string>
+    <string name="reminder_option_value">%1$s · %2$s</string>
+    <string name="reminder_period">Repeat duration</string>
+    <string name="reminder_finite">Set a limit</string>
+    <string name="reminder_unlimited">Unlimited</string>
+    <string name="reminder_repeat_count">Number of occurrences</string>
+    <string name="reminder_sound">Reminder sound</string>
+    <string name="reminder_offset_invalid">Enter an offset within the range shown.</string>
+    <string name="reminder_count_invalid">Enter a count within the range shown.</string>
+    <string name="reminder_at_prayer">At %1$s</string>
+    <string name="reminder_before_prayer">%1$s min before %2$s</string>
+    <string name="reminder_after_prayer">%1$s min after %2$s</string>
+</resources>

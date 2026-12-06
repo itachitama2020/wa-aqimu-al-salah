@@ -2,6 +2,7 @@ package com.awqat.masjid;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.os.Bundle;
 
 import org.json.JSONObject;
@@ -20,6 +21,7 @@ import java.util.Objects;
 public final class AppSettings {
     static final String STORE = "prayer_settings";
     static final String NUMBER_STYLE_KEY = "numberStyle";
+    static final String THEME_MODE_KEY = "themeMode";
     static final int MAX_PRAYER_OFFSET = 60;
 
     enum NumberStyle {
@@ -27,6 +29,24 @@ public final class AppSettings {
 
         static NumberStyle fromStored(String value) {
             return value == null ? SYSTEM : readEnum(SYSTEM, value);
+        }
+    }
+
+    enum ThemeMode {
+        SYSTEM(R.string.theme_mode_system), LIGHT(R.string.theme_mode_light), DARK(R.string.theme_mode_dark);
+
+        final int label;
+
+        ThemeMode(int label) { this.label = label; }
+
+        boolean isDark(Configuration configuration) {
+            return this == DARK || this == SYSTEM
+                    && (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        }
+
+        static ThemeMode fromStored(String value, Object legacy) {
+            ThemeMode fallback = legacy instanceof Boolean dark ? (dark ? DARK : LIGHT) : SYSTEM;
+            return value == null ? fallback : readEnum(fallback, value);
         }
     }
 
@@ -81,7 +101,13 @@ public final class AppSettings {
         }
     }
 
+    public enum ReminderSound { DEFAULT, SILENT, ADHAN, TAKBIR, CUSTOM }
+
     public static final class Reminder {
+        static final int WEEKDAY_MASK = 0x7f;
+        static final int MAX_PRAYER_OFFSET = 180;
+        static final int MAX_REPEAT_COUNT = 999;
+
         public final String id;
         public final String title;
         public final int year;
@@ -92,6 +118,13 @@ public final class AppSettings {
         public final Repeat repeat;
         public final HijriEngine.Calendar fixedCalendar;
         public final boolean gregorian;
+        public final boolean enabled;
+        public final int weekdays;
+        public final PrayerEngine.Prayer prayer;
+        public final int prayerOffset;
+        public final int repeatCount;
+        public final ReminderSound sound;
+        public final String customSound;
 
         public Reminder(String id, String title, int year, int month, int day, int hour, int minute, Repeat repeat) {
             this(id, title, year, month, day, hour, minute, repeat, null);
@@ -104,6 +137,14 @@ public final class AppSettings {
 
         public Reminder(String id, String title, int year, int month, int day, int hour, int minute, Repeat repeat,
                         HijriEngine.Calendar fixedCalendar, boolean gregorian) {
+            this(id, title, year, month, day, hour, minute, repeat, fixedCalendar, gregorian, true, 0, null, 0, 0,
+                    ReminderSound.DEFAULT, "");
+        }
+
+        public Reminder(String id, String title, int year, int month, int day, int hour, int minute, Repeat repeat,
+                        HijriEngine.Calendar fixedCalendar, boolean gregorian, boolean enabled, int weekdays,
+                        PrayerEngine.Prayer prayer, int prayerOffset, int repeatCount, ReminderSound sound,
+                        String customSound) {
             this.id = id;
             this.title = title;
             this.year = year;
@@ -114,6 +155,14 @@ public final class AppSettings {
             this.repeat = repeat;
             this.fixedCalendar = gregorian ? null : fixedCalendar;
             this.gregorian = gregorian;
+            this.enabled = enabled;
+            this.weekdays = repeat == Repeat.WEEKLY || repeat == Repeat.DAILY ? weekdays & WEEKDAY_MASK : 0;
+            this.prayer = prayer;
+            this.prayerOffset = prayer == null ? 0 : Math.max(-MAX_PRAYER_OFFSET, Math.min(MAX_PRAYER_OFFSET, prayerOffset));
+            this.repeatCount = repeat == Repeat.ONCE ? 1 : Math.max(0, Math.min(MAX_REPEAT_COUNT, repeatCount));
+            this.sound = sound == null || (sound == ReminderSound.CUSTOM && !ReminderAudio.validCustomSound(customSound))
+                    ? ReminderSound.DEFAULT : sound;
+            this.customSound = this.sound == ReminderSound.CUSTOM ? customSound : "";
         }
 
         HijriEngine.Calendar calendar(AppSettings settings) {
@@ -157,7 +206,8 @@ public final class AppSettings {
     public HijriEngine.Calendar calendar;
     public int hijriAdjustment;
     public final int[] prayerOffsets = new int[PrayerEngine.Prayer.values().length];
-    public boolean settingsLocked;
+    private final java.util.EnumSet<PrayerEngine.Prayer> lockedPrayers =
+            java.util.EnumSet.noneOf(PrayerEngine.Prayer.class);
     boolean customPrayerSettings;
     int allPrayerOffset;
     boolean quietEnabled;
@@ -174,6 +224,7 @@ public final class AppSettings {
     public final Map<String, String> voices = new LinkedHashMap<>();
     public final List<SavedPlace> places = new ArrayList<>();
     public boolean showNightTimes;
+    boolean remindersGrid;
     public boolean popupAdhan;
     public boolean ongoingPrayer;
     public boolean ongoingOnLockScreen;
@@ -187,7 +238,9 @@ public final class AppSettings {
     public boolean fastingOccasions;
     public int fastingHour;
     public int fastingMinute;
-    public boolean darkTheme;
+    PresetReminders.Fasting presetFasting;
+    Map<PresetReminders.Kind, PresetReminders.Daily> presetDaily;
+    ThemeMode themeMode;
     public boolean english;
     public boolean use24Hour;
     NumberStyle numberStyle;
@@ -205,7 +258,7 @@ public final class AppSettings {
     public final List<Reminder> reminders = new ArrayList<>();
 
     @FunctionalInterface
-    private interface Values {
+    interface Values {
         Object get(String key);
 
         default String getString(String key, String fallback) {
@@ -264,13 +317,14 @@ public final class AppSettings {
         highLatitude = readEnum(PrayerEngine.HighLatitude.MIDDLE, values.getString("highLatitude", ""));
         calendar = readEnum(HijriEngine.Calendar.SAUDI, values.getString("calendar", ""));
         hijriAdjustment = values.getInt("hijriAdjustment", 0);
-        settingsLocked = values.getBoolean("settingsLocked", false);
         allPrayerOffset = values.getInt("allPrayerOffset", 0);
         quietEnabled = values.getBoolean("quietEnabled", false);
         customPrayerSettings = values.getBoolean("customPrayerSettings", false);
         prayerProfiles.clear();
+        lockedPrayers.clear();
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             prayerOffsets[prayer.ordinal()] = values.getInt(offsetKey(prayer), 0);
+            if (canLockPrayer(prayer) && values.getBoolean(lockKey(prayer), false)) lockedPrayers.add(prayer);
             PrayerProfile profile = new PrayerProfile();
             prayerProfiles.put(prayer, profile);
             if (!legacyProfileMode) {
@@ -296,6 +350,7 @@ public final class AppSettings {
         audioVolume = values.getInt("audioVolume", 100);
         fadeSeconds = values.getInt("fadeSeconds", 0);
         showNightTimes = values.getBoolean("showNightTimes", false);
+        remindersGrid = values.getBoolean("remindersGrid", true);
         popupAdhan = values.getBoolean("popupAdhan", false);
         ongoingPrayer = values.getBoolean("ongoingPrayer", true);
         ongoingOnLockScreen = values.getBoolean("ongoingOnLockScreen", true);
@@ -309,7 +364,8 @@ public final class AppSettings {
         fastingOccasions = values.getBoolean("fastingOccasions", false);
         fastingHour = values.getInt("fastingHour", 20);
         fastingMinute = values.getInt("fastingMinute", 0);
-        darkTheme = values.getBoolean("darkTheme", false);
+        PresetReminders.load(this, values);
+        themeMode = ThemeMode.fromStored(values.getString(THEME_MODE_KEY, null), values.get("darkTheme"));
         english = values.getBoolean("english", false);
         use24Hour = values.getBoolean("use24Hour", false);
         numberStyle = NumberStyle.fromStored(values.getString(NUMBER_STYLE_KEY, null));
@@ -372,6 +428,7 @@ public final class AppSettings {
         values.putString("ishaAngle", Double.toString(angles.isha));
         values.putString("maghribAngle", Double.toString(angles.maghrib));
         values.putBoolean("showNightTimes", showNightTimes);
+        values.putBoolean("remindersGrid", remindersGrid);
         values.putBoolean("popupAdhan", popupAdhan);
         values.putBoolean("ongoingPrayer", ongoingPrayer);
         values.putBoolean("ongoingOnLockScreen", ongoingOnLockScreen);
@@ -385,11 +442,11 @@ public final class AppSettings {
         values.putBoolean("fastingOccasions", fastingOccasions);
         values.putInt("fastingHour", fastingHour);
         values.putInt("fastingMinute", fastingMinute);
-        values.putBoolean("darkTheme", darkTheme);
+        PresetReminders.snapshot(this, values);
+        values.putString(THEME_MODE_KEY, themeMode.name());
         values.putBoolean("english", english);
         values.putBoolean("use24Hour", use24Hour);
         values.putString(NUMBER_STYLE_KEY, numberStyle.name());
-        values.putBoolean("settingsLocked", settingsLocked);
         values.putBoolean("customPrayerSettings", customPrayerSettings);
         values.putInt("allPrayerOffset", allPrayerOffset);
         values.putBoolean("quietEnabled", quietEnabled);
@@ -407,6 +464,7 @@ public final class AppSettings {
         values.putString("reminders", SettingsCollections.writeReminders(reminders));
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             values.putInt(offsetKey(prayer), prayerOffsets[prayer.ordinal()]);
+            if (canLockPrayer(prayer)) values.putBoolean(lockKey(prayer), prayerLocked(prayer));
             writeProfile(values, prayer, profile(prayer));
         }
         return values;
@@ -506,7 +564,7 @@ public final class AppSettings {
     }
 
     boolean adjustPrayerOffset(PrayerEngine.Prayer prayer, int step) {
-        if (settingsLocked) return false;
+        if (prayerLocked(prayer)) return false;
         int original = prayerOffset(prayer);
         int adjusted = steppedPrayerOffset(original, step);
         if (original == adjusted) return false;
@@ -516,10 +574,25 @@ public final class AppSettings {
     }
 
     void savePrayerOffset(PrayerEngine.Prayer prayer, int offset) {
-        if (settingsLocked || offset == prayerOffset(prayer)) return;
+        if (prayer == null || prayerLocked(prayer) || offset == prayerOffset(prayer)) return;
         int minutes = steppedPrayerOffset(offset, 0);
         prayerOffsets[prayer.ordinal()] = minutes;
         preferences.edit().putInt(offsetKey(prayer), minutes).apply();
+    }
+
+    static boolean canLockPrayer(PrayerEngine.Prayer prayer) {
+        return prayer != null && prayer != PrayerEngine.Prayer.SUNRISE;
+    }
+
+    boolean prayerLocked(PrayerEngine.Prayer prayer) {
+        return lockedPrayers.contains(prayer);
+    }
+
+    void savePrayerLock(PrayerEngine.Prayer prayer, boolean locked) {
+        if (!canLockPrayer(prayer) || locked == prayerLocked(prayer)) return;
+        if (locked) lockedPrayers.add(prayer);
+        else lockedPrayers.remove(prayer);
+        preferences.edit().putBoolean(lockKey(prayer), locked).apply();
     }
 
     public int earlyMinutesFor(PrayerEngine.Prayer prayer) {
@@ -651,6 +724,10 @@ public final class AppSettings {
 
     private static String offsetKey(PrayerEngine.Prayer prayer) {
         return "offset_" + prayer.name();
+    }
+
+    static String lockKey(PrayerEngine.Prayer prayer) {
+        return "prayerLocked_" + prayer.name();
     }
 
     static <E extends Enum<E>> E readEnum(E fallback, String name) {

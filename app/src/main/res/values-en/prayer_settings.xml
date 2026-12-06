@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prayer_lock_action">Lock this prayer’s settings</string>
+    <string name="prayer_unlock_action">Unlock this prayer’s settings</string>
+    <string name="prayer_state_locked">Locked</string>
+    <string name="prayer_state_unlocked">Unlocked</string>
+    <string name="prayer_lock_read_only">Unlock to edit this prayer’s settings.</string>
+    <string name="prayer_lock_save_first_title">Save your changes first</string>
+    <string name="prayer_lock_save_first_body">Select Save to apply your changes. Then lock the prayer’s settings.</string>
+    <string name="prayer_lock_recording_in_use">This recording is used for %1$s. Unlock that prayer before removing the recording.</string>
+    <string name="prayer_settings_mode_heading">How settings apply</string>
+    <string name="prayer_settings_individual_heading">The five prayers</string>
+    <string name="prayer_settings_general_summary">Manage options shared by all prayers.</string>
+    <string name="prayer_settings_inherited_summary">Uses general settings. You can adjust the time here.</string>
+    <string name="prayer_settings_custom_summary">Use a custom or general value for each option.</string>
+    <string name="prayer_settings_adhan_summary">Playback, tone, and volume</string>
+    <string name="prayer_settings_alert_summary">Advance alert and iqama timing</string>
+    <string name="prayer_settings_quiet_summary">Before and after the adhan</string>
+    <string name="prayer_back_to_notifications">Back to notifications</string>
+</resources>

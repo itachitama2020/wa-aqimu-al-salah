@@ -27,11 +27,11 @@ final class BackupData {
     static final String READER = "adhkar_reader";
     static final List<String> STORES = Collections.unmodifiableList(Arrays.asList(AppSettings.STORE, COMPANION, READER));
     static final String RESTORED_AUDIO = "backup_audio";
-    private static final Set<String> BOOLEANS = names("hanafi", "settingsLocked", "quietEnabled",
+    private static final Set<String> BOOLEANS = names("hanafi", "quietEnabled",
             "customPrayerSettings", "earlyEnabled", "adhanEnabled", "iqamaEnabled", "showNightTimes", "popupAdhan",
             "ongoingPrayer", "ongoingOnLockScreen", "flipToSilence", "sunriseAlarm", "suhoorAlarm", "fastingWeekdays",
             "fastingWhiteDays", "fastingOccasions", "darkTheme", "english", "use24Hour", "quietFriday", "quietTarawih",
-            "quietFajr", "quietDhuhr", "quietAsr", "quietMaghrib", "quietIsha");
+            "quietFajr", "quietDhuhr", "quietAsr", "quietMaghrib", "quietIsha", "remindersGrid");
     private static final Set<String> INTEGERS = names("hijriAdjustment", "allPrayerOffset", "earlyMinutes",
             "iqamaMinutes", "audioVolume", "fadeSeconds", "sunriseMinutes", "suhoorMinutes", "fastingHour", "fastingMinute",
             "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
@@ -83,6 +83,7 @@ final class BackupData {
             for (var keys = entries.keys(); keys.hasNext();) {
                 String key = keys.next();
                 Object value = entries.get(key);
+                if (store.equals(AppSettings.STORE) && key.equals("settingsLocked") && value instanceof Boolean) continue;
                 if (store.equals(AppSettings.STORE) && (key.equals("latitude") || key.equals("longitude"))) {
                     try {
                         value = Long.parseLong(entries.getString(key));
@@ -138,8 +139,12 @@ final class BackupData {
             int number = (int) value;
             return key.equals("font") ? number >= 17 && number <= 34 : key.equals("group") && number >= 0 && number <= 3;
         }
+        if (PresetReminders.isKey(key)) return PresetReminders.validStored(key, value);
         if (key.equals(AppSettings.NUMBER_STYLE_KEY)) {
             return value instanceof String && AppSettings.NumberStyle.fromStored((String) value).name().equals(value);
+        }
+        if (key.equals(AppSettings.THEME_MODE_KEY)) {
+            return value instanceof String mode && AppSettings.readEnum(AppSettings.ThemeMode.class, mode, null) != null;
         }
         if (BOOLEANS.contains(key)) return value instanceof Boolean;
         if (INTEGERS.contains(key) || key.matches("(offset|early|iqama|volume)_(FAJR|SUNRISE|DHUHR|ASR|MAGHRIB|ISHA)")) {
@@ -162,6 +167,9 @@ final class BackupData {
             return true;
         }
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            if (AppSettings.canLockPrayer(prayer) && AppSettings.lockKey(prayer).equals(key)) {
+                return value instanceof Boolean;
+            }
             String prefix = "profile_" + prayer.name() + "_";
             if (!key.startsWith(prefix)) continue;
             String field = key.substring(prefix.length());

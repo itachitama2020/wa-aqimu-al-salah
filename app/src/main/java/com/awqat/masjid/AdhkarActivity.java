@@ -86,8 +86,7 @@ public final class AdhkarActivity extends LocalizedActivity {
     private int group;
 
     @Override protected void onCreate(Bundle state) {
-        dark = new AppSettings(this).darkTheme;
-        if (dark) setTheme(R.style.AppTheme_Dark);
+        dark = applyAppearance(new AppSettings(this));
         super.onCreate(state);
         storage = getSharedPreferences("adhkar_reader", MODE_PRIVATE);
         group = state == null ? storage.getInt("group", 0) : state.getInt("group", 0);

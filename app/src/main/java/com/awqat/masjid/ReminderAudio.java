@@ -1,0 +1,66 @@
+package com.awqat.masjid;
+
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.net.Uri;
+import android.provider.Settings;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/** Selects a system-managed notification channel for a user-chosen reminder sound. */
+final class ReminderAudio {
+    private static final Pattern MEDIA_AUDIO_PATH = Pattern.compile("/[0-9A-Za-z_-]+/audio/media/[0-9]+");
+
+    private ReminderAudio() {}
+
+    static boolean validCustomSound(String value) {
+        if (value == null || value.isEmpty() || value.length() > 1024) return false;
+        Uri uri = Uri.parse(value);
+        if (Settings.System.DEFAULT_NOTIFICATION_URI.equals(uri) || Settings.System.DEFAULT_ALARM_ALERT_URI.equals(uri)
+                || Settings.System.DEFAULT_RINGTONE_URI.equals(uri)) return true;
+        String path = uri.getEncodedPath();
+        // The system picker can return canonical MediaStore URIs with metadata in the query.
+        return "content".equals(uri.getScheme()) && "media".equals(uri.getEncodedAuthority())
+                && uri.getFragment() == null && path != null && MEDIA_AUDIO_PATH.matcher(path).matches();
+    }
+
+    static String channel(Context context, AppSettings.ReminderSound sound, String customSound, String baseChannel,
+                          String channelName) {
+        if (sound == AppSettings.ReminderSound.SILENT) return AlertScheduler.QUIET_CHANNEL;
+        Uri audio = switch (sound) {
+            case ADHAN -> bundled(context, "adhan");
+            case TAKBIR -> bundled(context, "takbir");
+            case CUSTOM -> validCustomSound(customSound) ? Uri.parse(customSound) : null;
+            default -> null;
+        };
+        if (audio == null) return baseChannel;
+
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return baseChannel;
+        NotificationChannel base = manager.getNotificationChannel(baseChannel);
+        if (base == null || base.getImportance() < NotificationManager.IMPORTANCE_DEFAULT || base.getSound() == null) {
+            return baseChannel;
+        }
+        // Android preserves a channel's original audio URI and user overrides after registration.
+        String id = baseChannel + "_sound_" + UUID.nameUUIDFromBytes(audio.toString().getBytes(StandardCharsets.UTF_8));
+        if (manager.getNotificationChannel(id) != null) return id;
+        NotificationChannel channel = new NotificationChannel(id, channelName, base.getImportance());
+        AudioAttributes attributes = base.getAudioAttributes();
+        if (attributes == null) attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build();
+        channel.setSound(audio, attributes);
+        try {
+            manager.createNotificationChannel(channel);
+            return id;
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
+            return baseChannel;
+        }
+    }
+
+    private static Uri bundled(Context context, String name) {
+        return Uri.parse("android.resource://" + context.getPackageName() + "/raw/" + name);
+    }
+}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_prayer_calendar">Prayer and calendar</string>
+    <string name="settings_group_preferences_data">App and data</string>
+    <string name="settings_entry_prayers">Adhan, iqama and quiet mode</string>
+    <string name="settings_entry_notifications">Next-prayer notification and permissions</string>
+    <string name="settings_entry_location">City and prayer time calculation</string>
+    <string name="settings_entry_calendar">Choose a calendar or adjust the date</string>
+    <string name="settings_entry_appearance">Dark mode, language and numbers</string>
+    <string name="settings_entry_backup">Save and restore with Google Drive</string>
+    <string name="settings_entry_about">Updates and sharing</string>
+    <string name="settings_group_place">Location</string>
+    <string name="settings_group_calculation">Prayer time calculation</string>
+    <string name="settings_polar_calculation">Prayer times near the poles</string>
+    <string name="settings_calendar_method">Calendar in use</string>
+    <string name="settings_group_display">Display</string>
+    <string name="settings_group_language_numbers">Language and numbers</string>
+    <string name="settings_group_alerts">Prayer alerts and reminders</string>
+    <string name="settings_panel_next_prayer">Next-prayer notification</string>
+    <string name="settings_panel_quiet">Automatic quiet mode</string>
+    <string name="settings_panel_permissions">Phone permissions</string>
+    <string name="settings_panel_expanded">Expanded</string>
+    <string name="settings_panel_collapsed">Collapsed</string>
+    <string name="settings_status_on">On</string>
+    <string name="settings_status_off">Off</string>
+    <string name="settings_status_show">Show notification</string>
+    <string name="settings_status_on_lock_screen">Show on lock screen</string>
+    <string name="settings_status_channel">Phone display settings</string>
+    <string name="settings_status_channel_detail">Status icon and lock screen content</string>
+    <string name="settings_alerts_prayers_summary">Set for all prayers or one prayer</string>
+    <string name="settings_alerts_reminders_summary">Fasting, dhikr and your reminders</string>
+    <string name="settings_quiet_summary">Daily prayers, Friday and Tarawih</string>
+    <string name="settings_quiet_prayers_summary">Fajr through Isha</string>
+    <string name="settings_permissions_allowed">Phone notifications allowed</string>
+    <string name="settings_permissions_required">Phone notifications are off</string>
+    <string name="settings_exact_permissions_hint">Allow alerts to arrive on time</string>
+    <string name="settings_fullscreen_permissions_hint">Uses a regular notification when off</string>
+    <string name="settings_group_updates">Updates</string>
+    <string name="settings_group_sharing">Sharing and source code</string>
+    <string name="settings_group_backup_mode">Save method</string>
+    <string name="settings_group_backup_actions">Connect and restore</string>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_prayer_calendar">الصلاة والتقويم</string>
+    <string name="settings_group_preferences_data">التطبيق وبياناتك</string>
+    <string name="settings_entry_prayers">الأذان والإقامة والصامت لكل صلاة</string>
+    <string name="settings_entry_notifications">إشعار الصلاة القادمة وأذونات الهاتف</string>
+    <string name="settings_entry_location">المدينة وطريقة حساب المواقيت</string>
+    <string name="settings_entry_calendar">اختيار التقويم وضبط التاريخ</string>
+    <string name="settings_entry_appearance">الوضع الداكن واللغة والأرقام</string>
+    <string name="settings_entry_backup">الحفظ والاستعادة من Google Drive</string>
+    <string name="settings_entry_about">التحديث والمشاركة</string>
+    <string name="settings_group_place">الموقع</string>
+    <string name="settings_group_calculation">حساب المواقيت</string>
+    <string name="settings_polar_calculation">المواقيت قرب القطبين</string>
+    <string name="settings_calendar_method">التقويم المعتمد</string>
+    <string name="settings_group_display">العرض</string>
+    <string name="settings_group_language_numbers">اللغة والأرقام</string>
+    <string name="settings_group_alerts">تنبيهات الصلاة والتذكيرات</string>
+    <string name="settings_panel_next_prayer">إشعار الصلاة القادمة</string>
+    <string name="settings_panel_quiet">الصامت التلقائي</string>
+    <string name="settings_panel_permissions">أذونات الهاتف</string>
+    <string name="settings_panel_expanded">مفتوح</string>
+    <string name="settings_panel_collapsed">مطوي</string>
+    <string name="settings_status_on">مفعّل</string>
+    <string name="settings_status_off">متوقف</string>
+    <string name="settings_status_show">إظهار الإشعار</string>
+    <string name="settings_status_on_lock_screen">العرض على شاشة القفل</string>
+    <string name="settings_status_channel">إعدادات العرض في الهاتف</string>
+    <string name="settings_status_channel_detail">أيقونة الإشعار ومحتوى شاشة القفل</string>
+    <string name="settings_alerts_prayers_summary">اضبطها لكل الصلوات أو لصلاة محددة</string>
+    <string name="settings_alerts_reminders_summary">الصيام والأذكار وتذكيراتك</string>
+    <string name="settings_quiet_summary">الصلوات اليومية والجمعة والتراويح</string>
+    <string name="settings_quiet_prayers_summary">الفجر إلى العشاء</string>
+    <string name="settings_permissions_allowed">إشعارات الهاتف مسموحة</string>
+    <string name="settings_permissions_required">إشعارات الهاتف متوقفة</string>
+    <string name="settings_exact_permissions_hint">اسمح به ليصل التنبيه في موعده</string>
+    <string name="settings_fullscreen_permissions_hint">يظهر إشعار عادي عند إيقافه</string>
+    <string name="settings_group_updates">التحديثات</string>
+    <string name="settings_group_sharing">المشاركة والمصدر</string>
+    <string name="settings_group_backup_mode">طريقة الحفظ</string>
+    <string name="settings_group_backup_actions">الربط والاستعادة</string>
+</resources>

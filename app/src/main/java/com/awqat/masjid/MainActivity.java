@@ -81,11 +81,10 @@ public final class MainActivity extends LocalizedActivity {
 
     @Override protected void onCreate(Bundle state) {
         settings = new AppSettings(this);
-        initialDark = settings.darkTheme;
+        initialDark = applyAppearance(settings);
         initialEnglish = settings.english;
         initialNumberStyle = settings.numberStyle;
         initialNumberingSystem = DisplayFormat.numberingSystemName(initialNumberStyle);
-        if (initialDark) setTheme(R.style.AppTheme_Dark);
         super.onCreate(state);
         ui = new Ui(this);
         backups = DriveBackups.get(this);
@@ -105,6 +104,7 @@ public final class MainActivity extends LocalizedActivity {
             schedules.restoreState(state);
             preferences.restoreState(state);
             backupPage.restoreState(state);
+            PresetReminderPages.restoreState(this, state);
         }
         if (state == null && NotificationManager.ACTION_AUTOMATIC_ZEN_RULE.equals(getIntent().getAction())) {
             tab = 3;
@@ -129,6 +129,7 @@ public final class MainActivity extends LocalizedActivity {
         schedules.saveState(state);
         preferences.saveState(state);
         backupPage.saveState(state);
+        PresetReminderPages.saveState(this, state);
         super.onSaveInstanceState(state);
     }
 
@@ -203,6 +204,7 @@ public final class MainActivity extends LocalizedActivity {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
         }
         if (schedules != null) schedules.closeDialogs();
+        PresetReminderPages.destroy(this);
         if (preferences != null) {
             preferences.closeDialogs();
             preferences.cancelLocation();
@@ -211,11 +213,15 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     @Override public void onBackPressed() {
-        if (tab == 0 && schedulePrayer == null) super.onBackPressed();
+        if (tab == 0 && schedulePrayer == null && !schedules.hasEditor() && !PresetReminderPages.hasForm(this)) {
+            super.onBackPressed();
+        }
         else navigateBack();
     }
 
     private void navigateBack() {
+        if (PresetReminderPages.leave(this, () -> render(true))) return;
+        if (schedules.goBack()) return;
         if (schedulePrayer != null) {
             closeSchedulePrayer();
             return;
@@ -226,7 +232,7 @@ public final class MainActivity extends LocalizedActivity {
 
     private void updateBackNavigation() {
         if (Build.VERSION.SDK_INT < 33) return;
-        boolean handlesBack = tab != 0 || schedulePrayer != null;
+        boolean handlesBack = tab != 0 || schedulePrayer != null || schedules.hasEditor() || PresetReminderPages.hasForm(this);
         if (handlesBack && backCallback == null) {
             backCallback = this::navigateBack;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -267,6 +273,14 @@ public final class MainActivity extends LocalizedActivity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SchedulePages.PICK_REMINDER_SOUND) {
+            schedules.onReminderSoundResult(result, data);
+            return;
+        }
+        if (request == PresetReminderPages.SOUND_REQUEST) {
+            PresetReminderPages.onSoundResult(this, result, data);
+            return;
+        }
         if (request == BackupPage.AUTHORIZE_DRIVE || request == BackupPage.OPEN_DOCUMENT) {
             backupPage.handleResult(request, result == RESULT_OK ? data : null);
             return;
@@ -308,7 +322,7 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     private void renderSavedSettings() {
-        if (settings.darkTheme != initialDark || settings.english != initialEnglish
+        if (settings.themeMode.isDark(getResources().getConfiguration()) != initialDark || settings.english != initialEnglish
                 || settings.numberStyle != initialNumberStyle) recreate();
         else render(false);
     }
@@ -323,7 +337,17 @@ public final class MainActivity extends LocalizedActivity {
         PrayerWidget.refresh(this);
     }
 
+    private void selectBottomTab(int target) {
+        if (target == 3 && target == tab && preferences.hasOpenSection()) {
+            preferences.leaveSettings(() -> render(true));
+        } else {
+            openTab(target);
+        }
+    }
+
     void openTab(int target) {
+        if (PresetReminderPages.leave(this, () -> openTab(target))) return;
+        if (schedules.leaveEditor(() -> openTab(target))) return;
         if (target != 3 && tab == 3 && preferences.hasOpenSection()) {
             preferences.leaveSettings(() -> openTab(target));
             return;
@@ -344,6 +368,7 @@ public final class MainActivity extends LocalizedActivity {
 
     private void openSchedulePrayer(PrayerEngine.Prayer prayer, LocalDate calendarDate) {
         scheduleScroll = scroll.getScrollY();
+        preferences.resetPrayerGroups();
         schedulePrayer = prayer;
         schedulePrayerDate = calendarDate;
         render(true);
@@ -387,7 +412,9 @@ public final class MainActivity extends LocalizedActivity {
         } else {
             switch (tab) {
                 case 1: schedules.calendar(screen); break;
-                case 2: schedules.reminders(screen); break;
+                case 2:
+                    if (!PresetReminderPages.render(this, screen)) schedules.reminders(screen);
+                    break;
                 case 3: preferences.render(screen); break;
                 default: home(screen); break;
             }
@@ -475,6 +502,8 @@ public final class MainActivity extends LocalizedActivity {
         divider.setBackgroundColor(LINE);
         root.addView(divider, new LinearLayout.LayoutParams(MATCH, ui.dp(1)));
         root.addView(nav);
+        var configuration = getResources().getConfiguration();
+        boolean compactLabels = configuration.screenWidthDp / configuration.fontScale < 240;
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
             boolean active = tab == i;
@@ -485,14 +514,19 @@ public final class MainActivity extends LocalizedActivity {
             View icon = ui.icon(SYMBOLS[i], active ? ACCENT : SUB, 21);
             icon.setBackground(ui.shape(active ? SOFT : Color.TRANSPARENT, 10));
             item.addView(icon, new LinearLayout.LayoutParams(ui.dp(43), ui.dp(27)));
-            TextView label = ui.text(tr(TABS[i]), 11, active ? ACCENT : SUB, active);
+            String fullLabel = tr(TABS[i]);
+            TextView label = ui.text(i == 2 && compactLabels ? getString(R.string.reminder_navigation_compact) : fullLabel,
+                    11, active ? ACCENT : SUB, active);
             label.setGravity(Gravity.CENTER);
+            label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             item.addView(label);
-            item.setContentDescription(tr(TABS[i]));
+            item.setContentDescription(active && i == 3 && preferences.hasOpenSection()
+                    ? getString(R.string.settings_directory_action) : fullLabel);
             item.setSelected(active);
             item.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            ui.action(item, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> openTab(index));
+            ui.action(item, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> selectBottomTab(index));
             ui.weighted(nav, item);
         }
     }
@@ -512,7 +546,7 @@ public final class MainActivity extends LocalizedActivity {
         if (HijriEngine.date(homeDate, settings.calendar, settings.hijriAdjustment).month == 9) {
             ramadan(screen, times);
         }
-        if (settings.showNightTimes) nightCard(screen);
+        if (settings.showNightTimes) nightCard(screen, times.get(PrayerEngine.Prayer.FAJR));
         if (PrayerEngine.usesPolarEstimate(homeDate, settings.latitude, settings.longitude, settings.zone())) {
             note(screen, tr("تتضمن مواقيت هذا اليوم تقديرًا للظروف القطبية."));
         }
@@ -521,7 +555,6 @@ public final class MainActivity extends LocalizedActivity {
         screen.addView(tools);
         tool(tools, "compass", tr("القبلة"), "qibla");
         tool(tools, "beads", tr("الأذكار"), "dhikr");
-        tool(tools, "check", tr("متابعة الصلاة"), "tracker");
         ui.gap(screen, 9);
         LinearLayout additional = ui.row();
         screen.addView(additional);
@@ -535,15 +568,37 @@ public final class MainActivity extends LocalizedActivity {
         }
     }
 
-    private void nightCard(LinearLayout screen) {
-        PrayerExtras.Night night = PrayerExtras.night(settings, homeDate);
+    private void nightCard(LinearLayout screen, ZonedDateTime dawnToday) {
+        PrayerExtras.Night night = PrayerExtras.nightForDisplay(settings, ZonedDateTime.now(settings.zone()), dawnToday);
         ui.gap(screen, 11);
         LinearLayout card = ui.card(screen);
         ui.pad(card, 12, 8, 8);
+        ui.title(card, getString(R.string.night_times_title));
+        String midpoint = getString(R.string.night_times_midpoint);
+        String lastThird = getString(R.string.night_times_last_third);
+        TextView midpointLabel = ui.text(midpoint, 13, SUB, false);
+        TextView lastThirdLabel = ui.text(lastThird, 13, SUB, false);
+        midpointLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        lastThirdLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addNightRow(card, midpointLabel, lastThirdLabel);
+        addNightRow(card, nightTime(midpoint, night.middle), nightTime(lastThird, night.lastThird));
+    }
+
+    private TextView nightTime(String label, ZonedDateTime value) {
+        String time = time(value);
+        TextView view = ui.text(time, 16, ACCENT, true);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        view.setContentDescription(label + ". " + time);
+        return view;
+    }
+
+    private void addNightRow(LinearLayout card, TextView first, TextView second) {
         LinearLayout row = ui.row();
+        row.setGravity(Gravity.TOP);
         card.addView(row);
-        ui.weighted(row, ui.text(tr("منتصف الليل  ") + time(night.middle), 13, ACCENT, true));
-        ui.weighted(row, ui.text(tr("الثلث الأخير  ") + time(night.lastThird), 13, ACCENT, true));
+        ui.weighted(row, first);
+        row.addView(new View(this), new LinearLayout.LayoutParams(ui.dp(10), 1));
+        ui.weighted(row, second);
     }
 
     private void ramadan(LinearLayout screen, Map<PrayerEngine.Prayer, ZonedDateTime> times) {

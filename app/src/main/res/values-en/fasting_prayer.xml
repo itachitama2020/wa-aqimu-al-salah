@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preset_fasting_day_fajr">Fajr on the fasting day</string>
+    <string name="preset_fasting_previous_prayer">%1$s on the previous day</string>
+    <string name="preset_fasting_offset">Before or after prayer</string>
+    <string name="preset_fasting_fajr_offset">At or before Fajr</string>
+    <string name="preset_fasting_fajr_offset_hint">Use a negative number for an alert before Fajr, or zero for an alert at Fajr.</string>
+    <string name="preset_fasting_previous_offset_hint">A negative number is before prayer, a positive number is after, and zero is at prayer time. Alerts after Fajr on the fasting day are skipped.</string>
+    <string name="preset_fasting_today_alert">Fasting reminder for today</string>
+    <string name="preset_fasting_generic_alert">Fasting reminder</string>
+</resources>

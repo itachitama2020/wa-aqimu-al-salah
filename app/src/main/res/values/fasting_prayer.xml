@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preset_fasting_day_fajr">فجر يوم الصيام</string>
+    <string name="preset_fasting_previous_prayer">%1$s في اليوم السابق</string>
+    <string name="preset_fasting_offset">قبل الصلاة أو بعدها</string>
+    <string name="preset_fasting_fajr_offset">عند الفجر أو قبله</string>
+    <string name="preset_fasting_fajr_offset_hint">أدخل قيمة سالبة للتنبيه قبل الفجر، أو صفرًا للتنبيه عند الفجر.</string>
+    <string name="preset_fasting_previous_offset_hint">القيمة السالبة قبل الصلاة والموجبة بعدها، والصفر عند الصلاة. يُتخطى التنبيه إذا جاء بعد فجر يوم الصيام.</string>
+    <string name="preset_fasting_today_alert">تذكير بصيام اليوم</string>
+    <string name="preset_fasting_generic_alert">تذكير بالصيام</string>
+</resources>

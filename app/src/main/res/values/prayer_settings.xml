@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prayer_lock_action">قفل إعدادات هذه الصلاة</string>
+    <string name="prayer_unlock_action">فتح قفل هذه الصلاة</string>
+    <string name="prayer_state_locked">مقفل</string>
+    <string name="prayer_state_unlocked">مفتوح</string>
+    <string name="prayer_lock_read_only">افتح القفل لتعديل إعدادات هذه الصلاة.</string>
+    <string name="prayer_lock_save_first_title">احفظ التغييرات أولًا</string>
+    <string name="prayer_lock_save_first_body">اضغط «حفظ» لتطبيق تغييراتك، ثم اقفل إعدادات الصلاة.</string>
+    <string name="prayer_lock_recording_in_use">التسجيل مستخدم في صلاة %1$s. افتح قفلها قبل إزالة التسجيل.</string>
+    <string name="prayer_settings_mode_heading">طريقة تطبيق الإعدادات</string>
+    <string name="prayer_settings_individual_heading">الصلوات الخمس</string>
+    <string name="prayer_settings_general_summary">اضبط خيارات الصلاة المشتركة.</string>
+    <string name="prayer_settings_inherited_summary">تتبع الإعدادات العامة. يمكنك ضبط الموعد هنا.</string>
+    <string name="prayer_settings_custom_summary">اختر لكل خيار قيمة مخصصة أو الإعداد العام.</string>
+    <string name="prayer_settings_adhan_summary">التشغيل والنغمة والصوت</string>
+    <string name="prayer_settings_alert_summary">التذكير قبل الأذان وموعد الإقامة</string>
+    <string name="prayer_settings_quiet_summary">قبل الأذان وبعده</string>
+    <string name="prayer_back_to_notifications">رجوع إلى الإشعارات</string>
+</resources>

@@ -11,6 +11,7 @@ import android.widget.TextView;
 
 public final class AdhanScreen extends LocalizedActivity {
     @Override protected void onCreate(Bundle state) {
+        boolean dark = applyAppearance(new AppSettings(this));
         super.onCreate(state);
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
@@ -19,7 +20,7 @@ public final class AdhanScreen extends LocalizedActivity {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                     | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
-        Ui.applyColors(this, new AppSettings(this).darkTheme);
+        Ui.applyColors(this, dark);
         Ui ui = new Ui(this);
         LinearLayout screen = ui.column();
         screen.setGravity(Gravity.CENTER);

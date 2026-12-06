@@ -9,54 +9,99 @@ import java.time.temporal.ChronoUnit;
 final class ReminderSchedule {
     private static final int MONTHLY_SEARCH_LIMIT = 14;
     private static final int YEARLY_SEARCH_LIMIT = 40;
+    private static final int PRAYER_DATE_LOOKBACK = 2;
 
     private ReminderSchedule() {}
 
     static ZonedDateTime next(AppSettings settings, AppSettings.Reminder reminder, Instant after) {
+        Occurrence occurrence = nextOccurrence(settings, reminder, after);
+        return occurrence == null ? null : occurrence.time();
+    }
+
+    record Occurrence(LocalDate date, ZonedDateTime time) {}
+
+    static Occurrence nextOccurrence(AppSettings settings, AppSettings.Reminder reminder, Instant after) {
+        if (!reminder.enabled) return null;
         LocalDate today = after.atZone(settings.zone()).toLocalDate();
+        if (reminder.prayer != null) today = today.minusDays(PRAYER_DATE_LOOKBACK);
         if (reminder.repeat == AppSettings.Repeat.MONTHLY || reminder.repeat == AppSettings.Repeat.YEARLY) {
             return nextCalendarDate(settings, reminder, today, after);
         }
         LocalDate anchor = reminder.start(settings);
         if (anchor == null) return null;
-        ZonedDateTime first = atTime(settings, reminder, anchor);
-        if (first.toInstant().isAfter(after)) return first;
-        if (reminder.repeat == AppSettings.Repeat.ONCE) return null;
+        if (reminder.repeat == AppSettings.Repeat.ONCE) return futureOccurrence(settings, reminder, anchor, after);
 
-        int interval = reminder.repeat == AppSettings.Repeat.WEEKLY ? 7 : 1;
-        long elapsedDays = ChronoUnit.DAYS.between(anchor, today);
-        LocalDate candidate = anchor.plusDays(elapsedDays / interval * interval);
-        ZonedDateTime time = atTime(settings, reminder, candidate);
-        return time.toInstant().isAfter(after) ? time : atTime(settings, reminder, candidate.plusDays(interval));
+        int weekdays = reminder.weekdays;
+        if (weekdays == 0) weekdays = reminder.repeat == AppSettings.Repeat.WEEKLY ? weekday(anchor)
+                : AppSettings.Reminder.WEEKDAY_MASK;
+        LocalDate candidate = today.isAfter(anchor) ? today : anchor;
+        long rank = selectedDaysBefore(anchor, candidate, weekdays);
+        // The pivot can precede the next eligible weekday by at most seven days.
+        for (int day = 0; day < 14; day++, candidate = candidate.plusDays(1)) {
+            if ((weekdays & weekday(candidate)) == 0) continue;
+            if (reminder.repeatCount > 0 && rank++ >= reminder.repeatCount) return null;
+            Occurrence occurrence = futureOccurrence(settings, reminder, candidate, after);
+            if (occurrence != null) return occurrence;
+        }
+        return null;
     }
 
-    private static ZonedDateTime nextCalendarDate(AppSettings settings, AppSettings.Reminder reminder,
-                                                   LocalDate today, Instant after) {
+    private static Occurrence nextCalendarDate(AppSettings settings, AppSettings.Reminder reminder,
+                                                 LocalDate today, Instant after) {
         HijriEngine.Date lunar = reminder.gregorian ? null : reminder.date(today, settings);
         int year = lunar == null ? today.getYear() : lunar.year;
         int month = lunar == null ? today.getMonthValue() : lunar.month;
         boolean yearly = reminder.repeat == AppSettings.Repeat.YEARLY;
         long firstMonth = monthIndex(reminder.year, reminder.month);
         long currentMonth = monthIndex(year, yearly ? reminder.month : month);
-        long candidate = Math.max(firstMonth, currentMonth);
-
         // Skip missing dates instead of silently moving a reminder to a different day.
         int limit = yearly ? YEARLY_SEARCH_LIMIT : MONTHLY_SEARCH_LIMIT;
         int step = yearly ? 12 : 1;
-        for (int i = 0; i < limit; i++, candidate += step) {
-            LocalDate date = reminder.inMonth((int) (candidate / 12), (int) (candidate % 12) + 1, settings);
+        long candidate = Math.max(firstMonth, currentMonth);
+        long end = candidate + (long) limit * step;
+        long rank = (candidate - firstMonth) / step;
+        if (reminder.repeatCount > 0 && reminder.day > (reminder.gregorian ? 28 : 29)) {
+            // A finite series counts real dates, not the shorter months or non-leap years it crosses.
+            candidate = firstMonth;
+            rank = 0;
+        }
+        int skipped = 0;
+        for (; candidate < end && candidate < monthIndex(10_000, 1); candidate += step) {
+            if (reminder.repeatCount > 0 && rank >= reminder.repeatCount) return null;
+            LocalDate date = reminder.inMonth((int) Math.floorDiv(candidate, 12), (int) Math.floorMod(candidate, 12) + 1, settings);
+            if (date == null && ++skipped >= limit) return null;
             if (date == null) continue;
-            ZonedDateTime time = atTime(settings, reminder, date);
-            if (time.toInstant().isAfter(after)) return time;
+            skipped = 0;
+            rank++;
+            if (date.isBefore(today)) continue;
+            Occurrence occurrence = futureOccurrence(settings, reminder, date, after);
+            if (occurrence != null) return occurrence;
         }
         return null;
+    }
+
+    private static int weekday(LocalDate day) {
+        return 1 << (day.getDayOfWeek().getValue() - 1);
+    }
+
+    private static long selectedDaysBefore(LocalDate start, LocalDate end, int weekdays) {
+        long days = ChronoUnit.DAYS.between(start, end);
+        long selected = days / 7 * Integer.bitCount(weekdays);
+        for (int day = 0; day < days % 7; day++) {
+            if ((weekdays & weekday(start.plusDays(day))) != 0) selected++;
+        }
+        return selected;
     }
 
     private static long monthIndex(int year, int month) {
         return (long) year * 12 + month - 1;
     }
 
-    private static ZonedDateTime atTime(AppSettings settings, AppSettings.Reminder reminder, LocalDate date) {
-        return date.atTime(reminder.hour, reminder.minute).atZone(settings.zone());
+    private static Occurrence futureOccurrence(AppSettings settings, AppSettings.Reminder reminder,
+                                               LocalDate date, Instant after) {
+        ZonedDateTime time = reminder.prayer == null
+                ? date.atTime(reminder.hour, reminder.minute).atZone(settings.zone())
+                : settings.prayerTimes(date).get(reminder.prayer).plusMinutes(reminder.prayerOffset);
+        return time.toInstant().isAfter(after) ? new Occurrence(date, time) : null;
     }
 }

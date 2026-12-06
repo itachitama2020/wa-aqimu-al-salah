@@ -30,10 +30,11 @@ public final class MoonActivity extends LocalizedActivity {
     private Ui ui;
     private LocalDate focus;
     private boolean month;
+    private boolean dark;
 
     @Override protected void onCreate(Bundle state) {
         settings = new AppSettings(this);
-        if (settings.darkTheme) setTheme(R.style.AppTheme_Dark);
+        dark = applyAppearance(settings);
         super.onCreate(state);
         ui = new Ui(this);
         LocalDate today = LocalDate.now(settings.zone());
@@ -49,10 +50,10 @@ public final class MoonActivity extends LocalizedActivity {
     }
 
     private void render() {
-        Ui.applyColors(this, settings.darkTheme);
+        Ui.applyColors(this, dark);
         LinearLayout root = ui.column();
         root.setBackgroundColor(BG);
-        Ui.insetPage(getWindow(), root, settings.darkTheme);
+        Ui.insetPage(getWindow(), root, dark);
         LinearLayout header = ui.row();
         ui.pad(header, 18, 10, 6);
         ui.weighted(header, ui.text(tr("الهلال والقمر"), 25, INK, true));

@@ -5,36 +5,24 @@ import static com.awqat.masjid.L10n.tr;
 import static com.awqat.masjid.DisplayFormat.*;
 import static com.awqat.masjid.Ui.*;
 
-import android.app.AlertDialog;
-import android.app.TimePickerDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
-import android.text.InputFilter;
-import android.text.InputType;
-import android.text.method.DigitsKeyListener;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.WindowManager;
-import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.time.DayOfWeek;
-import java.time.DateTimeException;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.Month;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.TextStyle;
 import java.util.Arrays;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Consumer;
 
 final class SchedulePages {
@@ -52,15 +40,14 @@ final class SchedulePages {
     private boolean weekly;
     private ViewMode viewMode = ViewMode.CALENDAR;
     private LocalDate focus;
-    private ReminderEditor editor;
-    private Bundle editorState;
-    private AlertDialog deleteDialog;
-    private String deletingId;
+    static final int PICK_REMINDER_SOUND = 34;
+    private final ReminderPages reminderPages;
 
     SchedulePages(MainActivity activity) {
         this.activity = activity;
         settings = activity.settings;
         ui = activity.ui;
+        reminderPages = new ReminderPages(activity);
     }
 
     void saveState(Bundle state) {
@@ -68,8 +55,7 @@ final class SchedulePages {
         state.putBoolean("weekly", weekly);
         state.putInt("calendarView", viewMode.ordinal());
         if (focus != null) state.putLong("calendarFocus", focus.toEpochDay());
-        if (editor != null) state.putBundle("reminderEditor", editor.saveState());
-        if (deletingId != null) state.putString("deletingReminder", deletingId);
+        reminderPages.saveState(state);
     }
 
     void restoreState(Bundle state) {
@@ -77,27 +63,21 @@ final class SchedulePages {
         weekly = state.getBoolean("weekly");
         viewMode = ViewMode.values()[state.getInt("calendarView", 0)];
         if (state.containsKey("calendarFocus")) focus = LocalDate.ofEpochDay(state.getLong("calendarFocus"));
-        editorState = state.getBundle("reminderEditor");
-        deletingId = state.getString("deletingReminder");
+        reminderPages.restoreState(state);
     }
 
-    void resumeEditor() {
-        if (editorState != null) {
-            editor = new ReminderEditor(editorState);
-            editorState = null;
-        } else if (deletingId != null) {
-            AppSettings.Reminder reminder = findReminder(deletingId);
-            if (reminder != null) remove(reminder);
-            else deletingId = null;
-        }
-    }
+    void resumeEditor() { reminderPages.resumeEditor(); }
+    void closeDialogs() { reminderPages.closeDialogs(); }
+    boolean hasEditor() { return reminderPages.hasEditor(); }
+    boolean goBack() { return reminderPages.leaveEditor(() -> activity.render(true)); }
+    boolean leaveEditor(Runnable leave) { return reminderPages.leaveEditor(leave); }
 
-    void closeDialogs() {
-        if (editor != null) editor.dismiss();
-        if (deleteDialog != null) deleteDialog.dismiss();
+    void onReminderSoundResult(int resultCode, Intent data) {
+        reminderPages.onSoundResult(resultCode, data);
     }
 
     void calendar(LinearLayout page) {
+        if (reminderPages.renderEditor(page)) return;
         if (focus == null) focus = activity.today();
         LinearLayout views = ui.row();
         addTabs(views);
@@ -175,7 +155,7 @@ final class SchedulePages {
         if (!occasion.isEmpty()) activity.note(page, occasion);
         activity.prayerCard(page, settings.prayerTimes(focus), null, focus);
         ui.gap(page, 9);
-        page.addView(ui.button(tr("إضافة تذكير لهذا اليوم"), false, () -> reminderEditor(null, focus, !hijriMode)));
+        page.addView(ui.button(tr("إضافة تذكير لهذا اليوم"), false, () -> reminderPages.openEditor(null, focus, !hijriMode)));
         activity.note(page, tr(settings.calendar.description));
     }
 
@@ -456,47 +436,7 @@ final class SchedulePages {
         activity.share(shared.toString());
     }
 
-    void reminders(LinearLayout page) {
-        page.addView(ui.button(tr("إضافة تذكير"), true, () -> reminderEditor(null, activity.today(), false)));
-        ui.gap(page, 10);
-        if (!activity.notificationsAllowed()) {
-            page.addView(ui.button(tr("تفعيل إشعارات التذكير"), false, activity::requestNotifications));
-            ui.gap(page, 8);
-        }
-        if (settings.reminders.isEmpty()) {
-            LinearLayout empty = ui.card(page);
-            ui.pad(empty, 15, 19, 19);
-            empty.addView(ui.text(tr("لا توجد تذكيرات بعد"), 17, INK, true));
-            empty.addView(ui.text(tr("اختر الموعد والتقويم والتكرار لكل تذكير."), 14, SUB, false));
-            return;
-        }
-        for (AppSettings.Reminder reminder : settings.reminders) {
-            LinearLayout card = ui.card(page);
-            ui.pad(card, 14, 13, 13);
-            card.addView(ui.text(reminder.title, 17, INK, true));
-            String start = digits(reminder.day) + " " + monthLabel(reminder.month, reminder.gregorian)
-                + " " + digits(reminder.year) + (reminder.gregorian ? "" : L10n.english() ? " AH" : " هـ");
-            card.addView(ui.text(tr(reminder.repeat.label) + " • " + start
-                + " • " + activity.clockTime(reminder.hour, reminder.minute), 13, SUB, false));
-            String calendar = reminder.gregorian ? tr("ميلادي") : L10n.calendar(reminder.calendar(settings));
-            card.addView(ui.text(calendar, 12, SUB, false));
-            ZonedDateTime next = AlertScheduler.nextReminder(settings, reminder, Instant.now());
-            String nextLabel = tr("لا يوجد موعد قادم");
-            if (next != null) {
-                String nextDate = reminder.gregorian ? gregorianLabel(next.toLocalDate())
-                    : hijriLabel(reminder.date(next.toLocalDate(), settings));
-                nextLabel = tr("التالي  •  ") + nextDate + " • " + activity.time(next);
-            }
-            ui.gap(card, 6);
-            card.addView(ui.text(nextLabel, 13, ACCENT, true));
-            ui.gap(card, 10);
-            LinearLayout actions = ui.row();
-            addPair(actions, tr("تعديل"), false, () -> reminderEditor(reminder, activity.today(), reminder.gregorian),
-                tr("حذف"), false, () -> remove(reminder));
-            card.addView(actions);
-            ui.gap(page, 8);
-        }
-    }
+    void reminders(LinearLayout page) { reminderPages.render(page); }
 
     private void addPair(LinearLayout row, String first, boolean primary, Runnable firstAction,
                          String second, boolean secondPrimary, Runnable secondAction) {
@@ -513,425 +453,4 @@ final class SchedulePages {
         ui.weighted(row, ui.segment(second, !firstSelected, secondAction));
     }
 
-    private AppSettings.Reminder findReminder(String id) {
-        for (AppSettings.Reminder reminder : settings.reminders) {
-            if (reminder.id.equals(id)) return reminder;
-        }
-        return null;
-    }
-
-    private void remove(AppSettings.Reminder reminder) {
-        deletingId = reminder.id;
-        deleteDialog = new AlertDialog.Builder(activity).setTitle(tr("حذف التذكير؟")).setMessage(reminder.title)
-            .setPositiveButton(tr("حذف"), (dialog, which) -> {
-                settings.reminders.remove(reminder);
-                activity.changed();
-            }).setNegativeButton(tr("إلغاء"), null).create();
-        deleteDialog.setOnDismissListener(dialog -> {
-            deleteDialog = null;
-            deletingId = null;
-        });
-        show(deleteDialog);
-    }
-
-    private void reminderEditor(AppSettings.Reminder current, LocalDate start, boolean gregorian) {
-        Bundle draft = new Bundle();
-        draft.putBoolean("gregorian", gregorian);
-        if (current == null) {
-            ZonedDateTime now = ZonedDateTime.now(settings.zone());
-            ZonedDateTime defaultTime = start.equals(now.toLocalDate())
-                ? now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
-                : start.atTime(8, 0).atZone(settings.zone());
-            HijriEngine.Date lunar = gregorian ? null : hijri(defaultTime.toLocalDate());
-            draft.putString("day", digits(lunar == null ? defaultTime.getDayOfMonth() : lunar.day));
-            draft.putInt("month", lunar == null ? defaultTime.getMonthValue() : lunar.month);
-            draft.putString("year", digits(lunar == null ? defaultTime.getYear() : lunar.year));
-            draft.putInt("hour", defaultTime.getHour());
-            draft.putInt("minute", defaultTime.getMinute());
-        } else {
-            draft.putString("id", current.id);
-            draft.putString("title", current.title);
-            draft.putString("day", digits(current.day));
-            draft.putInt("month", current.month);
-            draft.putString("year", digits(current.year));
-            draft.putInt("hour", current.hour);
-            draft.putInt("minute", current.minute);
-            draft.putInt("calendar", current.fixedCalendar == null ? 0 : current.fixedCalendar.ordinal() + 1);
-            draft.putInt("repeat", current.repeat.ordinal());
-        }
-        editor = new ReminderEditor(draft);
-    }
-
-    private enum Choice { CALENDAR, MONTH, REPEAT, TIME }
-
-    private final class ReminderEditor {
-        private final String id;
-        private final EditText title;
-        private final EditText day;
-        private final EditText year;
-        private final TextView lunarButton;
-        private final TextView solarButton;
-        private final TextView calendarButton;
-        private final TextView monthButton;
-        private final TextView timeButton;
-        private final TextView repeatButton;
-        private final TextView repeatNote;
-        private final ScrollView scroll;
-        private final AlertDialog dialog;
-        private AlertDialog chooser;
-        private Choice activeChoice;
-        private boolean gregorian;
-        private int calendar;
-        private int month;
-        private int hour;
-        private int minute;
-        private int repeat;
-
-        ReminderEditor(Bundle draft) {
-            id = draft.getString("id");
-            gregorian = draft.getBoolean("gregorian");
-            calendar = draft.getInt("calendar");
-            month = draft.getInt("month", 1);
-            hour = draft.getInt("hour", 8);
-            minute = draft.getInt("minute");
-            repeat = draft.getInt("repeat");
-
-            LinearLayout body = ui.column();
-            ui.pad(body, 18, 6, 12);
-            body.setFocusableInTouchMode(true);
-            title = input(draft.getString("title", ""), tr("عنوان التذكير"), false, 100);
-            body.addView(title);
-            ui.gap(body, 12);
-            body.addView(ui.text(tr("تقويم التذكير"), 14, ACCENT, true));
-            ui.gap(body, 5);
-            LinearLayout calendars = ui.row();
-            ui.segments(calendars);
-            lunarButton = addOption(calendars, tr("هجري"), false, () -> switchCalendar(false));
-            View spacer = new View(activity);
-            calendars.addView(spacer, new LinearLayout.LayoutParams(ui.dp(7), 1));
-            solarButton = addOption(calendars, tr("ميلادي"), false, () -> switchCalendar(true));
-            body.addView(calendars);
-            calendarButton = ui.selector("", () -> choose(Choice.CALENDAR, null));
-            LinearLayout.LayoutParams calendarLayout = new LinearLayout.LayoutParams(MATCH, WRAP);
-            calendarLayout.topMargin = ui.dp(7);
-            body.addView(calendarButton, calendarLayout);
-
-            ui.gap(body, 12);
-            body.addView(ui.text(tr("تاريخ البدء"), 14, ACCENT, true));
-            ui.gap(body, 5);
-            LinearLayout dateLabels = ui.row();
-            dateLabels.addView(dateLabel(tr("رقم اليوم")), new LinearLayout.LayoutParams(ui.dp(52), WRAP));
-            TextView monthCaption = dateLabel(tr("شهر"));
-            LinearLayout.LayoutParams labelLayout = new LinearLayout.LayoutParams(0, WRAP, 1);
-            labelLayout.setMarginStart(ui.dp(5));
-            labelLayout.setMarginEnd(ui.dp(5));
-            dateLabels.addView(monthCaption, labelLayout);
-            dateLabels.addView(dateLabel(tr("السنة")), new LinearLayout.LayoutParams(ui.dp(65), WRAP));
-            body.addView(dateLabels);
-            LinearLayout date = ui.row();
-            day = input(draft.getString("day", ""), tr("رقم اليوم"), true, 2);
-            date.addView(day, new LinearLayout.LayoutParams(ui.dp(52), WRAP));
-            monthButton = ui.selector("", () -> choose(Choice.MONTH, null));
-            ui.weighted(date, monthButton);
-            LinearLayout.LayoutParams monthLayout = (LinearLayout.LayoutParams) monthButton.getLayoutParams();
-            monthLayout.setMarginStart(ui.dp(5));
-            monthLayout.setMarginEnd(ui.dp(5));
-            monthButton.setPaddingRelative(ui.dp(7), ui.dp(8), ui.dp(7), ui.dp(8));
-            year = input(draft.getString("year", ""), tr("السنة"), true, 4);
-            date.addView(year, new LinearLayout.LayoutParams(ui.dp(65), WRAP));
-            body.addView(date);
-            ui.gap(body, 10);
-            timeButton = ui.selector("", () -> choose(Choice.TIME, null));
-            body.addView(timeButton);
-            ui.gap(body, 12);
-            body.addView(ui.text(tr("التكرار"), 14, ACCENT, true));
-            ui.gap(body, 5);
-            repeatButton = ui.selector("", () -> choose(Choice.REPEAT, null));
-            body.addView(repeatButton);
-            repeatNote = ui.text(tr("تتخطى التذكيرات الأيام غير الموجودة، مثل ٣١ في شهرٍ أقصر."), 12, SUB, false);
-            ui.pad(repeatNote, 0, 5, 0);
-            body.addView(repeatNote);
-
-            scroll = new ScrollView(activity);
-            scroll.addView(body);
-            dialog = new AlertDialog.Builder(activity).setTitle(id == null ? tr("إضافة تذكير") : tr("تعديل التذكير"))
-                .setView(scroll).setPositiveButton(tr("حفظ"), null).setNegativeButton(tr("إلغاء"), null).create();
-            dialog.setOnDismissListener(ignored -> { if (editor == this) editor = null; });
-            refreshChoices();
-            show(dialog);
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
-                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> save());
-
-            EditText previouslyFocused = focusedField(draft.getString("focus", ""));
-            if (previouslyFocused != null) {
-                previouslyFocused.requestFocus();
-                int length = previouslyFocused.length();
-                previouslyFocused.setSelection(Math.max(0, Math.min(draft.getInt("selection", length), length)));
-            } else {
-                body.requestFocus();
-            }
-            int position = draft.getInt("scroll");
-            if (position > 0) scroll.post(() -> scroll.scrollTo(0, position));
-            String nested = draft.getString("chooser");
-            if (nested != null) choose(Choice.valueOf(nested), draft);
-        }
-
-        private TextView addOption(LinearLayout row, String label, boolean primary, Runnable action) {
-            TextView option = ui.button(label, primary, action);
-            ui.weighted(row, option);
-            return option;
-        }
-
-        private TextView dateLabel(String label) {
-            TextView caption = ui.text(label, 11, SUB, true);
-            caption.setGravity(Gravity.CENTER);
-            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            return caption;
-        }
-
-        private EditText input(String value, String label, boolean numeric, int length) {
-            EditText field = new EditText(activity);
-            field.setSingleLine(true);
-            if (numeric) {
-                field.setKeyListener(DigitsKeyListener.getInstance(DisplayFormat.numericKeyCharacters()));
-                field.setRawInputType(InputType.TYPE_CLASS_NUMBER);
-                field.setTextDirection(View.TEXT_DIRECTION_LTR);
-            } else {
-                field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-                field.setTextDirection(L10n.direction());
-            }
-            field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(length)});
-            field.setMinHeight(ui.dp(48));
-            field.setTextSize(numeric ? 18 : 15);
-            field.setTextColor(INK);
-            field.setHintTextColor(SUB);
-            if (!numeric) field.setHint(label);
-            field.setContentDescription(label);
-            field.setText(value);
-            field.setGravity((numeric ? Gravity.CENTER_HORIZONTAL : Gravity.START) | Gravity.CENTER_VERTICAL);
-            ui.field(field, numeric);
-            return field;
-        }
-
-        private Bundle saveState() {
-            Bundle state = new Bundle();
-            state.putString("id", id);
-            state.putString("title", title.getText().toString());
-            state.putString("day", day.getText().toString());
-            state.putString("year", year.getText().toString());
-            state.putBoolean("gregorian", gregorian);
-            state.putInt("calendar", calendar);
-            state.putInt("month", month);
-            state.putInt("hour", hour);
-            state.putInt("minute", minute);
-            state.putInt("repeat", repeat);
-            state.putInt("scroll", scroll.getScrollY());
-            for (String key : new String[]{"title", "day", "year"}) {
-                EditText field = focusedField(key);
-                if (field.hasFocus()) {
-                    state.putString("focus", key);
-                    state.putInt("selection", field.getSelectionEnd());
-                    break;
-                }
-            }
-            if (chooser != null && activeChoice != null) {
-                state.putString("chooser", activeChoice.name());
-                if (activeChoice == Choice.TIME) state.putBundle("clock", chooser.onSaveInstanceState());
-                else state.putInt("choicePosition", chooser.getListView().getFirstVisiblePosition());
-            }
-            return state;
-        }
-
-        private EditText focusedField(String key) {
-            switch (key) {
-                case "title": return title;
-                case "day": return day;
-                case "year": return year;
-                default: return null;
-            }
-        }
-
-        private void dismiss() {
-            if (chooser != null) chooser.dismiss();
-            dialog.dismiss();
-        }
-
-        private HijriEngine.Calendar fixedCalendar() {
-            return calendar == 0 ? null : HijriEngine.Calendar.values()[calendar - 1];
-        }
-
-        private void switchCalendar(boolean solar) {
-            if (gregorian == solar) return;
-            LocalDate converted = selectedDate();
-            gregorian = solar;
-            if (converted != null) {
-                HijriEngine.Calendar fixed = fixedCalendar();
-                HijriEngine.Date lunar = solar ? null : HijriEngine.date(converted,
-                    fixed == null ? settings.calendar : fixed, fixed == null ? settings.hijriAdjustment : 0);
-                day.setText(digits(lunar == null ? converted.getDayOfMonth() : lunar.day));
-                month = lunar == null ? converted.getMonthValue() : lunar.month;
-                year.setText(digits(lunar == null ? converted.getYear() : lunar.year));
-            }
-            refreshChoices();
-        }
-
-        private LocalDate selectedDate() {
-            int chosenYear = number(year);
-            int chosenDay = number(day);
-            if (gregorian) {
-                try {
-                    return LocalDate.of(chosenYear, month, chosenDay);
-                } catch (DateTimeException invalidDate) {
-                    return null;
-                }
-            }
-            HijriEngine.Calendar fixed = fixedCalendar();
-            return HijriEngine.gregorian(chosenYear, month, chosenDay, fixed == null ? settings.calendar : fixed,
-                fixed == null ? settings.hijriAdjustment : 0);
-        }
-
-        private void refreshChoices() {
-            setSelected(lunarButton, !gregorian, () -> switchCalendar(false));
-            setSelected(solarButton, gregorian, () -> switchCalendar(true));
-            calendarButton.setVisibility(gregorian ? View.GONE : View.VISIBLE);
-            if (!gregorian) {
-                calendarButton.setText(calendarLabels()[calendar]);
-                calendarButton.setContentDescription(tr("تقويم التذكير") + " • " + calendarButton.getText());
-            }
-            monthButton.setText(monthLabel(month, gregorian));
-            monthButton.setContentDescription(tr("شهر") + " • " + monthButton.getText());
-            timeButton.setText(tr("وقت التذكير  •  ") + activity.clockTime(hour, minute));
-            repeatButton.setText(tr(AppSettings.Repeat.values()[repeat].label));
-            repeatButton.setContentDescription(tr("التكرار") + " • " + repeatButton.getText());
-            repeatNote.setVisibility(repeat >= AppSettings.Repeat.MONTHLY.ordinal() ? View.VISIBLE : View.GONE);
-        }
-
-        private void setSelected(TextView button, boolean selected, Runnable action) {
-            ui.styleSegment(button, selected, action);
-        }
-
-        private String[] calendarLabels() {
-            HijriEngine.Calendar[] calendars = HijriEngine.Calendar.values();
-            String[] labels = new String[calendars.length + 1];
-            labels[0] = tr("تقويم التطبيق  •  ") + L10n.calendar(settings.calendar);
-            for (int i = 0; i < calendars.length; i++) labels[i + 1] = L10n.calendar(calendars[i]);
-            return labels;
-        }
-
-        private void choose(Choice choice, Bundle restored) {
-            activeChoice = choice;
-            if (choice == Choice.TIME) {
-                chooser = new TimePickerDialog(activity, (picker, selectedHour, selectedMinute) -> {
-                    hour = selectedHour;
-                    minute = selectedMinute;
-                    refreshChoices();
-                }, hour, minute, settings.use24Hour);
-            } else {
-                String[] labels;
-                int selected;
-                String heading;
-                switch (choice) {
-                    case CALENDAR:
-                        labels = calendarLabels();
-                        selected = calendar;
-                        heading = tr("تقويم التذكير");
-                        break;
-                    case MONTH:
-                        labels = new String[12];
-                        for (int i = 0; i < labels.length; i++) labels[i] = monthLabel(i + 1, gregorian);
-                        selected = month - 1;
-                        heading = tr("شهر");
-                        break;
-                    default:
-                        AppSettings.Repeat[] repeats = AppSettings.Repeat.values();
-                        labels = new String[repeats.length];
-                        for (int i = 0; i < repeats.length; i++) labels[i] = tr(repeats[i].label);
-                        selected = repeat;
-                        heading = tr("التكرار");
-                        break;
-                }
-                chooser = new AlertDialog.Builder(activity).setTitle(heading)
-                    .setSingleChoiceItems(labels, selected, (list, index) -> {
-                        switch (choice) {
-                            case CALENDAR: calendar = index; break;
-                            case MONTH: month = index + 1; break;
-                            default: repeat = index; break;
-                        }
-                        refreshChoices();
-                        list.dismiss();
-                    }).setNegativeButton(tr("إلغاء"), null).create();
-            }
-            chooser.setOnDismissListener(ignored -> {
-                chooser = null;
-                activeChoice = null;
-            });
-            show(chooser);
-            if (restored == null) return;
-            if (choice == Choice.TIME) {
-                Bundle clockState = restored.getBundle("clock");
-                if (clockState != null) chooser.onRestoreInstanceState(clockState);
-            } else {
-                chooser.getListView().setSelection(restored.getInt("choicePosition"));
-            }
-        }
-
-        private void save() {
-            String name = title.getText().toString().trim();
-            int chosenYear = number(year);
-            if (name.isEmpty()) {
-                title.setError(tr("أدخل عنوان التذكير"));
-                title.requestFocus();
-                return;
-            }
-            int minimumYear = gregorian ? 1900 : 1300;
-            int maximumYear = gregorian ? 2200 : 1600;
-            if (chosenYear < minimumYear || chosenYear > maximumYear) {
-                year.setError(tr(gregorian ? "اختر سنة بين ١٩٠٠ و٢٢٠٠" : "اختر سنة بين ١٣٠٠ و١٦٠٠"));
-                year.requestFocus();
-                return;
-            }
-            LocalDate date = selectedDate();
-            if (date == null) {
-                day.setError(tr("هذا اليوم غير موجود في الشهر المختار"));
-                day.requestFocus();
-                return;
-            }
-            AppSettings.Repeat cadence = AppSettings.Repeat.values()[repeat];
-            if (cadence == AppSettings.Repeat.ONCE
-                && !date.atTime(hour, minute).atZone(settings.zone()).toInstant().isAfter(Instant.now())) {
-                day.setError(tr("اختر تاريخًا ووقتًا في المستقبل"));
-                day.requestFocus();
-                return;
-            }
-            AppSettings.Reminder saved = new AppSettings.Reminder(id == null ? UUID.randomUUID().toString() : id,
-                name, chosenYear, month, number(day), hour, minute, cadence, fixedCalendar(), gregorian);
-            AppSettings.Reminder previous = findReminder(id);
-            if (previous == null) settings.reminders.add(saved);
-            else settings.reminders.set(settings.reminders.indexOf(previous), saved);
-            dismiss();
-            activity.changed();
-            activity.openTab(2);
-            activity.toast(tr("تم حفظ التذكير"));
-        }
-    }
-
-    private static String monthLabel(int month, boolean gregorian) {
-        return gregorian ? Month.of(month).getDisplayName(TextStyle.FULL, L10n.locale())
-            : tr(HijriEngine.monthLabel(month));
-    }
-
-    private static int number(EditText field) {
-        try {
-            return Integer.parseInt(DisplayFormat.asciiNumber(field.getText().toString()));
-        } catch (NumberFormatException e) {
-            return -1;
-        }
-    }
-
-    private void show(AlertDialog dialog) {
-        ui.showDialog(dialog);
-    }
 }

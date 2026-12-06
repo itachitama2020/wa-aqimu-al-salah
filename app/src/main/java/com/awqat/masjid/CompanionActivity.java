@@ -4,10 +4,8 @@ import static com.awqat.masjid.L10n.tr;
 import static com.awqat.masjid.DisplayFormat.digits;
 
 import android.app.AlertDialog;
-import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -32,16 +30,10 @@ import android.view.HapticFeedbackConstants;
 import android.view.Surface;
 import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
 
 public final class CompanionActivity extends LocalizedActivity implements SensorEventListener {
     private Ui ui;
@@ -53,7 +45,6 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
     private int subtle;
     private boolean dark;
     private int panelColor, panelText, panelGold, panelMuted;
-    private static final String[] PRAYERS = {"الفجر", "الظهر", "العصر", "المغرب", "العشاء"};
     private static final String[] DIRECTIONS = {
             "الشمال", "الشمال الشرقي", "الشرق", "الجنوب الشرقي",
             "الجنوب", "الجنوب الغربي", "الغرب", "الشمال الغربي"
@@ -62,38 +53,30 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
     private static final String[] DHIKR = {"سبحان الله", "الحمد لله", "الله أكبر"};
     private static final String[] DHIKR_KEYS = {"tasbih", "tahmid", "takbir"};
     private static final int POST_PRAYER_GOAL = 33;
+    private static final long COMPASS_STALE_MS = 2_000;
+    private static final long SAMPLE_PAIR_NS = 500_000_000;
 
     private final float[] rotationMatrix = new float[9];
-    private final float[] displayMatrix = new float[9];
-    private final float[] orientation = new float[3];
     private final float[] acceleration = new float[3];
     private final float[] magneticField = new float[3];
-    private boolean hasAcceleration;
-    private boolean hasMagneticField;
+    private long accelerationAt;
+    private long magneticFieldAt;
     private boolean compassSensorActive;
-    private boolean compassReliable = true;
+    private int compassDisplayRotation = -1;
     private double heading = Double.NaN;
     private double declination;
     private double bearing;
     private TextView compassStatus;
     private CompassDial compassDial;
     private SensorManager sensors;
+    private final Runnable expireCompass = () -> showCompassReference(R.string.qibla_waiting);
 
     private SharedPreferences storage;
     private LinearLayout content;
-    private ZoneId zone;
-    private LocalDate trackedDate;
-    private TextView trackerDate;
-    private TextView trackerProgress;
-    private ProgressBar trackerBar;
-    private TextView trackerNext;
-    private final CheckBox[] prayerChecks = new CheckBox[PRAYERS.length];
-    private boolean renderingTracker;
 
     @Override
     protected void onCreate(Bundle savedState) {
-        dark = new AppSettings(this).darkTheme;
-        if (dark) setTheme(R.style.AppTheme_Dark);
+        dark = applyAppearance(new AppSettings(this));
         super.onCreate(savedState);
         Ui.applyColors(this, dark);
         ui = new Ui(this);
@@ -108,7 +91,6 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
         panelGold = getColor(R.color.accent_dark);
         panelMuted = getColor(R.color.panel_motion_track);
         storage = getSharedPreferences("companion", MODE_PRIVATE);
-        zone = readZone();
         createLayout();
 
         String page = getIntent().getStringExtra("page");
@@ -116,19 +98,7 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
             showQibla();
         } else if ("dhikr".equals(page)) {
             showDhikr();
-        } else {
-            trackedDate = savedState == null ? LocalDate.now(zone)
-                    : LocalDate.ofEpochDay(savedState.getLong("trackedDay", LocalDate.now(zone).toEpochDay()));
-            showTracker();
-        }
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle outState) {
-        super.onSaveInstanceState(outState);
-        if (trackedDate != null) {
-            outState.putLong("trackedDay", trackedDate.toEpochDay());
-        }
+        } else finish();
     }
 
     @Override
@@ -137,9 +107,6 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
         if (compassDial != null) {
             startCompass();
         }
-        if (trackerDate != null) {
-            refreshTracker();
-        }
     }
 
     @Override
@@ -147,20 +114,9 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
         if (sensors != null) {
             sensors.unregisterListener(this);
         }
+        if (compassDial != null) compassDial.removeCallbacks(expireCompass);
         compassSensorActive = false;
         super.onPause();
-    }
-
-    private ZoneId readZone() {
-        String value = getIntent().getStringExtra("zone");
-        if (value != null) {
-            try {
-                return ZoneId.of(value);
-            } catch (java.time.DateTimeException ignored) {
-                return ZoneId.systemDefault();
-            }
-        }
-        return ZoneId.systemDefault();
     }
 
     private void createLayout() {
@@ -224,12 +180,11 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
         compassDial = new CompassDial(this);
         compassDial.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         panel.addView(compassDial, spaced(-1, dp(255), 6));
-        compassStatus = text(tr("جارٍ البحث عن حساس البوصلة…"), 15, Color.WHITE, false);
+        compassStatus = text(getString(R.string.qibla_waiting), 15, Color.WHITE, false);
         compassStatus.setGravity(Gravity.CENTER);
         compassStatus.setMinLines(2);
         panel.addView(compassStatus, spaced(-1, -2, 10));
-        content.addView(text(tr("ضع الهاتف أفقيًا وأبعده عن المعادن. تعتمد زاوية القبلة على الموقع المحدد في التطبيق."),
-                15, muted, false));
+        content.addView(text(getString(R.string.qibla_instructions), 15, muted, false));
 
         declination = new GeomagneticField((float) latitude, (float) longitude, 0,
                 System.currentTimeMillis()).getDeclination();
@@ -237,19 +192,24 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
     }
 
     private void startCompass() {
-        heading = Double.NaN;
-        hasAcceleration = false;
-        hasMagneticField = false;
-        compassReliable = true;
-        compassDial.invalidate();
+        accelerationAt = 0;
+        magneticFieldAt = 0;
+        compassDisplayRotation = -1;
+        showCompassReference(R.string.qibla_waiting);
         if (sensors == null) {
-            compassStatus.setText(tr("حساس البوصلة غير متاح. الرسم ثابت والشمال في الأعلى."));
+            showCompassReference(R.string.qibla_no_sensor);
             return;
         }
 
         Sensor rotation = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if (rotation != null) {
             compassSensorActive = sensors.registerListener(this, rotation, SensorManager.SENSOR_DELAY_UI);
+        }
+        if (!compassSensorActive) {
+            Sensor geomagnetic = sensors.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
+            if (geomagnetic != null) {
+                compassSensorActive = sensors.registerListener(this, geomagnetic, SensorManager.SENSOR_DELAY_UI);
+            }
         }
         if (!compassSensorActive) {
             Sensor accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -260,11 +220,9 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
             }
         }
 
-        if (compassSensorActive) {
-            compassStatus.setText(tr("ضع الهاتف أفقيًا لقراءة اتجاه القبلة."));
-        } else {
+        if (!compassSensorActive) {
             sensors.unregisterListener(this);
-            compassStatus.setText(tr("حساس البوصلة غير متاح. الرسم ثابت والشمال في الأعلى."));
+            showCompassReference(R.string.qibla_no_sensor);
         }
     }
 
@@ -275,65 +233,57 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
         }
         switch (event.sensor.getType()) {
             case Sensor.TYPE_ROTATION_VECTOR:
+            case Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR:
+                if (!QiblaHeading.reliableVector(event.values, event.accuracy)) {
+                    showCompassReference(R.string.qibla_calibrate);
+                    return;
+                }
                 SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values);
-                break;
+                updateCompassHeading();
+                return;
             case Sensor.TYPE_ACCELEROMETER:
+                if (!QiblaHeading.validSample(event.values)) return;
                 System.arraycopy(event.values, 0, acceleration, 0, 3);
-                hasAcceleration = true;
+                accelerationAt = event.timestamp;
                 break;
             case Sensor.TYPE_MAGNETIC_FIELD:
+                if (event.accuracy < SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
+                        || !QiblaHeading.validSample(event.values)) {
+                    magneticFieldAt = 0;
+                    showCompassReference(R.string.qibla_calibrate);
+                    return;
+                }
                 System.arraycopy(event.values, 0, magneticField, 0, 3);
-                hasMagneticField = true;
+                magneticFieldAt = event.timestamp;
                 break;
             default:
                 return;
         }
-        if (event.sensor.getType() != Sensor.TYPE_ROTATION_VECTOR
-                && (!hasAcceleration || !hasMagneticField || !SensorManager.getRotationMatrix(
-                        rotationMatrix, null, acceleration, magneticField))) {
+        if (accelerationAt == 0 || magneticFieldAt == 0 || Math.abs(accelerationAt - magneticFieldAt) > SAMPLE_PAIR_NS) {
             return;
         }
+        if (SensorManager.getRotationMatrix(rotationMatrix, null, acceleration, magneticField)) updateCompassHeading();
+        else showCompassReference(R.string.qibla_waiting);
+    }
 
-        int axisX = SensorManager.AXIS_X;
-        int axisY = SensorManager.AXIS_Y;
+    private void updateCompassHeading() {
         Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
         int displayRotation = display == null ? Surface.ROTATION_0 : display.getRotation();
-        switch (displayRotation) {
-            case Surface.ROTATION_90:
-                axisX = SensorManager.AXIS_Y;
-                axisY = SensorManager.AXIS_MINUS_X;
-                break;
-            case Surface.ROTATION_180:
-                axisX = SensorManager.AXIS_MINUS_X;
-                axisY = SensorManager.AXIS_MINUS_Y;
-                break;
-            case Surface.ROTATION_270:
-                axisX = SensorManager.AXIS_MINUS_Y;
-                axisY = SensorManager.AXIS_X;
-                break;
-            default:
-                break;
-        }
-        SensorManager.remapCoordinateSystem(rotationMatrix, axisX, axisY, displayMatrix);
-        SensorManager.getOrientation(displayMatrix, orientation);
-        if (Math.abs(orientation[1]) > 1.05 || Math.abs(orientation[2]) > 1.05) {
-            updateCompassStatus(tr("ضع الهاتف أفقيًا لقراءة اتجاه القبلة."));
+        double reading = QiblaHeading.fromMagneticMatrix(rotationMatrix, displayRotation, declination);
+        if (!Double.isFinite(reading)) {
+            showCompassReference(R.string.qibla_hold_flat);
             return;
         }
-
-        double reading = QiblaBearing.normalize(Math.toDegrees(orientation[0]) + declination);
-        heading = Double.isFinite(heading)
-                ? QiblaBearing.normalize(heading + 0.22 * QiblaBearing.difference(reading, heading))
-                : reading;
+        heading = QiblaHeading.smooth(compassDisplayRotation == displayRotation ? heading : Double.NaN, reading);
+        compassDisplayRotation = displayRotation;
         compassDial.postInvalidateOnAnimation();
-
-        if (!compassReliable) {
-            updateCompassStatus(tr("حرّك الهاتف على شكل رقم ٨ لمعايرة البوصلة."));
-            return;
-        }
+        compassDial.removeCallbacks(expireCompass);
+        compassDial.postDelayed(expireCompass, COMPASS_STALE_MS);
         double offset = QiblaBearing.difference(bearing, heading);
         if (Math.abs(offset) <= 4) {
-            updateCompassStatus(tr("أعلى الهاتف يشير إلى القبلة."));
+            updateCompassStatus(getString(R.string.qibla_aligned));
+        } else if (Math.abs(offset) >= 175) {
+            updateCompassStatus(getString(R.string.qibla_turn_around));
         } else {
             updateCompassStatus(digits(String.format(L10n.locale(), tr("أدر الهاتف %d° نحو %s."),
                     Math.round(Math.abs(offset)), offset > 0 ? tr("اليمين") : tr("اليسار"))));
@@ -342,10 +292,21 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
-        if (sensor.getType() == Sensor.TYPE_ROTATION_VECTOR
-                || sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) {
-            compassReliable = accuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM;
+        int type = sensor.getType();
+        if (compassSensorActive && accuracy < SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
+                && (type == Sensor.TYPE_ROTATION_VECTOR || type == Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR
+                || type == Sensor.TYPE_MAGNETIC_FIELD)) {
+            magneticFieldAt = 0;
+            showCompassReference(R.string.qibla_calibrate);
         }
+    }
+
+    private void showCompassReference(int message) {
+        boolean wasLive = Double.isFinite(heading);
+        heading = Double.NaN;
+        compassDial.removeCallbacks(expireCompass);
+        if (wasLive) compassDial.invalidate();
+        updateCompassStatus(getString(message) + "\n" + getString(R.string.qibla_reference));
     }
 
     private void updateCompassStatus(String status) {
@@ -376,7 +337,8 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
                 return;
             }
 
-            double deviceHeading = Double.isFinite(heading) ? heading : 0;
+            boolean live = Double.isFinite(heading);
+            double deviceHeading = live ? heading : 0;
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(1));
             paint.setColor(panelMuted);
@@ -400,7 +362,7 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
                 double angle = Math.toRadians(cardinal * 90 - deviceHeading);
                 float x = centerX + (float) Math.sin(angle) * radius * .78f;
                 float y = centerY - (float) Math.cos(angle) * radius * .78f;
-                paint.setColor(cardinal == 0 ? panelGold : panelText);
+                paint.setColor(cardinal == 0 ? Color.WHITE : panelText);
                 canvas.drawText(tr(CARDINALS[cardinal]), x, y - (paint.ascent() + paint.descent()) / 2, paint);
             }
 
@@ -409,7 +371,7 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
             canvas.rotate((float) (bearing - deviceHeading));
             paint.setColor(panelMuted);
             canvas.drawRoundRect(-dp(2), -radius * .51f, dp(2), radius * .32f, dp(2), dp(2), paint);
-            paint.setColor(panelGold);
+            paint.setColor(live ? panelGold : panelText);
             pointer.reset();
             pointer.moveTo(0, -radius * .64f);
             pointer.lineTo(radius * .12f, -radius * .35f);
@@ -554,122 +516,6 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
         values[index].setText(status);
         progress[index].setProgress(count);
         counters[index].setContentDescription(DHIKR[index] + "، " + status);
-    }
-
-    private void showTracker() {
-        heading(tr("سجل الصلاة"));
-        LinearLayout summary = card(content, panelColor);
-        trackerDate = text("", 20, Color.WHITE, true);
-        trackerDate.setGravity(Gravity.CENTER);
-        summary.addView(trackerDate, spaced(-1, -2, 9));
-        trackerProgress = text("", 16, Color.WHITE, false);
-        trackerProgress.setGravity(Gravity.CENTER);
-        summary.addView(trackerProgress, spaced(-1, -2, 6));
-        trackerBar = progressBar(PRAYERS.length);
-        trackerBar.setProgressTintList(ColorStateList.valueOf(panelGold));
-        trackerBar.setProgressBackgroundTintList(ColorStateList.valueOf(panelMuted));
-        summary.addView(trackerBar, spaced(-1, dp(6), 16));
-
-        LinearLayout navigation = row();
-        TextView previous = button(tr("السابق"), false);
-        previous.setOnClickListener(view -> {
-            trackedDate = trackedDate.minusDays(1);
-            refreshTracker();
-        });
-        navigation.addView(previous, weighted(5));
-        TextView datePicker = button(tr("اختر يومًا"), false);
-        datePicker.setOnClickListener(view -> pickTrackerDate());
-        navigation.addView(datePicker, weighted(5));
-        trackerNext = button(tr("التالي"), false);
-        trackerNext.setOnClickListener(view -> {
-            if (trackedDate.isBefore(LocalDate.now(zone))) {
-                trackedDate = trackedDate.plusDays(1);
-                refreshTracker();
-            }
-        });
-        navigation.addView(trackerNext, weighted(0));
-        summary.addView(navigation);
-
-        LinearLayout prayers = card(content, cardColor);
-        TextView prompt = text(tr("سجّل الصلوات التي أديتها"), 18, foreground, true);
-        prayers.addView(prompt, spaced(-1, -2, 5));
-        for (int index = 0; index < PRAYERS.length; index++) {
-            final int prayerIndex = index;
-            CheckBox check = new CheckBox(this);
-            check.setLayoutDirection(L10n.layout());
-            check.setTextSize(18);
-            check.setTextColor(foreground);
-            check.setMinimumHeight(dp(52));
-            check.setCompoundDrawablePadding(dp(8));
-            check.setButtonTintList(ColorStateList.valueOf(accent));
-            check.setOnCheckedChangeListener((view, checked) -> {
-                if (!renderingTracker) {
-                    int mask = trackerMask();
-                    int prayer = 1 << prayerIndex;
-                    int changed = checked ? mask | prayer : mask & ~prayer;
-                    String key = "prayers_" + trackedDate;
-                    SharedPreferences.Editor update = storage.edit();
-                    if (changed == 0) {
-                        update.remove(key);
-                    } else {
-                        update.putInt(key, changed);
-                    }
-                    update.apply();
-                    updateTrackerProgress(changed);
-                }
-            });
-            prayerChecks[index] = check;
-            prayers.addView(check, new LinearLayout.LayoutParams(-1, -2));
-        }
-        refreshTracker();
-    }
-
-    private void pickTrackerDate() {
-        DatePickerDialog dialog = new DatePickerDialog(this, (view, year, month, day) -> {
-            LocalDate picked = LocalDate.of(year, month + 1, day);
-            if (!picked.isAfter(LocalDate.now(zone))) {
-                trackedDate = picked;
-                refreshTracker();
-            }
-        }, trackedDate.getYear(), trackedDate.getMonthValue() - 1, trackedDate.getDayOfMonth());
-        long lastDay = LocalDate.now(zone).atTime(LocalTime.NOON).atZone(ZoneId.systemDefault())
-                .toInstant().toEpochMilli();
-        dialog.getDatePicker().setMaxDate(lastDay);
-        dialog.getDatePicker().setLayoutDirection(L10n.layout());
-        dialog.setButton(DialogInterface.BUTTON_POSITIVE, tr("اختيار"), dialog);
-        dialog.setButton(DialogInterface.BUTTON_NEGATIVE, tr("إلغاء"), dialog);
-        ui.showDialog(dialog);
-    }
-
-    private int trackerMask() {
-        return storage.getInt("prayers_" + trackedDate, 0);
-    }
-
-    private void refreshTracker() {
-        LocalDate today = LocalDate.now(zone);
-        if (trackedDate.isAfter(today)) {
-            trackedDate = today;
-        }
-        boolean canGoForward = trackedDate.isBefore(today);
-        trackerNext.setEnabled(canGoForward);
-        trackerNext.setAlpha(canGoForward ? 1 : .45f);
-        trackerDate.setText(DisplayFormat.gregorianLabel(trackedDate));
-        int mask = trackerMask();
-        renderingTracker = true;
-        for (int index = 0; index < PRAYERS.length; index++) {
-            String label = index == 1 && trackedDate.getDayOfWeek() == DayOfWeek.FRIDAY
-                    ? tr("الظهر / الجمعة") : tr(PRAYERS[index]);
-            prayerChecks[index].setText(label);
-            prayerChecks[index].setChecked((mask & (1 << index)) != 0);
-        }
-        renderingTracker = false;
-        updateTrackerProgress(mask);
-    }
-
-    private void updateTrackerProgress(int mask) {
-        int marked = Integer.bitCount(mask);
-        trackerProgress.setText(digits(String.format(L10n.locale(), tr("%d من %d صلوات"), marked, PRAYERS.length)));
-        trackerBar.setProgress(marked);
     }
 
     private LinearLayout card(LinearLayout parent, int color) {

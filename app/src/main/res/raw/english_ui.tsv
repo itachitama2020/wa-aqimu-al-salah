@@ -9,13 +9,10 @@
 تتضمن مواقيت هذا اليوم تقديرًا للظروف القطبية.	Today's times include a polar-region estimate.
 القبلة	Qibla
 الأذكار	Remembrance
-متابعة الصلاة	Prayer log
 الهلال والقمر	Moon and crescent
 المناسبات القادمة	Upcoming occasions
 تفعيل إشعارات الصلاة	Enable prayer notifications
 السماح بالتنبيهات في وقتها	Allow exact alarms
-منتصف الليل\s\s	Midnight\s\s
-الثلث الأخير\s\s	Last third\s\s
 بدء الصيام\s\s	Fast begins\s\s
 الإفطار\s\s	Iftar\s\s
 الصلاة القادمة	Next prayer
@@ -46,8 +43,6 @@
 ضبط اليوم الهجري	Adjust Hijri date
 \sيوم	\sday(s)
 يمكنك مطابقة إعلان بداية الشهر بإزاحة حتى ثلاثة أيام.	Shift the date by up to three days to match the start announced locally.
-منتصف الليل والثلث الأخير	Midnight and last third
-المظهر الداكن	Dark appearance
 تنبيهات الصلاة	Prayer alerts
 السماح بالإشعارات	Allow notifications
 مطلوب لإظهار التنبيهات	Required to show alerts
@@ -311,17 +306,14 @@
 يتعذّر تحديد اتجاه واحد للقبلة من هذه الإحداثيات.	A single Qibla bearing cannot be determined for these coordinates.
 اختر مدينتك أو موقعك في الإعدادات لحساب اتجاه القبلة.	Choose a city or location in Settings to calculate the Qibla direction.
 %d° من الشمال الحقيقي	%d° from true north
-جارٍ البحث عن حساس البوصلة…	Looking for compass sensor…
-ضع الهاتف أفقيًا وأبعده عن المعادن. تعتمد زاوية القبلة على الموقع المحدد في التطبيق.	Hold the phone flat and away from metal. The bearing uses the selected location.
-حساس البوصلة غير متاح. الرسم ثابت والشمال في الأعلى.	No compass sensor. The dial is fixed with north at the top.
-ضع الهاتف أفقيًا لقراءة اتجاه القبلة.	Hold the phone flat to read the Qibla direction.
-حرّك الهاتف على شكل رقم ٨ لمعايرة البوصلة.	Move the phone in a figure eight to calibrate the compass.
-أعلى الهاتف يشير إلى القبلة.	The top of the phone is pointing toward the Qibla.
 أدر الهاتف %d° نحو %s.	Turn the phone %d° to the %s.
 اليمين	right
 اليسار	left
 التسبيح	Remembrance counter
 أذكار الصباح والمساء والنوم	Morning, evening and bedtime remembrance
+أذكار الصباح	Morning dhikr
+أذكار المساء	Evening dhikr
+أذكار الصباح والمساء	Morning and evening dhikr
 أذكار بعد الصلاة	Remembrance after prayer
 اضغط على الذكر لإضافة مرة.	Tap a phrase to count it once.
 تمام المائة\nلا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير.	To complete one hundred\nلا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير.
@@ -344,14 +336,11 @@
 حسنًا	OK
 تصفير	Reset
 %d من %d	%d of %d
-سجل الصلاة	Prayer log
 السابق	Previous
 اختر يومًا	Choose a date
 التالي	Next
-سجّل الصلوات التي أديتها	Mark your completed prayers
 اختيار	Select
 الظهر / الجمعة	Dhuhr / Friday prayer
-%d من %d صلوات	%d of %d prayers
 معاينة الأذان	Adhan preview
 تشغيل صوت الأذان	Playing adhan
 معاينة صوت الصلاة	Prayer sound preview

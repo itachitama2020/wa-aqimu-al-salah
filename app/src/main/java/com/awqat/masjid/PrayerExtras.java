@@ -2,7 +2,6 @@ package com.awqat.masjid;
 
 import static com.awqat.masjid.L10n.tr;
 
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,9 +23,21 @@ final class PrayerExtras {
     }
 
     static Night night(AppSettings settings, LocalDate date) {
-        ZonedDateTime sunset = PrayerEngine.sunset(date, settings.latitude, settings.longitude, settings.zone())
-                .atZone(settings.zone());
         ZonedDateTime dawn = settings.prayerTimes(date.plusDays(1)).get(PrayerEngine.Prayer.FAJR);
+        return nightEndingAt(settings, date, dawn);
+    }
+
+    static Night nightForDisplay(AppSettings settings, ZonedDateTime now, ZonedDateTime dawnToday) {
+        LocalDate date = now.toLocalDate();
+        if (dawnToday != null && now.isBefore(dawnToday)) {
+            return nightEndingAt(settings, date.minusDays(1), dawnToday);
+        }
+        return night(settings, date);
+    }
+
+    private static Night nightEndingAt(AppSettings settings, LocalDate sunsetDate, ZonedDateTime dawn) {
+        ZonedDateTime sunset = PrayerEngine.sunset(sunsetDate, settings.latitude, settings.longitude, settings.zone())
+                .atZone(settings.zone());
         return new Night(sunset, dawn);
     }
 
@@ -72,19 +83,4 @@ final class PrayerExtras {
         return "";
     }
 
-    static String recommendedFast(AppSettings settings, LocalDate date, HijriEngine.Date lunar) {
-        if (lunar.month == 9 || (lunar.month == 10 && lunar.day == 1)
-                || (lunar.month == 12 && lunar.day >= 10 && lunar.day <= 13)) return "";
-        if (settings.fastingOccasions) {
-            if (lunar.month == 1 && lunar.day == 9) return tr("تاسوعاء");
-            if (lunar.month == 1 && lunar.day == 10) return tr("عاشوراء");
-            if (lunar.month == 12 && lunar.day == 9) return tr("عرفة لغير الحاج");
-        }
-        if (settings.fastingWhiteDays && lunar.day >= 13 && lunar.day <= 15) return tr("الأيام البيض");
-        if (settings.fastingMondaysAndThursdays) {
-            if (date.getDayOfWeek() == DayOfWeek.MONDAY) return tr("صيام الاثنين");
-            if (date.getDayOfWeek() == DayOfWeek.THURSDAY) return tr("صيام الخميس");
-        }
-        return "";
-    }
 }

@@ -11,6 +11,7 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.service.notification.StatusBarNotification;
 import android.view.View;
 import android.view.ViewGroup;
@@ -233,27 +234,66 @@ public final class NotificationReliabilityTest {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             controller.get().openTab(3);
             View content = controller.get().findViewById(android.R.id.content);
-            View entry = label(content, "الإشعارات");
-            assertNotNull(entry);
-            View row = entry;
-            while (row != null && !row.isClickable()) {
-                row = row.getParent() instanceof View ? (View) row.getParent() : null;
-            }
-            assertNotNull(row);
-            assertTrue(row.performClick());
+            tapRow(content, "الإشعارات");
 
             controller.recreate();
             content = controller.get().findViewById(android.R.id.content);
-            assertNotNull(label(content, "عرض الصلاة والعد التنازلي على شاشة القفل"));
+            String lockScreen = controller.get().getString(R.string.settings_status_on_lock_screen);
+            assertNotNull(label(content, lockScreen));
             assertNotNull(label(content, "الأذان والتنبيه المبكر والإقامة"));
-            assertNotNull(label(content, "التذكيرات الشخصية"));
+            assertNotNull(label(content, controller.get().getString(R.string.settings_alerts_reminders_summary)));
             assertNotNull(label(content, "الصامت التلقائي"));
+            assertNull(label(content, "صلاحية عدم الإزعاج"));
+
+            tapRow(content, controller.get().getString(R.string.settings_panel_permissions));
+            content = controller.get().findViewById(android.R.id.content);
+            assertNotNull(label(content, "التنبيه الدقيق"));
+            assertNull(label(content, lockScreen));
+
+            tapRow(content, controller.get().getString(R.string.settings_panel_quiet));
+            controller.recreate();
+            content = controller.get().findViewById(android.R.id.content);
+            assertNotNull(label(content, "صلاحية عدم الإزعاج"));
+            assertNull(label(content, "التنبيه الدقيق"));
 
             controller.get().onBackPressed();
             content = controller.get().findViewById(android.R.id.content);
             assertNotNull(label(content, "إعدادات الصلوات"));
-            assertNull(label(content, "عرض الصلاة والعد التنازلي على شاشة القفل"));
+            assertNull(label(content, lockScreen));
         }
+    }
+
+    @Test public void androidQuietRuleOpensTheQuietSettingsPanel() {
+        Intent launch = new Intent(context, MainActivity.class).setAction(NotificationManager.ACTION_AUTOMATIC_ZEN_RULE);
+        try (var controller = Robolectric.buildActivity(MainActivity.class, launch).setup()) {
+            MainActivity activity = controller.get();
+            View content = activity.findViewById(android.R.id.content);
+            String lockScreen = activity.getString(R.string.settings_status_on_lock_screen);
+            assertNotNull(label(content, "صلاحية عدم الإزعاج"));
+            assertNotNull(label(content, "صامت الصلوات اليومية"));
+            assertNull(label(content, lockScreen));
+
+            tapRow(content, "صامت الصلوات اليومية");
+            content = activity.findViewById(android.R.id.content);
+            assertNotNull(label(content, "تفعيل الصامت التلقائي"));
+            assertNull(label(content, "صامت الصلوات اليومية"));
+
+            tapRow(content, activity.getString(R.string.prayer_back_to_notifications));
+            content = activity.findViewById(android.R.id.content);
+            assertNotNull(label(content, "صامت الصلوات اليومية"));
+            assertNotNull(label(content, "صلاحية عدم الإزعاج"));
+            assertNull(label(content, lockScreen));
+        }
+    }
+
+    private static void tapRow(View content, String title) {
+        View row = label(content, title);
+        assertNotNull(row);
+        while (row != null && !row.isClickable()) {
+            row = row.getParent() instanceof View parent ? parent : null;
+        }
+        assertNotNull(row);
+        assertTrue(row.performClick());
     }
 
     private static View label(View view, String title) {

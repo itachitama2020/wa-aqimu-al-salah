@@ -65,7 +65,12 @@ final class SettingsCollections {
             int minute = Math.max(0, Math.min(59, item.optInt("minute")));
             reminders.add(new AppSettings.Reminder(item.optString("id"), item.optString("title"), year, month, day,
                     hour, minute, AppSettings.readEnum(AppSettings.Repeat.ONCE, item.optString("repeat")),
-                    AppSettings.readEnum(HijriEngine.Calendar.class, item.optString("calendar"), null), gregorian));
+                    AppSettings.readEnum(HijriEngine.Calendar.class, item.optString("calendar"), null), gregorian,
+                    item.optBoolean("enabled", true), item.optInt("weekdays"),
+                    AppSettings.readEnum(PrayerEngine.Prayer.class, item.optString("prayer"), null),
+                    item.optInt("prayerOffset"), item.optInt("repeatCount"),
+                    AppSettings.readEnum(AppSettings.ReminderSound.DEFAULT, item.optString("sound")),
+                    item.optString("customSound")));
         }
     }
 
@@ -90,7 +95,10 @@ final class SettingsCollections {
                         .put("year", reminder.year).put("month", reminder.month).put("day", reminder.day)
                         .put("hour", reminder.hour).put("minute", reminder.minute).put("repeat", reminder.repeat.name())
                         .put("calendar", reminder.fixedCalendar == null ? "" : reminder.fixedCalendar.name())
-                        .put("gregorian", reminder.gregorian));
+                        .put("gregorian", reminder.gregorian).put("enabled", reminder.enabled)
+                        .put("weekdays", reminder.weekdays).put("prayer", reminder.prayer == null ? "" : reminder.prayer.name())
+                        .put("prayerOffset", reminder.prayerOffset).put("repeatCount", reminder.repeatCount)
+                        .put("sound", reminder.sound.name()).put("customSound", reminder.customSound));
             }
         } catch (JSONException invalidReminder) {
             throw new IllegalStateException("Cannot save reminder", invalidReminder);
