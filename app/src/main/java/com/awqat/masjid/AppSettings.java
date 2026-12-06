@@ -105,7 +105,7 @@ public final class AppSettings {
 
     public static final class Reminder {
         static final int WEEKDAY_MASK = 0x7f;
-        static final int MAX_PRAYER_OFFSET = 180;
+        static final int MAX_PRAYER_OFFSET = 12 * 60;
         static final int MAX_REPEAT_COUNT = 999;
 
         public final String id;

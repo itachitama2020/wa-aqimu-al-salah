@@ -16,6 +16,7 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.TimePicker;
+import android.widget.NumberPicker;
 import android.widget.Switch;
 
 import java.time.LocalDate;
@@ -115,16 +116,15 @@ public class ReminderTest {
             View content = controller.get().findViewById(android.R.id.content);
             findLabel(content, "إضافة تذكير").performClick();
             View form = controller.get().findViewById(android.R.id.content);
-            find(form, view -> view.isClickable() && view.getContentDescription() != null
-                    && view.getContentDescription().toString().startsWith("تاريخ البدء.")).performClick();
             field(form, "عنوان التذكير").setText("تجربة");
-            field(form, "رقم اليوم").setText("");
-            field(form, "السنة").setText("١٤");
+            assertNull(findLabel(form, "تاريخ البدء"));
+            findLabel(form, "مرة واحدة").performClick();
+            selectLatest(AppSettings.Repeat.DAILY.ordinal());
+            field(form, "عدد مرات تكرار التذكير").setText("١٤");
             controller.recreate();
             form = controller.get().findViewById(android.R.id.content);
             assertEquals("تجربة", field(form, "عنوان التذكير").getText().toString());
-            assertEquals("", field(form, "رقم اليوم").getText().toString());
-            assertEquals("١٤", field(form, "السنة").getText().toString());
+            assertEquals("١٤", field(form, "عدد مرات تكرار التذكير").getText().toString());
         }
     }
 
@@ -150,7 +150,7 @@ public class ReminderTest {
             findLabel(controller.get().findViewById(android.R.id.content), "إضافة تذكير").performClick();
             View form = controller.get().findViewById(android.R.id.content);
             find(form, view -> view.isClickable() && view.getContentDescription() != null
-                && view.getContentDescription().toString().startsWith("وقت محلي.")).performClick();
+                && view.getContentDescription().toString().startsWith("وقت ثابت.")).performClick();
             TimePickerDialog pickerDialog = (TimePickerDialog) ShadowDialog.getLatestDialog();
             TimePicker picker = (TimePicker) find(pickerDialog.getWindow().getDecorView(), view -> view instanceof TimePicker);
             assertFalse(picker.is24HourView());
@@ -179,26 +179,32 @@ public class ReminderTest {
 
             field(form, "عنوان التذكير").setText("مراجعة أسبوعية");
             visibleLabel(form, activity.getString(R.string.reminder_prayer_time)).performClick();
-            field(form, activity.getString(R.string.reminder_prayer_offset)).setText("−١٥");
+            View offset = find(form, view -> view instanceof PrayerOffsetControl);
+            findDescription(offset, activity.getString(R.string.prayer_offset_edit, PrayerOffsetControl.label(activity, 0))).performClick();
+            AlertDialog duration = (AlertDialog) ShadowDialog.getLatestDialog();
+            View durationView = duration.getWindow().getDecorView();
+            NumberPicker minutes = (NumberPicker) findDescription(durationView, activity.getString(R.string.prayer_offset_minutes));
+            minutes.setValue(15);
+            duration.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             visibleLabel(form, "مرة واحدة").performClick();
             selectLatest(AppSettings.Repeat.WEEKLY.ordinal());
             View weekdays = find(form, view -> view.isClickable() && view.getContentDescription() != null
                     && view.getContentDescription().toString().startsWith("أيام الأسبوع."));
             weekdays.performClick();
             AlertDialog week = (AlertDialog) ShadowDialog.getLatestDialog();
+            int defaultWeekday = activity.today().getDayOfWeek().getValue() - 1;
+            assertTrue(week.getListView().isItemChecked(defaultWeekday));
             week.getListView().setItemChecked(4, true);
             week.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-            visibleLabel(form, activity.getString(R.string.reminder_unlimited)).performClick();
-            selectLatest(1);
-            field(form, activity.getString(R.string.reminder_repeat_count)).setText("٤");
-            visibleLabel(form, activity.getString(R.string.preset_sound_default)).performClick();
+            field(form, activity.getString(R.string.reminder_period)).setText("٤");
+            findNamedValue(form, activity.getString(R.string.reminder_sound)).performClick();
             selectLatest(AppSettings.ReminderSound.SILENT.ordinal());
             visibleLabel(form, activity.getString(R.string.settings_save)).performClick();
 
             AppSettings.Reminder result = settings().reminders.get(0);
             assertEquals(AppSettings.Repeat.WEEKLY, result.repeat);
-            assertEquals(1 << 4, result.weekdays);
+            assertEquals((1 << defaultWeekday) | (1 << 4), result.weekdays);
             assertEquals(PrayerEngine.Prayer.FAJR, result.prayer);
             assertEquals(-15, result.prayerOffset);
             assertEquals(4, result.repeatCount);
@@ -211,6 +217,29 @@ public class ReminderTest {
             assertNotNull(toggle);
             toggle.performClick();
             assertFalse(settings().reminders.get(0).enabled);
+        }
+    }
+
+    @Test public void countStepsBetween999AndUnlimitedWithoutOpeningADialog() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(2);
+            findLabel(activity.findViewById(android.R.id.content), "إضافة تذكير").performClick();
+            View form = activity.findViewById(android.R.id.content);
+            findLabel(form, "مرة واحدة").performClick();
+            selectLatest(AppSettings.Repeat.DAILY.ordinal());
+            field(form, "عنوان التذكير").setText("تنبيه يومي");
+            EditText count = field(form, activity.getString(R.string.reminder_period));
+            count.setText("٩٩٩");
+            View increase = findDescription(form, activity.getString(R.string.number_control_increase));
+            increase.performClick();
+            assertNotNull(visibleLabel(form, activity.getString(R.string.reminder_unlimited)));
+            assertFalse(increase.isEnabled());
+            findDescription(form, activity.getString(R.string.number_control_decrease)).performClick();
+            assertEquals("999", DisplayFormat.asciiNumber(count.getText().toString()));
+            increase.performClick();
+            visibleLabel(form, activity.getString(R.string.settings_save)).performClick();
+            assertEquals(0, settings().reminders.get(0).repeatCount);
         }
     }
 
@@ -272,6 +301,15 @@ public class ReminderTest {
 
     private static View findLabel(View root, String label) {
         return find(root, view -> view instanceof TextView && label.contentEquals(((TextView) view).getText()));
+    }
+
+    private static View findDescription(View root, String label) {
+        return find(root, view -> label.equals(view.getContentDescription()));
+    }
+
+    private static View findNamedValue(View root, String label) {
+        return find(root, view -> view.isClickable() && view.getContentDescription() != null
+                && view.getContentDescription().toString().startsWith(label + ". "));
     }
 
     private static View find(View view, java.util.function.Predicate<View> matches) {

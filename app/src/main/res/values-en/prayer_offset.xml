@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prayer_offset_title">Hours and minutes</string>
+    <string name="prayer_offset_hours">Hours</string>
+    <string name="prayer_offset_minutes">Minutes</string>
+    <string name="prayer_offset_direction_before">Before</string>
+    <string name="prayer_offset_direction_after">After</string>
+    <string name="prayer_offset_before">%1$s before</string>
+    <string name="prayer_offset_after">%1$s after</string>
+    <string name="prayer_offset_exact">At prayer time</string>
+    <string name="prayer_offset_edit">Edit time offset, %1$s</string>
+    <string name="prayer_offset_slider">Alert time relative to schedule</string>
+    <string name="prayer_offset_move_earlier">Move the alert one minute earlier</string>
+    <string name="prayer_offset_move_later">Move the alert one minute later</string>
+</resources>

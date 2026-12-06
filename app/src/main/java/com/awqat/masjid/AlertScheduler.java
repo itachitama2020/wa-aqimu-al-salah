@@ -456,7 +456,9 @@ public final class AlertScheduler {
         Plan plan = new Plan();
         ZoneId zone = settings.zone();
         if (includeNotifications) addReminders(plan.timeline, settings, today, today.plusDays(3));
-        Map<PrayerEngine.Prayer, ZonedDateTime> previousPrayers = Map.of();
+        boolean fastingEnabled = includeNotifications && PresetReminders.fastingEnabled(settings);
+        Map<PrayerEngine.Prayer, ZonedDateTime> previousPrayers =
+                fastingEnabled ? settings.prayerTimes(today.minusDays(3)) : Map.of();
         for (int offset = -2; offset <= 3; offset++) {
             LocalDate day = today.plusDays(offset);
             Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(day);
@@ -491,11 +493,16 @@ public final class AlertScheduler {
                 ZonedDateTime start = times.get(PrayerEngine.Prayer.ISHA).plusMinutes(clampDuration(settings.tarawihDelayMinutes));
                 addPrayerQuiet(plan, start, settings.tarawihQuietBeforeMinutes, settings.tarawihDurationMinutes);
             }
-            if (includeNotifications && offset >= -1) {
+            if (includeNotifications) {
                 addCalendarExtras(plan.timeline, settings, day, times, previousPrayers);
             }
             if (widget && offset >= 0) addWidgetEvent(plan.timeline, day.atStartOfDay(zone));
             previousPrayers = times;
+        }
+        if (fastingEnabled && settings.presetFasting.anchor() != PresetReminders.FastingAnchor.CLOCK) {
+            // An alert twelve hours before a previous-day prayer can appear two days before the fast.
+            LocalDate day = today.plusDays(4);
+            addCalendarExtras(plan.timeline, settings, day, settings.prayerTimes(day), previousPrayers);
         }
         plan.addQuietBoundaries();
         return plan;
@@ -600,8 +607,9 @@ public final class AlertScheduler {
             while (occurrence != null && occurrence.time().toInstant().isBefore(until)) {
                 LocalDate date = occurrence.date();
                 ZonedDateTime time = occurrence.time();
-                String label = reminder.gregorian ? DisplayFormat.gregorianLabel(date)
-                        : DisplayFormat.hijriLabel(reminder.date(date, settings));
+                LocalDate deliveryDate = time.toLocalDate();
+                String label = reminder.gregorian ? DisplayFormat.gregorianLabel(deliveryDate)
+                        : DisplayFormat.hijriLabel(reminder.date(deliveryDate, settings));
                 add(timeline, epoch(time), event(REMINDER, reminderKey(reminder, date),
                         reminder.title.isEmpty() ? tr("تذكير") : reminder.title, label + " • " + ClockFormat.time(settings, time)));
                 occurrence = ReminderSchedule.nextOccurrence(settings, reminder, time.toInstant());

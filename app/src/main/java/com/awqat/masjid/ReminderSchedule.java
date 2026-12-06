@@ -10,6 +10,7 @@ final class ReminderSchedule {
     private static final int MONTHLY_SEARCH_LIMIT = 14;
     private static final int YEARLY_SEARCH_LIMIT = 40;
     private static final int PRAYER_DATE_LOOKBACK = 2;
+    private static final int WEEKDAY_SEARCH_LIMIT = 14;
 
     private ReminderSchedule() {}
 
@@ -20,10 +21,61 @@ final class ReminderSchedule {
 
     record Occurrence(LocalDate date, ZonedDateTime time) {}
 
+    /**
+     * Sets the stored anchor to the first genuinely future occurrence, so elapsed occurrences do not
+     * consume a newly authored finite series. A date chosen from the calendar is a lower bound,
+     * with an exact reference date for a one-time reminder.
+     */
+    static AppSettings.Reminder withNextStart(AppSettings settings, AppSettings.Reminder draft,
+                                              LocalDate selectedDate, Instant now) {
+        if (selectedDate != null && draft.repeat == AppSettings.Repeat.ONCE) {
+            return futureOccurrence(settings, draft, selectedDate, now) == null
+                    ? null : withAnchor(settings, draft, selectedDate);
+        }
+        LocalDate earliest = firstReferenceDate(settings, draft, now);
+        if (selectedDate != null && selectedDate.isAfter(earliest)) earliest = selectedDate;
+
+        if (draft.repeat == AppSettings.Repeat.MONTHLY || draft.repeat == AppSettings.Repeat.YEARLY) {
+            HijriEngine.Date lunar = draft.gregorian ? null : draft.date(earliest, settings);
+            int year = lunar == null ? earliest.getYear() : lunar.year;
+            int month = lunar == null ? earliest.getMonthValue() : lunar.month;
+            if (draft.repeat == AppSettings.Repeat.YEARLY) month = draft.month;
+            AppSettings.Reminder unbounded = copyWithDate(draft, year, month, draft.day, 0);
+            Occurrence first = nextCalendarDate(settings, unbounded, earliest, now);
+            return first == null ? null : withAnchor(settings, draft, first.date());
+        }
+
+        int weekdays = draft.weekdays;
+        if (weekdays == 0) {
+            weekdays = selectedDate != null && draft.repeat == AppSettings.Repeat.WEEKLY
+                    ? weekday(selectedDate) : AppSettings.Reminder.WEEKDAY_MASK;
+        }
+        LocalDate candidate = earliest;
+        for (int i = 0; i < WEEKDAY_SEARCH_LIMIT; i++, candidate = candidate.plusDays(1)) {
+            if ((weekdays & weekday(candidate)) != 0 && futureOccurrence(settings, draft, candidate, now) != null) {
+                return withAnchor(settings, draft, candidate);
+            }
+        }
+        return null;
+    }
+
+    private static AppSettings.Reminder withAnchor(AppSettings settings, AppSettings.Reminder draft,
+                                                    LocalDate anchor) {
+        HijriEngine.Date lunar = draft.gregorian ? null : draft.date(anchor, settings);
+        return lunar == null
+                ? copyWithDate(draft, anchor.getYear(), anchor.getMonthValue(), anchor.getDayOfMonth(), draft.repeatCount)
+                : copyWithDate(draft, lunar.year, lunar.month, lunar.day, draft.repeatCount);
+    }
+
+    private static AppSettings.Reminder copyWithDate(AppSettings.Reminder draft, int year, int month, int day, int count) {
+        return new AppSettings.Reminder(draft.id, draft.title, year, month, day, draft.hour, draft.minute,
+                draft.repeat, draft.fixedCalendar, draft.gregorian, draft.enabled, draft.weekdays,
+                draft.prayer, draft.prayerOffset, count, draft.sound, draft.customSound);
+    }
+
     static Occurrence nextOccurrence(AppSettings settings, AppSettings.Reminder reminder, Instant after) {
         if (!reminder.enabled) return null;
-        LocalDate today = after.atZone(settings.zone()).toLocalDate();
-        if (reminder.prayer != null) today = today.minusDays(PRAYER_DATE_LOOKBACK);
+        LocalDate today = firstReferenceDate(settings, reminder, after);
         if (reminder.repeat == AppSettings.Repeat.MONTHLY || reminder.repeat == AppSettings.Repeat.YEARLY) {
             return nextCalendarDate(settings, reminder, today, after);
         }
@@ -37,13 +89,18 @@ final class ReminderSchedule {
         LocalDate candidate = today.isAfter(anchor) ? today : anchor;
         long rank = selectedDaysBefore(anchor, candidate, weekdays);
         // The pivot can precede the next eligible weekday by at most seven days.
-        for (int day = 0; day < 14; day++, candidate = candidate.plusDays(1)) {
+        for (int day = 0; day < WEEKDAY_SEARCH_LIMIT; day++, candidate = candidate.plusDays(1)) {
             if ((weekdays & weekday(candidate)) == 0) continue;
             if (reminder.repeatCount > 0 && rank++ >= reminder.repeatCount) return null;
             Occurrence occurrence = futureOccurrence(settings, reminder, candidate, after);
             if (occurrence != null) return occurrence;
         }
         return null;
+    }
+
+    private static LocalDate firstReferenceDate(AppSettings settings, AppSettings.Reminder reminder, Instant after) {
+        LocalDate today = after.atZone(settings.zone()).toLocalDate();
+        return reminder.prayer == null ? today : today.minusDays(PRAYER_DATE_LOOKBACK);
     }
 
     private static Occurrence nextCalendarDate(AppSettings settings, AppSettings.Reminder reminder,

@@ -17,7 +17,7 @@ import java.util.Map;
 final class PresetReminders {
     private static final String FASTING_KEY = "presetFasting";
     static final int ALL_WEEKDAYS = 0x7f;
-    static final int MAX_OFFSET = 120;
+    static final int MAX_OFFSET = AppSettings.Reminder.MAX_PRAYER_OFFSET;
     static final int MINUTES_IN_DAY = 24 * 60;
 
     enum Fast {

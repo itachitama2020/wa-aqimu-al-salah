@@ -15,6 +15,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.net.Uri;
+import android.os.Bundle;
 import android.provider.Settings;
 
 import org.junit.Before;
@@ -61,6 +62,62 @@ public final class ReminderScheduleTest {
         assertNull(ReminderSchedule.nextOccurrence(settings, disabled, before));
     }
 
+    @Test public void aNewReminderWithoutADateStartsAtTheNextFutureTime() {
+        LocalDate monday = LocalDate.of(2027, 3, 1);
+        Instant after = monday.atTime(11, 0).atZone(settings.zone()).toInstant();
+        AppSettings.Reminder once = reminder(monday, 10, AppSettings.Repeat.ONCE, true, 0, null, 0, 1);
+        AppSettings.Reminder scheduled = ReminderSchedule.withNextStart(settings, once, null, after);
+        assertNotNull(scheduled);
+        assertEquals(monday.plusDays(1), scheduled.start(settings));
+        assertNull(ReminderSchedule.withNextStart(settings, once, monday, after));
+        AppSettings.Reminder selected = ReminderSchedule.withNextStart(settings, once, monday.plusDays(4), after);
+        assertNotNull(selected);
+        assertEquals(monday.plusDays(4), selected.start(settings));
+    }
+
+    @Test public void newlyScheduledWeeklyRemindersCountOnlyFutureSelectedWeekdays() {
+        LocalDate monday = LocalDate.of(2027, 3, 1);
+        Instant after = monday.atTime(11, 0).atZone(settings.zone()).toInstant();
+        AppSettings.Reminder weekly = reminder(monday, 10, AppSettings.Repeat.WEEKLY, true, 1 | 4, null, 0, 2);
+        AppSettings.Reminder scheduled = ReminderSchedule.withNextStart(settings, weekly, null, after);
+        assertNotNull(scheduled);
+        assertEquals(monday.plusDays(2), scheduled.start(settings));
+        var first = ReminderSchedule.nextOccurrence(settings, scheduled, after);
+        var second = ReminderSchedule.nextOccurrence(settings, scheduled, first.time().toInstant());
+        assertEquals(monday.plusWeeks(1), second.date());
+        assertNull(ReminderSchedule.nextOccurrence(settings, scheduled, second.time().toInstant()));
+
+        AppSettings.Reminder defaultDay = reminder(monday, 10, AppSettings.Repeat.WEEKLY, true, 0, null, 0, 0);
+        AppSettings.Reminder autoWeekday = ReminderSchedule.withNextStart(settings, defaultDay, null, after);
+        assertEquals(monday.plusDays(1), autoWeekday.start(settings));
+        var next = ReminderSchedule.nextOccurrence(settings, autoWeekday,
+                monday.plusWeeks(1).atStartOfDay(settings.zone()).toInstant());
+        assertEquals(monday.plusWeeks(1).plusDays(1), next.date());
+    }
+
+    @Test public void automaticMonthlyAndYearlyAnchorsFollowTheRuleRatherThanThePickersDate() {
+        LocalDate january = LocalDate.of(2027, 1, 31);
+        Instant february = LocalDate.of(2027, 2, 19).atStartOfDay(settings.zone()).toInstant();
+        AppSettings.Reminder monthly = reminder(january, 10, AppSettings.Repeat.MONTHLY, true, 0, null, 0, 2);
+        AppSettings.Reminder futureMonth = ReminderSchedule.withNextStart(settings, monthly, null, february);
+        assertEquals(LocalDate.of(2027, 3, 31), futureMonth.start(settings));
+        assertEquals(2, futureMonth.repeatCount);
+
+        AppSettings.Reminder yearly = reminder(LocalDate.of(2096, 2, 29), 10, AppSettings.Repeat.YEARLY, true, 0, null, 0, 0);
+        Instant nonLeapCentury = LocalDate.of(2100, 1, 1).atStartOfDay(settings.zone()).toInstant();
+        var futureYear = ReminderSchedule.withNextStart(settings, yearly, null, nonLeapCentury);
+        assertEquals(LocalDate.of(2104, 2, 29), futureYear.start(settings));
+
+        AppSettings.Reminder lunar = new AppSettings.Reminder("lunar", "Fasting", 1448, 1, 15, 10, 0,
+                AppSettings.Repeat.MONTHLY, HijriEngine.Calendar.SAUDI);
+        LocalDate lastLunarDate = lunar.start(settings);
+        var futureLunar = ReminderSchedule.withNextStart(settings, lunar, null,
+                lastLunarDate.atTime(11, 0).atZone(settings.zone()).toInstant());
+        assertEquals(HijriEngine.Calendar.SAUDI, futureLunar.fixedCalendar);
+        assertEquals(2, futureLunar.month);
+        assertEquals(15, futureLunar.day);
+    }
+
     @Test public void finiteCalendarSeriesSkipsMissingDatesWithoutCountingThem() {
         LocalDate january = LocalDate.of(2027, 1, 31);
         AppSettings.Reminder monthly = reminder(january, 10, AppSettings.Repeat.MONTHLY, true, 0, null, 0, 2);
@@ -80,22 +137,68 @@ public final class ReminderScheduleTest {
         LocalDate thursday = LocalDate.of(2027, 6, 3);
         settings.prayerOffsets[PrayerEngine.Prayer.FAJR.ordinal()] = -60;
         AppSettings.Reminder beforeFajr = reminder(thursday, 0, AppSettings.Repeat.WEEKLY, true, 1 << 3,
-                PrayerEngine.Prayer.FAJR, -180, 1);
-        ZonedDateTime expected = settings.prayerTimes(thursday).get(PrayerEngine.Prayer.FAJR).minusHours(3);
+                PrayerEngine.Prayer.FAJR, -720, 1);
+        ZonedDateTime expected = settings.prayerTimes(thursday).get(PrayerEngine.Prayer.FAJR).minusHours(12);
         assertEquals(thursday.minusDays(1), expected.toLocalDate());
         var first = ReminderSchedule.nextOccurrence(settings, beforeFajr, expected.toInstant().minusNanos(1));
         assertEquals(thursday, first.date());
         assertEquals(expected, first.time());
+        var futurePrayerDate = ReminderSchedule.withNextStart(settings, beforeFajr, null, expected.toInstant().minusNanos(1));
+        assertEquals(thursday, futurePrayerDate.start(settings));
         assertNull(ReminderSchedule.nextOccurrence(settings, beforeFajr, expected.toInstant()));
 
         settings.prayerOffsets[PrayerEngine.Prayer.ISHA.ordinal()] = 60;
         AppSettings.Reminder afterIsha = reminder(thursday, 0, AppSettings.Repeat.WEEKLY, true, 1 << 3,
-                PrayerEngine.Prayer.ISHA, 180, 1);
-        expected = settings.prayerTimes(thursday).get(PrayerEngine.Prayer.ISHA).plusHours(3);
+                PrayerEngine.Prayer.ISHA, 720, 1);
+        expected = settings.prayerTimes(thursday).get(PrayerEngine.Prayer.ISHA).plusHours(12);
         assertEquals(thursday.plusDays(1), expected.toLocalDate());
         var next = ReminderSchedule.nextOccurrence(settings, afterIsha, expected.toInstant().minusNanos(1));
         assertEquals(thursday, next.date());
         assertEquals(expected, next.time());
+        var pastPrayerDate = ReminderSchedule.withNextStart(settings, afterIsha, null, expected.toInstant().minusNanos(1));
+        assertEquals(thursday, pastPrayerDate.start(settings));
+    }
+
+    @Test public void alarmPlanCoversFastingAlertsThatMoveTwoDaysForwardOfTheirDeliveryDate() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        LocalDate thursday = LocalDate.of(2026, 12, 31);
+        LocalDate monday = thursday.plusDays(4);
+        ZonedDateTime expected = settings.prayerTimes(monday.minusDays(1)).get(PrayerEngine.Prayer.FAJR).minusHours(12);
+        assertEquals(thursday.plusDays(2), expected.toLocalDate());
+        settings.presetFasting = new PresetReminders.Fasting(true, PresetReminders.Fast.MONDAY.bit(), 0,
+                PresetReminders.Sound.SYSTEM, PresetReminders.FastingAnchor.PREVIOUS_FAJR, -720);
+        settings.save();
+        AlertScheduler.reschedule(context, true, thursday.atStartOfDay(settings.zone()).toInstant().toEpochMilli());
+
+        assertNotNull(eventAt(expected, monday + "/fasting"));
+    }
+
+    @Test public void crossMidnightAlarmDisplaysDeliveryDateButKeepsReferenceDateForDeduplication() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        LocalDate thursday = LocalDate.of(2027, 6, 3);
+        var reminder = reminder(thursday, 0, AppSettings.Repeat.ONCE, true, 0, PrayerEngine.Prayer.FAJR, -720, 1);
+        settings.reminders.add(reminder);
+        settings.save();
+        ZonedDateTime expected = settings.prayerTimes(thursday).get(PrayerEngine.Prayer.FAJR).minusHours(12);
+        assertEquals(thursday.minusDays(1), expected.toLocalDate());
+        AlertScheduler.reschedule(context, true, expected.toInstant().minusSeconds(1).toEpochMilli());
+
+        var event = eventAt(expected, "hijri/" + reminder.id + "/" + thursday);
+        assertNotNull(event);
+        assertTrue(event.getString("body").contains(DisplayFormat.gregorianLabel(expected.toLocalDate())));
+    }
+
+    private Bundle eventAt(ZonedDateTime expected, String key) {
+        var alarms = shadowOf(context.getSystemService(AlarmManager.class)).getScheduledAlarms();
+        var alarm = alarms.stream()
+                .filter(candidate -> candidate.getTriggerAtMs() == expected.toInstant().toEpochMilli())
+                .filter(candidate -> candidate.operation != null)
+                .map(candidate -> shadowOf(candidate.operation).getSavedIntent())
+                .filter(candidate -> AlertScheduler.ACTION_ALARM.equals(candidate.getAction()))
+                .findFirst().orElseThrow();
+        var events = alarm.getParcelableArrayListExtra("events", Bundle.class);
+        assertNotNull(events);
+        return events.stream().filter(event -> key.equals(event.getString("key"))).findFirst().orElse(null);
     }
 
     @Test public void daylightSavingGapAndOverlapStillProduceOneOccurrencePerCivilDay() {
@@ -119,7 +222,7 @@ public final class ReminderScheduleTest {
     @Test public void portableSettingsPreserveNewFieldsAndSupplyLegacyDefaults() throws Exception {
         LocalDate friday = LocalDate.of(2027, 3, 5);
         AppSettings.Reminder custom = new AppSettings.Reminder("portable", "Test", 2027, 3, 5, 10, 0,
-                AppSettings.Repeat.WEEKLY, null, true, false, 16, PrayerEngine.Prayer.DHUHR, -35, 7,
+                AppSettings.Repeat.WEEKLY, null, true, false, 16, PrayerEngine.Prayer.DHUHR, -720, 7,
                 AppSettings.ReminderSound.CUSTOM, "content://media/internal/audio/media/88?canonical=1&title=Sound");
         settings.reminders.add(custom);
         settings.reminders.add(new AppSettings.Reminder("legacy", "Test", friday.getYear(), friday.getMonthValue(),
@@ -135,7 +238,7 @@ public final class ReminderScheduleTest {
         assertFalse(rebuilt.enabled);
         assertEquals(16, rebuilt.weekdays);
         assertEquals(PrayerEngine.Prayer.DHUHR, rebuilt.prayer);
-        assertEquals(-35, rebuilt.prayerOffset);
+        assertEquals(-720, rebuilt.prayerOffset);
         assertEquals(7, rebuilt.repeatCount);
         assertEquals(AppSettings.ReminderSound.CUSTOM, rebuilt.sound);
         assertEquals(custom.customSound, rebuilt.customSound);

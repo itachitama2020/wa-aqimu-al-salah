@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prayer_offset_title">الساعات والدقائق</string>
+    <string name="prayer_offset_hours">الساعات</string>
+    <string name="prayer_offset_minutes">الدقائق</string>
+    <string name="prayer_offset_direction_before">قبل</string>
+    <string name="prayer_offset_direction_after">بعد</string>
+    <string name="prayer_offset_duration_format" translatable="false">\u2066%1$s:%2$s\u2069</string>
+    <string name="prayer_offset_before">قبل بـ %1$s</string>
+    <string name="prayer_offset_after">بعد بـ %1$s</string>
+    <string name="prayer_offset_exact">عند الموعد</string>
+    <string name="prayer_offset_edit">تعديل فرق التوقيت، %1$s</string>
+    <string name="prayer_offset_slider">وقت التنبيه بالنسبة للموعد</string>
+    <string name="prayer_offset_move_earlier">تقديم التنبيه دقيقة</string>
+    <string name="prayer_offset_move_later">تأخير التنبيه دقيقة</string>
+</resources>

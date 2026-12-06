@@ -139,11 +139,7 @@
     <string name="preset_anchor_clock">Fixed clock time</string>
     <string name="preset_anchor_prayer">At %1$s</string>
     <string name="preset_clock">Time</string>
-    <string name="preset_offset">Minutes before or after the anchor</string>
-    <string name="preset_offset_before">%1$s minutes before</string>
-    <string name="preset_offset_after">%1$s minutes after</string>
-    <string name="preset_offset_exact">At the anchor time</string>
-    <string name="preset_offset_hint">A negative number is earlier, a positive number is later, and zero is at the anchor.</string>
+    <string name="preset_offset">Before or after the scheduled time</string>
     <string name="preset_weekdays">Weekdays</string>
     <string name="preset_weekdays_all">Every day</string>
     <string name="preset_weekdays_some">Selected days: %1$s</string>
@@ -151,6 +147,5 @@
     <string name="preset_sunrise_times">Sunrise time</string>
     <string name="preset_apply">Apply</string>
     <string name="preset_orphan_sound">The selected tone is unavailable.</string>
-    <string name="preset_offset_range">Enter a number from %1$s to %2$s.</string>
     <string name="preset_back">Back to reminders</string>
 </resources>

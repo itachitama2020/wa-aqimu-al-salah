@@ -19,10 +19,10 @@ import android.text.method.DigitsKeyListener;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,9 +37,10 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 final class ReminderEditor {
-    private enum Choice { CALENDAR, MONTH, REPEAT, TIME, PRAYER, WEEKDAYS, COUNT_MODE, SOUND }
-    private static final String[] VALUES = {"title", "day", "year", "month", "gregorian", "calendar",
-            "hour", "minute", "repeat", "prayer", "offset", "weekdays", "finite", "count", "sound", "customSound"};
+    private static final String UNLIMITED = "unlimited";
+    private enum Choice { CALENDAR, DAY, MONTH, REPEAT, TIME, PRAYER, WEEKDAYS, SOUND }
+    private static final String[] VALUES = {"title", "day", "month", "gregorian", "calendar",
+            "hour", "minute", "repeat", "prayer", "offset", "weekdays", "count", "sound", "customSound"};
 
     private final MainActivity activity;
     private final Ui ui;
@@ -51,14 +52,17 @@ final class ReminderEditor {
     private AlertDialog chooser;
     private Choice activeChoice;
     private Bundle restoredChooser;
+    private Bundle restoredOffsetEditor;
     private EditText title;
-    private EditText day;
-    private EditText year;
-    private NumberControl offset;
-    private NumberControl count;
+    private PrayerOffsetControl offset;
+    private EditText count;
+    private TextView unlimitedCount;
+    private TextView fewer;
+    private TextView more;
     private TextView hijri;
     private TextView gregorian;
     private TextView calendar;
+    private TextView day;
     private TextView month;
     private TextView fixedTime;
     private TextView prayerTime;
@@ -66,18 +70,10 @@ final class ReminderEditor {
     private TextView prayer;
     private TextView repeat;
     private TextView weekdays;
-    private TextView countMode;
-    private TextView dateCalendar;
-    private TextView dateHint;
-    private TextView dateToggle;
-    private View dateDetails;
+    private View calendarPattern;
     private TextView sound;
     private TextView save;
-    private View offsetSection;
     private View countSection;
-    private View calendarModes;
-    private View countFields;
-    private boolean refreshPaused;
 
     ReminderEditor(MainActivity activity, AppSettings.Reminder reminder, LocalDate date, boolean gregorian,
                    Consumer<AppSettings.Reminder> complete, Runnable back) {
@@ -94,45 +90,52 @@ final class ReminderEditor {
         Bundle baseline = state.getBundle("baseline");
         initial = baseline == null ? new Bundle(draft) : baseline;
         restoredChooser = state.getBundle("activeChoice");
+        restoredOffsetEditor = state.getBundle("offsetEditor");
     }
 
     private static Bundle emptyDraft(MainActivity activity, AppSettings.Reminder reminder, LocalDate start,
                                      boolean gregorian) {
         Bundle draft = new Bundle();
         draft.putBoolean("gregorian", gregorian);
-        draft.putString("offset", digits(reminder == null ? 0 : reminder.prayerOffset));
-        draft.putString("count", digits(reminder == null || reminder.repeatCount == 0 ? 2 : reminder.repeatCount));
+        draft.putInt("offset", reminder == null ? 0 : reminder.prayerOffset);
+        draft.putString("count", reminder == null ? digits(1)
+                : reminder.repeatCount == 0 ? UNLIMITED : digits(reminder.repeatCount));
         draft.putString("sound", reminder == null ? AppSettings.ReminderSound.DEFAULT.name() : reminder.sound.name());
         draft.putString("customSound", reminder == null ? "" : reminder.customSound);
         if (reminder == null) {
             ZonedDateTime now = ZonedDateTime.now(activity.settings.zone());
-            ZonedDateTime proposed = start.equals(now.toLocalDate())
+            ZonedDateTime proposed = start == null || start.equals(now.toLocalDate())
                     ? now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
                     : start.atTime(8, 0).atZone(activity.settings.zone());
-            HijriEngine.Date lunar = gregorian ? null : HijriEngine.date(proposed.toLocalDate(),
+            LocalDate reference = start == null ? now.toLocalDate() : start;
+            if (start != null) draft.putLong("calendarDay", start.toEpochDay());
+            draft.putLong("referenceDay", reference.toEpochDay());
+            HijriEngine.Date lunar = gregorian ? null : HijriEngine.date(reference,
                     activity.settings.calendar, activity.settings.hijriAdjustment);
             draft.putString("title", "");
-            draft.putString("day", digits(lunar == null ? proposed.getDayOfMonth() : lunar.day));
-            draft.putInt("month", lunar == null ? proposed.getMonthValue() : lunar.month);
-            draft.putString("year", digits(lunar == null ? proposed.getYear() : lunar.year));
+            draft.putInt("day", lunar == null ? reference.getDayOfMonth() : lunar.day);
+            draft.putInt("month", lunar == null ? reference.getMonthValue() : lunar.month);
+            draft.putInt("year", lunar == null ? reference.getYear() : lunar.year);
             draft.putInt("hour", proposed.getHour());
             draft.putInt("minute", proposed.getMinute());
+            draft.putInt("repeat", AppSettings.Repeat.ONCE.ordinal());
+            draft.putInt("prayer", -1);
         } else {
+            LocalDate existing = reminder.start(activity.settings);
+            draft.putLong("referenceDay", (existing == null ? activity.today() : existing).toEpochDay());
             draft.putString("id", reminder.id);
             draft.putString("title", reminder.title);
-            draft.putString("day", digits(reminder.day));
+            draft.putInt("day", reminder.day);
             draft.putInt("month", reminder.month);
-            draft.putString("year", digits(reminder.year));
+            draft.putInt("year", reminder.year);
             draft.putInt("hour", reminder.hour);
             draft.putInt("minute", reminder.minute);
             draft.putInt("calendar", reminder.fixedCalendar == null ? 0 : reminder.fixedCalendar.ordinal() + 1);
             draft.putInt("repeat", reminder.repeat.ordinal());
             draft.putInt("prayer", reminder.prayer == null ? -1 : reminder.prayer.ordinal());
             draft.putInt("weekdays", reminder.weekdays);
-            draft.putBoolean("finite", reminder.repeat != AppSettings.Repeat.ONCE && reminder.repeatCount > 0);
             draft.putBoolean("disabled", !reminder.enabled);
         }
-        if (reminder == null) draft.putInt("prayer", -1);
         return draft;
     }
 
@@ -144,7 +147,7 @@ final class ReminderEditor {
         ui.gap(page, 8);
         ui.title(page, tr(draft.getString("id") == null ? "إضافة تذكير" : "تعديل التذكير"));
         ui.gap(page, 9);
-        title = input("title", tr("عنوان التذكير"), false, 100);
+        title = titleInput();
         page.addView(title);
 
         LinearLayout timing = section(page, R.string.reminder_time_basis);
@@ -157,65 +160,37 @@ final class ReminderEditor {
         timing.addView(timeModes);
         clock = selector(timing, Choice.TIME);
         prayer = selector(timing, Choice.PRAYER);
-        LinearLayout offsetFields = ui.column();
-        ui.gap(offsetFields, 7);
-        String offsetLabel = activity.getString(R.string.reminder_prayer_offset);
-        offsetFields.addView(ui.text(offsetLabel, 13, INK, true));
-        offset = numberControl("offset", offsetLabel, -AppSettings.Reminder.MAX_PRAYER_OFFSET,
-                AppSettings.Reminder.MAX_PRAYER_OFFSET, 0);
-        offsetFields.addView(offset);
-        offsetFields.addView(ui.text(activity.getString(R.string.reminder_prayer_offset_hint), 12, SUB, false));
-        offsetSection = offsetFields;
-        timing.addView(offsetSection);
+        offset = new PrayerOffsetControl(activity, -AppSettings.Reminder.MAX_PRAYER_OFFSET,
+                AppSettings.Reminder.MAX_PRAYER_OFFSET, draft.getInt("offset"), value -> {
+            draft.putInt("offset", value);
+            applySaveVisibility();
+        });
+        timing.addView(offset);
 
         LinearLayout cadence = section(page, R.string.reminder_repeat);
         repeat = selector(cadence, Choice.REPEAT);
         weekdays = selector(cadence, Choice.WEEKDAYS);
 
-        LinearLayout date = section(page, R.string.reminder_start);
-        dateToggle = ui.selector("", () -> {
-            draft.putBoolean("dateExpanded", !draft.getBoolean("dateExpanded"));
-            refreshDate();
-        });
-        date.addView(dateToggle);
-        LinearLayout details = ui.column();
-        ui.gap(details, 7);
-        dateDetails = details;
-        date.addView(details);
+        LinearLayout pattern = ui.column();
+        ui.gap(pattern, 7);
+        calendarPattern = pattern;
+        cadence.addView(pattern);
         LinearLayout calendars = ui.row();
         ui.segments(calendars);
         hijri = segment(calendars, tr("هجري"), !solar(), () -> switchCalendar(false));
         gregorian = segment(calendars, tr("ميلادي"), solar(), () -> switchCalendar(true));
-        calendarModes = calendars;
-        details.addView(calendars);
-        dateCalendar = ui.text("", 13, SUB, false);
-        details.addView(dateCalendar);
-        calendar = selector(details, Choice.CALENDAR);
-        month = selector(details, Choice.MONTH);
-        ui.gap(details, 6);
-        LinearLayout dateFields = ui.row();
-        day = dateField(dateFields, "day", tr("رقم اليوم"), 2);
-        dateFields.addView(new View(activity), new LinearLayout.LayoutParams(ui.dp(7), 1));
-        year = dateField(dateFields, "year", tr("السنة"), 4);
-        details.addView(dateFields);
-        dateHint = ui.text(tr("تتخطى التذكيرات الأيام غير الموجودة، مثل ٣١ في شهرٍ أقصر."), 12, SUB, false);
-        ui.pad(dateHint, 0, 5, 0);
-        date.addView(dateHint);
+        pattern.addView(calendars);
+        calendar = selector(pattern, Choice.CALENDAR);
+        month = selector(pattern, Choice.MONTH);
+        day = selector(pattern, Choice.DAY);
 
-        LinearLayout repeatLimit = section(page, R.string.reminder_period);
-        countMode = selector(repeatLimit, Choice.COUNT_MODE);
-        LinearLayout countControls = ui.column();
-        ui.gap(countControls, 7);
-        String countLabel = activity.getString(R.string.reminder_repeat_count);
-        countControls.addView(ui.text(countLabel, 13, INK, true));
-        count = numberControl("count", countLabel, 1, AppSettings.Reminder.MAX_REPEAT_COUNT, 2);
-        countControls.addView(count);
-        repeatLimit.addView(countControls);
-        countFields = countControls;
+        LinearLayout repeatLimit = ui.column();
+        cadence.addView(repeatLimit);
+        addCountControls(repeatLimit);
         countSection = repeatLimit;
 
-        LinearLayout audio = section(page, R.string.reminder_sound);
-        sound = selector(audio, Choice.SOUND);
+        ui.gap(page, 10);
+        sound = selector(page, Choice.SOUND);
         ui.gap(page, 13);
         save = ui.button(activity.getString(R.string.settings_save), true, this::save);
         page.addView(save);
@@ -248,45 +223,97 @@ final class ReminderEditor {
         return button;
     }
 
-    private EditText dateField(LinearLayout row, String key, String label, int length) {
-        LinearLayout cell = ui.column();
-        cell.addView(ui.text(label, 12, SUB, false));
-        EditText field = input(key, label, true, length);
-        cell.addView(field);
-        ui.weighted(row, cell);
-        return field;
-    }
-
-    private EditText input(String key, String label, boolean numeric, int length) {
+    private EditText titleInput() {
+        String label = tr("عنوان التذكير");
         EditText field = new EditText(activity);
         field.setSingleLine(true);
-        if (numeric) {
-            field.setKeyListener(DigitsKeyListener.getInstance(DisplayFormat.numericKeyCharacters()));
-            field.setRawInputType(InputType.TYPE_CLASS_NUMBER);
-            field.setTextDirection(View.TEXT_DIRECTION_LTR);
-        } else {
-            field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            field.setTextDirection(L10n.direction());
-            field.setHint(label);
-        }
-        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(length)});
-        field.setTextSize(numeric ? 18 : 16);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setTextDirection(L10n.direction());
+        field.setHint(label);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});
+        field.setTextSize(16);
         field.setTextColor(INK);
         field.setHintTextColor(SUB);
         field.setContentDescription(label);
-        field.setText(draft.getString(key, ""));
-        field.setGravity((numeric ? Gravity.CENTER_HORIZONTAL : Gravity.START) | Gravity.CENTER_VERTICAL);
-        ui.field(field, numeric);
-        watch(field, key);
+        field.setText(draft.getString("title", ""));
+        field.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        ui.field(field, false);
+        watch(field, "title");
         return field;
     }
 
-    private NumberControl numberControl(String key, String label, int minimum, int maximum, int fallback) {
-        Integer parsed = number(draft.getString(key, ""));
-        NumberControl control = new NumberControl(activity, ui, label, minimum, maximum, parsed == null ? fallback : parsed,
-                draft.getString(key));
-        watch(control.field(), key);
-        return control;
+    private void addCountControls(LinearLayout parent) {
+        ui.gap(parent, 9);
+        String label = activity.getString(R.string.reminder_period);
+        parent.addView(ui.text(label, 14, INK, true));
+        ui.gap(parent, 4);
+        LinearLayout row = ui.row();
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        fewer = countStep(-1, R.string.number_control_decrease);
+        more = countStep(1, R.string.number_control_increase);
+        count = new EditText(activity);
+        count.setSingleLine();
+        count.setGravity(Gravity.CENTER);
+        count.setTextDirection(View.TEXT_DIRECTION_LTR);
+        count.setSelectAllOnFocus(true);
+        count.setTextColor(INK);
+        count.setTextSize(19);
+        count.setKeyListener(DigitsKeyListener.getInstance(numericKeyCharacters()));
+        count.setRawInputType(InputType.TYPE_CLASS_NUMBER);
+        count.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
+        count.setContentDescription(label);
+        ui.field(count, true);
+        String current = draft.getString("count", "");
+        count.setText(UNLIMITED.equals(current) ? "" : current);
+        watch(count, "count");
+        unlimitedCount = ui.button(activity.getString(R.string.reminder_unlimited), false, () -> {
+            stepCount(-1);
+            count.requestFocus();
+        });
+        FrameLayout value = new FrameLayout(activity);
+        value.addView(count, new FrameLayout.LayoutParams(MATCH, WRAP));
+        value.addView(unlimitedCount, new FrameLayout.LayoutParams(MATCH, WRAP));
+        int target = ui.dp(TOUCH_TARGET_DP);
+        row.addView(fewer, new LinearLayout.LayoutParams(target, WRAP));
+        LinearLayout.LayoutParams valueSize = new LinearLayout.LayoutParams(0, WRAP, 1);
+        valueSize.setMargins(ui.dp(6), 0, ui.dp(6), 0);
+        row.addView(value, valueSize);
+        row.addView(more, new LinearLayout.LayoutParams(target, WRAP));
+        parent.addView(row);
+        refreshCount();
+    }
+
+    private TextView countStep(int delta, int description) {
+        TextView step = ui.button(delta < 0 ? "−" : "+", false, () -> stepCount(delta));
+        step.setContentDescription(activity.getString(description));
+        return step;
+    }
+
+    private void stepCount(int delta) {
+        String text = draft.getString("count", "");
+        boolean unlimited = UNLIMITED.equals(text);
+        Integer current = number(text);
+        int total = current == null ? 1 : current;
+        int maximum = AppSettings.Reminder.MAX_REPEAT_COUNT;
+        if (unlimited && delta > 0) return;
+        if (total == maximum && delta > 0) {
+            count.clearFocus();
+            draft.putString("count", UNLIMITED);
+            refreshCount();
+            applySaveVisibility();
+        } else {
+            count.setText(digits(unlimited ? maximum : Math.max(1, total + delta)));
+            count.setSelection(count.length());
+        }
+    }
+
+    private void refreshCount() {
+        boolean unlimited = UNLIMITED.equals(draft.getString("count"));
+        Integer current = number(draft.getString("count", ""));
+        count.setVisibility(unlimited ? View.GONE : View.VISIBLE);
+        unlimitedCount.setVisibility(unlimited ? View.VISIBLE : View.GONE);
+        fewer.setEnabled(unlimited || current != null && current > 1);
+        more.setEnabled(!unlimited);
     }
 
     private void watch(EditText field, String key) {
@@ -295,10 +322,8 @@ final class ReminderEditor {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
                 draft.putString(key, text.toString());
                 if (field.getError() != null) field.setError(null);
-                if (!refreshPaused) {
-                    applySaveVisibility();
-                    if (key.equals("day") || key.equals("year")) refreshDate();
-                }
+                if (key.equals("count")) refreshCount();
+                applySaveVisibility();
             }
             @Override public void afterTextChanged(Editable text) {}
         });
@@ -319,10 +344,11 @@ final class ReminderEditor {
         return switch (key) {
             case "offset" -> selectedPrayer() != null;
             case "hour", "minute" -> selectedPrayer() == null;
-            case "calendar" -> !solar();
+            case "gregorian", "day" -> calendarRepeat();
+            case "calendar" -> calendarRepeat() && !solar();
+            case "month" -> repeat() == AppSettings.Repeat.YEARLY;
             case "weekdays" -> canSelectWeekdays();
-            case "finite" -> repeat() != AppSettings.Repeat.ONCE;
-            case "count" -> repeat() != AppSettings.Repeat.ONCE && draft.getBoolean("finite");
+            case "count" -> repeat() != AppSettings.Repeat.ONCE;
             case "customSound" -> sound() == AppSettings.ReminderSound.CUSTOM;
             default -> true;
         };
@@ -331,7 +357,7 @@ final class ReminderEditor {
     Bundle saveState() {
         Bundle state = new Bundle();
         Bundle values = new Bundle(draft);
-        for (String key : new String[]{"title", "day", "year", "offset", "count"}) {
+        for (String key : new String[]{"title", "count"}) {
             EditText field = fieldByKey(key);
             if (field != null && field.hasFocus()) {
                 values.putString("focus", key);
@@ -341,6 +367,10 @@ final class ReminderEditor {
         }
         state.putBundle("values", values);
         state.putBundle("baseline", new Bundle(initial));
+        if (offset != null) {
+            Bundle pending = offset.editorState();
+            if (pending != null) state.putBundle("offsetEditor", pending);
+        }
         if (activeChoice != null && chooser != null && chooser.isShowing()) {
             Bundle selection = new Bundle();
             selection.putString("choice", activeChoice.name());
@@ -355,10 +385,7 @@ final class ReminderEditor {
     private EditText fieldByKey(String key) {
         return switch (key) {
             case "title" -> title;
-            case "day" -> day;
-            case "year" -> year;
-            case "offset" -> offset == null ? null : offset.field();
-            case "count" -> count == null ? null : count.field();
+            case "count" -> count;
             default -> null;
         };
     }
@@ -374,6 +401,10 @@ final class ReminderEditor {
     }
 
     void restoreChooser() {
+        if (restoredOffsetEditor != null && offset != null) {
+            offset.restoreEditor(restoredOffsetEditor);
+            restoredOffsetEditor = null;
+        }
         if (restoredChooser == null) return;
         Bundle state = restoredChooser;
         restoredChooser = null;
@@ -382,20 +413,19 @@ final class ReminderEditor {
 
     void closeChooser() {
         if (chooser != null) chooser.dismiss();
+        if (offset != null) offset.dismissEditor();
     }
 
     private void refreshChoices() {
         ui.styleSegment(hijri, !solar(), () -> switchCalendar(false));
         ui.styleSegment(gregorian, solar(), () -> switchCalendar(true));
         AppSettings.Repeat mode = repeat();
-        boolean calendarChoice = mode != AppSettings.Repeat.DAILY && mode != AppSettings.Repeat.WEEKLY;
-        calendarModes.setVisibility(calendarChoice ? View.VISIBLE : View.GONE);
-        dateCalendar.setVisibility(calendarChoice ? View.GONE : View.VISIBLE);
-        dateCalendar.setText(solar() ? tr("ميلادي") : calendarLabels()[draft.getInt("calendar")]);
-        calendar.setVisibility(solar() || !calendarChoice ? View.GONE : View.VISIBLE);
+        calendarPattern.setVisibility(calendarRepeat() ? View.VISIBLE : View.GONE);
+        calendar.setVisibility(solar() ? View.GONE : View.VISIBLE);
+        month.setVisibility(mode == AppSettings.Repeat.YEARLY ? View.VISIBLE : View.GONE);
         label(calendar, tr("تقويم التذكير"), calendarLabels()[draft.getInt("calendar")]);
-        label(month, tr("شهر"), monthName(draft.getInt("month", 1), solar()));
-        refreshDate();
+        namedValue(month, activity.getString(R.string.reminder_month), monthName(draft.getInt("month", 1), solar()));
+        namedValue(day, activity.getString(R.string.reminder_month_day), digits(selectedMonthDay()));
         boolean relative = selectedPrayer() != null;
         ui.styleSegment(fixedTime, !relative, () -> setPrayer(null));
         ui.styleSegment(prayerTime, relative, () -> {
@@ -405,38 +435,25 @@ final class ReminderEditor {
         label(clock, activity.getString(R.string.reminder_local_time), activity.clockTime(draft.getInt("hour"), draft.getInt("minute")));
         prayer.setVisibility(relative ? View.VISIBLE : View.GONE);
         if (relative) label(prayer, activity.getString(R.string.reminder_prayer), tr(selectedPrayer().label));
-        offsetSection.setVisibility(relative ? View.VISIBLE : View.GONE);
+        offset.setVisibility(relative ? View.VISIBLE : View.GONE);
 
         label(repeat, activity.getString(R.string.reminder_repeat), tr(mode.label));
         weekdays.setVisibility(canSelectWeekdays() ? View.VISIBLE : View.GONE);
         String weekdayLabel = activity.getString(R.string.reminder_weekdays);
-        weekdays.setText(activity.getString(R.string.reminder_option_value, weekdayLabel, weekdaySummary()));
-        weekdays.setContentDescription(weekdayLabel + ". " + weekdaySummary());
-        dateHint.setVisibility(mode == AppSettings.Repeat.MONTHLY || mode == AppSettings.Repeat.YEARLY ? View.VISIBLE : View.GONE);
+        namedValue(weekdays, weekdayLabel, weekdaySummary());
         countSection.setVisibility(mode == AppSettings.Repeat.ONCE ? View.GONE : View.VISIBLE);
-        label(countMode, activity.getString(R.string.reminder_period), activity.getString(draft.getBoolean("finite")
-                ? R.string.reminder_finite : R.string.reminder_unlimited));
-        countFields.setVisibility(draft.getBoolean("finite") ? View.VISIBLE : View.GONE);
-        label(sound, activity.getString(R.string.reminder_sound),
+        namedValue(sound, activity.getString(R.string.reminder_sound),
                 ReminderSoundPicker.label(activity, sound(), draft.getString("customSound", "")));
         applySaveVisibility();
     }
 
-    private void refreshDate() {
-        if (dateToggle == null) return;
-        boolean expanded = draft.getBoolean("dateExpanded");
-        dateDetails.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        String display = draft.getString("day", "") + " " + monthName(draft.getInt("month", 1), solar())
-                + " " + draft.getString("year", "") + (solar() ? "" : L10n.english() ? " AH" : " هـ");
-        label(dateToggle, activity.getString(R.string.reminder_start), display.trim());
-        if (Build.VERSION.SDK_INT >= 30) {
-            dateToggle.setStateDescription(activity.getString(expanded
-                    ? R.string.reminder_date_expanded : R.string.reminder_date_collapsed));
-        }
-    }
-
     private static void label(TextView button, String name, String value) {
         button.setText(value);
+        button.setContentDescription(name + ". " + value);
+    }
+
+    private void namedValue(TextView button, String name, String value) {
+        button.setText(activity.getString(R.string.reminder_option_value, name, value));
         button.setContentDescription(name + ". " + value);
     }
 
@@ -447,22 +464,37 @@ final class ReminderEditor {
 
     private void switchCalendar(boolean solar) {
         if (solar() == solar) return;
-        LocalDate converted = selectedDate();
         draft.putBoolean("gregorian", solar);
-        showDate(converted);
+        refreshCalendarDefaults();
         refreshChoices();
     }
 
-    private void showDate(LocalDate converted) {
-        if (converted == null) return;
-        HijriEngine.Calendar fixed = calendar();
-        HijriEngine.Date lunar = solar() ? null : HijriEngine.date(converted,
-                fixed == null ? settings.calendar : fixed, fixed == null ? settings.hijriAdjustment : 0);
-        refreshPaused = true;
-        day.setText(digits(lunar == null ? converted.getDayOfMonth() : lunar.day));
-        draft.putInt("month", lunar == null ? converted.getMonthValue() : lunar.month);
-        year.setText(digits(lunar == null ? converted.getYear() : lunar.year));
-        refreshPaused = false;
+    private void refreshCalendarDefaults() {
+        LocalDate reference = LocalDate.ofEpochDay(draft.getLong("referenceDay", activity.today().toEpochDay()));
+        HijriEngine.Calendar chosen = calendar();
+        HijriEngine.Date lunar = solar() ? null : HijriEngine.date(reference,
+                chosen == null ? settings.calendar : chosen, chosen == null ? settings.hijriAdjustment : 0);
+        boolean originalPattern = draft.containsKey("id") && solar() == initial.getBoolean("gregorian")
+                && (solar() || !changed("calendar"));
+        if (!draft.getBoolean("dayChosen")) {
+            draft.putInt("day", originalPattern ? initial.getInt("day") : lunar == null ? reference.getDayOfMonth() : lunar.day);
+        }
+        if (!draft.getBoolean("monthChosen")) {
+            draft.putInt("month", originalPattern ? initial.getInt("month") : lunar == null ? reference.getMonthValue() : lunar.month);
+        }
+    }
+
+    private boolean calendarRepeat() {
+        return repeat() == AppSettings.Repeat.MONTHLY || repeat() == AppSettings.Repeat.YEARLY;
+    }
+
+    private int selectedMonthDay() {
+        return Math.min(draft.getInt("day", 1), monthDayLimit());
+    }
+
+    private int monthDayLimit() {
+        if (!solar()) return 30;
+        return repeat() == AppSettings.Repeat.YEARLY ? Month.of(draft.getInt("month", 1)).maxLength() : 31;
     }
 
     private boolean solar() { return draft.getBoolean("gregorian"); }
@@ -487,23 +519,6 @@ final class ReminderEditor {
         return solar() || selected == 0 ? null : HijriEngine.Calendar.values()[selected - 1];
     }
 
-    private LocalDate selectedDate() {
-        Integer chosenYear = number(draft.getString("year", ""));
-        Integer chosenDay = number(draft.getString("day", ""));
-        if (chosenYear == null || chosenDay == null) return null;
-        int chosenMonth = draft.getInt("month", 1);
-        if (!solar()) {
-            HijriEngine.Calendar fixed = calendar();
-            return HijriEngine.gregorian(chosenYear, chosenMonth, chosenDay,
-                    fixed == null ? settings.calendar : fixed, fixed == null ? settings.hijriAdjustment : 0);
-        }
-        try {
-            return LocalDate.of(chosenYear, chosenMonth, chosenDay);
-        } catch (DateTimeException invalidDate) {
-            return null;
-        }
-    }
-
     private String[] calendarLabels() {
         HijriEngine.Calendar[] calendars = HijriEngine.Calendar.values();
         String[] labels = new String[calendars.length + 1];
@@ -515,14 +530,19 @@ final class ReminderEditor {
     private String weekdaySummary() {
         int mask = draft.getInt("weekdays");
         if (mask == 0) {
-            return activity.getString(repeat() == AppSettings.Repeat.DAILY
-                    ? R.string.reminder_all_weekdays : R.string.reminder_same_weekday);
+            if (repeat() == AppSettings.Repeat.DAILY) return activity.getString(R.string.reminder_all_weekdays);
+            return referenceWeekday().getDisplayName(TextStyle.FULL, L10n.locale());
         }
         List<String> days = new ArrayList<>();
         for (DayOfWeek day : DayOfWeek.values()) {
             if ((mask & (1 << (day.getValue() - 1))) != 0) days.add(day.getDisplayName(TextStyle.SHORT, L10n.locale()));
         }
         return String.join(L10n.english() ? ", " : "، ", days);
+    }
+
+    private DayOfWeek referenceWeekday() {
+        long date = draft.getLong("referenceDay", activity.today().toEpochDay());
+        return LocalDate.ofEpochDay(date).getDayOfWeek();
     }
 
     private void choose(Choice choice, Bundle restored) {
@@ -534,15 +554,26 @@ final class ReminderEditor {
                 refreshChoices();
             }, draft.getInt("hour"), draft.getInt("minute"), settings.use24Hour);
             case CALENDAR -> singleChoice(tr("تقويم التذكير"), calendarLabels(), draft.getInt("calendar"), index -> {
-                LocalDate date = selectedDate();
                 draft.putInt("calendar", index);
-                showDate(date);
+                refreshCalendarDefaults();
             });
+            case DAY -> {
+                String[] numbers = new String[monthDayLimit()];
+                for (int index = 0; index < numbers.length; index++) numbers[index] = digits(index + 1);
+                yield singleChoice(activity.getString(R.string.reminder_month_day), numbers, selectedMonthDay() - 1,
+                        index -> {
+                            draft.putInt("day", index + 1);
+                            draft.putBoolean("dayChosen", true);
+                        });
+            }
             case MONTH -> {
                 String[] months = new String[12];
                 for (int index = 0; index < months.length; index++) months[index] = monthName(index + 1, solar());
-                yield singleChoice(tr("شهر"), months, draft.getInt("month", 1) - 1,
-                        index -> draft.putInt("month", index + 1));
+                yield singleChoice(activity.getString(R.string.reminder_month), months, draft.getInt("month", 1) - 1,
+                        index -> {
+                            draft.putInt("month", index + 1);
+                            draft.putBoolean("monthChosen", true);
+                        });
             }
             case PRAYER -> {
                 PrayerEngine.Prayer[] prayers = PrayerEngine.Prayer.values();
@@ -555,17 +586,10 @@ final class ReminderEditor {
                 var repeats = AppSettings.Repeat.values();
                 String[] labels = new String[repeats.length];
                 for (int index = 0; index < labels.length; index++) labels[index] = tr(repeats[index].label);
-                yield singleChoice(activity.getString(R.string.reminder_repeat), labels, repeat().ordinal(), index -> {
-                    draft.putInt("repeat", index);
-                    AppSettings.Repeat selected = repeats[index];
-                    draft.putBoolean("dateExpanded",
-                            selected == AppSettings.Repeat.MONTHLY || selected == AppSettings.Repeat.YEARLY);
-                });
+                yield singleChoice(activity.getString(R.string.reminder_repeat), labels, repeat().ordinal(),
+                        index -> draft.putInt("repeat", index));
             }
             case WEEKDAYS -> chooseWeekdays(restored);
-            case COUNT_MODE -> singleChoice(activity.getString(R.string.reminder_period), new String[]{
-                activity.getString(R.string.reminder_unlimited), activity.getString(R.string.reminder_finite)
-            }, draft.getBoolean("finite") ? 1 : 0, index -> draft.putBoolean("finite", index == 1));
             case SOUND -> chooseSound();
         };
         chooser.setOnDismissListener(dialog -> {
@@ -583,7 +607,7 @@ final class ReminderEditor {
     }
 
     private AlertDialog singleChoice(String heading, String[] labels, int selected, IntConsumer next) {
-        return new AlertDialog.Builder(activity).setTitle(heading).setSingleChoiceItems(labels, selected, (dialog, index) -> {
+        return dialog(heading).setSingleChoiceItems(labels, selected, (dialog, index) -> {
             next.accept(index);
             refreshChoices();
             dialog.dismiss();
@@ -592,6 +616,9 @@ final class ReminderEditor {
 
     private AlertDialog chooseWeekdays(Bundle restored) {
         int choosingWeekdays = restored == null ? draft.getInt("weekdays") : restored.getInt("checkboxes");
+        if (restored == null && choosingWeekdays == 0 && repeat() == AppSettings.Repeat.WEEKLY) {
+            choosingWeekdays = 1 << (referenceWeekday().getValue() - 1);
+        }
         DayOfWeek[] days = DayOfWeek.values();
         String[] labels = new String[days.length];
         boolean[] selected = new boolean[days.length];
@@ -599,12 +626,19 @@ final class ReminderEditor {
             labels[index] = days[index].getDisplayName(TextStyle.FULL, L10n.locale());
             selected[index] = (choosingWeekdays & (1 << index)) != 0;
         }
-        return new AlertDialog.Builder(activity).setTitle(R.string.reminder_weekdays)
+        return dialog(activity.getString(R.string.reminder_weekdays))
                 .setMultiChoiceItems(labels, selected, null)
                 .setPositiveButton(R.string.settings_apply_value, (dialog, which) -> {
                     draft.putInt("weekdays", checkedWeekdays((AlertDialog) dialog));
                     refreshChoices();
                 }).setNegativeButton(android.R.string.cancel, null).create();
+    }
+
+    private AlertDialog.Builder dialog(String heading) {
+        TextView title = ui.text(heading, 20, INK, true);
+        ui.pad(title, 20, 16, 6);
+        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        return new AlertDialog.Builder(activity).setCustomTitle(title);
     }
 
     private static int checkedWeekdays(AlertDialog dialog) {
@@ -661,59 +695,55 @@ final class ReminderEditor {
             invalid(title, tr("أدخل عنوان التذكير"));
             return;
         }
-        Integer chosenYear = number(draft.getString("year", ""));
-        if (chosenYear == null || chosenYear < (solar() ? 1900 : 1300) || chosenYear > (solar() ? 2200 : 1600)) {
-            invalidDate(year, tr(solar() ? "اختر سنة بين ١٩٠٠ و٢٢٠٠" : "اختر سنة بين ١٣٠٠ و١٦٠٠"));
-            return;
-        }
-        LocalDate date = selectedDate();
-        if (date == null) {
-            invalidDate(day, tr("هذا اليوم غير موجود في الشهر المختار"));
-            return;
-        }
         PrayerEngine.Prayer relative = selectedPrayer();
-        Integer minutes = relative == null ? Integer.valueOf(0) : offset.value();
-        if (minutes == null) {
-            invalid(offset.field(), activity.getString(R.string.reminder_offset_invalid));
-            return;
-        }
         AppSettings.Repeat cadence = repeat();
         boolean enabled = !draft.getBoolean("disabled");
+        String countText = draft.getString("count", "");
         Integer total = cadence == AppSettings.Repeat.ONCE ? Integer.valueOf(1)
-                : draft.getBoolean("finite") ? count.value() : Integer.valueOf(0);
-        if (total == null) {
-            invalid(count.field(), activity.getString(R.string.reminder_count_invalid));
+                : UNLIMITED.equals(countText) ? Integer.valueOf(0) : number(countText);
+        if (total == null || total == 0 && !UNLIMITED.equals(countText)) {
+            invalid(count, activity.getString(R.string.reminder_count_invalid));
             return;
         }
 
-        int hour = draft.getInt("hour");
-        int minute = draft.getInt("minute");
-        if (cadence == AppSettings.Repeat.ONCE && enabled) {
-            ZonedDateTime when = date.atTime(hour, minute).atZone(settings.zone());
-            if (relative != null) {
-                ZonedDateTime prayerAt = settings.prayerTimes(date).get(relative);
-                if (prayerAt != null) when = prayerAt.plusMinutes(minutes);
-            }
-            if (!when.toInstant().isAfter(Instant.now())) {
-                invalidDate(day, tr("اختر تاريخًا ووقتًا في المستقبل"));
-                return;
-            }
-        }
         String id = draft.getString("id");
-        complete.accept(new AppSettings.Reminder(id == null ? UUID.randomUUID().toString() : id, name, chosenYear,
-                draft.getInt("month"), dateDay(), hour, minute, cadence, calendar(), solar(), enabled,
-                canSelectWeekdays() ? draft.getInt("weekdays") : 0, relative, minutes, total, sound(),
-                draft.getString("customSound", "")));
+        boolean newStart = id == null || recurrenceChanged();
+        int week = draft.getInt("weekdays");
+        if (newStart && cadence == AppSettings.Repeat.WEEKLY && week == 0) {
+            week = 1 << (referenceWeekday().getValue() - 1);
+        }
+        AppSettings.Reminder entry = new AppSettings.Reminder(id == null ? UUID.randomUUID().toString() : id,
+                name, draft.getInt("year"), draft.getInt("month"), calendarRepeat() ? selectedMonthDay() : draft.getInt("day"),
+                draft.getInt("hour"), draft.getInt("minute"), cadence, calendar(), solar(), enabled, week,
+                relative, draft.getInt("offset"), total, sound(), draft.getString("customSound", ""));
+        Instant now = Instant.now();
+        if (newStart) {
+            LocalDate pickedDate = draft.containsKey("calendarDay")
+                    ? LocalDate.ofEpochDay(draft.getLong("calendarDay")) : null;
+            entry = ReminderSchedule.withNextStart(settings, entry, pickedDate, now);
+        } else if (cadence == AppSettings.Repeat.ONCE && enabled && changedTiming()
+                && ReminderSchedule.next(settings, entry, now) == null) {
+            entry = ReminderSchedule.withNextStart(settings, entry, null, now);
+        }
+        if (entry == null) {
+            activity.toast(activity.getString(R.string.reminder_no_next_time));
+            return;
+        }
+        complete.accept(entry);
     }
 
-    private int dateDay() {
-        return Objects.requireNonNull(number(draft.getString("day", "")));
+    private boolean recurrenceChanged() {
+        return changed("repeat") || canSelectWeekdays() && changed("weekdays")
+                || calendarRepeat() && (changed("gregorian") || !solar() && changed("calendar") || changed("day")
+                    || repeat() == AppSettings.Repeat.YEARLY && changed("month"));
     }
 
-    private void invalidDate(EditText field, String message) {
-        draft.putBoolean("dateExpanded", true);
-        refreshDate();
-        invalid(field, message);
+    private boolean changedTiming() {
+        return changed("prayer") || (selectedPrayer() == null ? changed("hour") || changed("minute") : changed("offset"));
+    }
+
+    private boolean changed(String key) {
+        return !Objects.equals(draft.get(key), initial.get(key));
     }
 
     private static void invalid(EditText field, String message) {
@@ -738,6 +768,6 @@ final class ReminderEditor {
         String name = tr(prayer.label);
         if (offset == 0) return activity.getString(R.string.reminder_at_prayer, name);
         return activity.getString(offset < 0 ? R.string.reminder_before_prayer : R.string.reminder_after_prayer,
-                digits(Math.abs(offset)), name);
+                PrayerOffsetControl.duration(activity, offset), name);
     }
 }

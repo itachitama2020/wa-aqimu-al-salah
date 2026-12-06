@@ -6,6 +6,7 @@ import static com.awqat.masjid.AppSettings.ReminderSound.DEFAULT;
 import static com.awqat.masjid.AppSettings.ReminderSound.SILENT;
 import static com.awqat.masjid.PresetReminders.FastingAnchor.CLOCK;
 import static com.awqat.masjid.PresetReminders.FastingAnchor.FASTING_FAJR;
+import static com.awqat.masjid.PresetReminders.FastingAnchor.PREVIOUS_FAJR;
 import static com.awqat.masjid.PresetReminders.FastingAnchor.PREVIOUS_ISHA;
 import static com.awqat.masjid.PresetReminders.Kind.EVENING;
 import static com.awqat.masjid.PresetReminders.Kind.MORNING;
@@ -31,7 +32,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
-import android.widget.EditText;
+import android.widget.NumberPicker;
 import android.widget.TextView;
 import android.widget.TimePicker;
 
@@ -207,6 +208,31 @@ public class PresetRemindersTest {
         assertNull(notifications.getNotification(monday + "/fasting", 700));
     }
 
+    @Test public void twelveHourFastingAndDhikrOffsetsSurviveBackupAndScheduleAcrossMidnight() throws Exception {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        LocalDate monday = LocalDate.of(2027, 1, 4);
+        LocalDate sunday = monday.minusDays(1);
+        int limit = 12 * 60;
+        settings.presetFasting = new PresetReminders.Fasting(true, PresetReminders.Fast.MONDAY.bit(), 20 * 60,
+                PresetReminders.Sound.SYSTEM, PREVIOUS_FAJR, -limit);
+        settings.presetDaily.put(EVENING, new PresetReminders.Daily(true, PresetReminders.Anchor.MAGHRIB,
+                limit, 18 * 60, PresetReminders.dayBit(DayOfWeek.SUNDAY), PresetReminders.Sound.SYSTEM));
+        settings.save();
+        var backup = BackupData.decode(BackupData.capture(application).encode());
+        backup.restore(application);
+        settings.reload();
+        assertEquals(-limit, settings.presetFasting.offset());
+        assertEquals(limit, settings.presetDaily.get(EVENING).offset());
+
+        ZonedDateTime fastingTime = settings.prayerTimes(sunday).get(PrayerEngine.Prayer.FAJR).minusHours(12);
+        assertEquals(monday.minusDays(2), fastingTime.toLocalDate());
+        ZonedDateTime eveningTime = settings.prayerTimes(sunday).get(PrayerEngine.Prayer.MAGHRIB).plusHours(12);
+        assertEquals(monday, eveningTime.toLocalDate());
+        AlertScheduler.reschedule(application, true, fastingTime.minusMinutes(10).toInstant().toEpochMilli());
+        assertNotNull(alarmEvent(application, fastingTime, monday + "/fasting"));
+        assertNotNull(alarmEvent(application, eveningTime, sunday + "/dhikr/EVENING"));
+    }
+
     @Test public void pickerAcceptsOnlyThePlatformToneAndIntentSentinels() {
         String key = RingtoneManager.EXTRA_RINGTONE_PICKED_URI;
         assertNull(ReminderSoundPicker.parseResult(new Intent()));
@@ -268,17 +294,20 @@ public class PresetRemindersTest {
             dialog.getListView().performItemClick(null, FASTING_FAJR.ordinal(), FASTING_FAJR.ordinal());
             assertNull(row(body, activity.getString(R.string.preset_fasting_time)));
 
-            row(body, activity.getString(R.string.preset_fasting_fajr_offset)).performClick();
+            editOffset(activity, body, 0).performClick();
             dialog = ShadowAlertDialog.getLatestAlertDialog();
-            EditText offset = (EditText) find(dialog.getWindow().getDecorView(), view -> view instanceof EditText);
-            offset.setText("−١٧");
+            View picker = dialog.getWindow().getDecorView();
+            wheel(activity, picker, R.string.prayer_offset_hours).setValue(6);
+            wheel(activity, picker, R.string.prayer_offset_minutes).setValue(17);
             controller.recreate();
             shadowOf(Looper.getMainLooper()).idle();
             dialog = ShadowAlertDialog.getLatestAlertDialog();
-            offset = (EditText) find(dialog.getWindow().getDecorView(), view -> view instanceof EditText);
-            assertEquals("−١٧", offset.getText().toString());
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            picker = dialog.getWindow().getDecorView();
             MainActivity restored = controller.get();
+            assertEquals(6, wheel(restored, picker, R.string.prayer_offset_hours).getValue());
+            assertEquals(17, wheel(restored, picker, R.string.prayer_offset_minutes).getValue());
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
             View save = find(restored.findViewById(android.R.id.content), view -> view instanceof TextView button
                     && restored.getString(R.string.settings_save).contentEquals(button.getText()));
             assertEquals(View.VISIBLE, save.getVisibility());
@@ -286,9 +315,42 @@ public class PresetRemindersTest {
 
             var saved = new AppSettings(restored).presetFasting;
             assertEquals(FASTING_FAJR, saved.anchor());
-            assertEquals(-17, saved.offset());
+            assertEquals(-377, saved.offset());
             assertEquals(20 * 60, saved.clock());
         }
+    }
+
+    @Test public void movingThroughThePrayerTimeChangesTheWordsWithoutOpeningThePicker() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            PrayerOffsetControl offset = new PrayerOffsetControl(activity, -720, 720, -1, ignored -> {});
+            TextView before = editOffset(activity, offset, -1);
+            assertTrue(before.getText().toString().startsWith("قبل"));
+            View later = find(offset, view -> activity.getString(R.string.prayer_offset_move_later)
+                    .contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription()));
+            assertTrue(later.performClick());
+            assertTrue(editOffset(activity, offset, 0).getText().toString().contains("عند الموعد"));
+            assertTrue(later.performClick());
+            assertTrue(editOffset(activity, offset, 1).getText().toString().startsWith("بعد"));
+            assertFalse(ShadowAlertDialog.getLatestAlertDialog() != null
+                    && ShadowAlertDialog.getLatestAlertDialog().isShowing());
+        }
+    }
+
+    private static TextView editOffset(MainActivity activity, View root, int minutes) {
+        String description = activity.getString(R.string.prayer_offset_edit, PrayerOffsetControl.label(activity, minutes));
+        TextView button = (TextView) find(root, view -> view instanceof TextView
+                && view.getContentDescription() != null && description.contentEquals(view.getContentDescription()));
+        assertNotNull(button);
+        return button;
+    }
+
+    private static NumberPicker wheel(MainActivity activity, View root, int label) {
+        NumberPicker picker = (NumberPicker) find(root, view -> view instanceof NumberPicker
+                && view.getContentDescription() != null
+                && activity.getString(label).contentEquals(view.getContentDescription()));
+        assertNotNull(picker);
+        return picker;
     }
 
     private static View row(View body, String title) {

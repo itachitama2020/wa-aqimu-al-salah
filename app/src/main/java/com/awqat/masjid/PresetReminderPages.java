@@ -19,9 +19,11 @@ import android.widget.TimePicker;
 
 import java.time.DayOfWeek;
 import java.time.format.TextStyle;
+import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 final class PresetReminderPages {
     static final int SOUND_REQUEST = 35;
@@ -62,7 +64,10 @@ final class PresetReminderPages {
 
     static void destroy(MainActivity activity) {
         Form form = FORMS.remove(activity);
-        if (form != null && form.detailDialog != null) form.detailDialog.dismiss();
+        if (form != null) {
+            form.clearOffsetControls();
+            if (form.detailDialog != null) form.detailDialog.dismiss();
+        }
     }
 
     static void saveState(MainActivity activity, Bundle state) {
@@ -93,9 +98,11 @@ final class PresetReminderPages {
         private LinearLayout body;
         private TextView save;
         private AlertDialog detailDialog;
-        private AlertDialog timeOrOffsetDialog;
+        private AlertDialog timeDialog;
         private TimePicker timePicker;
-        private NumberControl offsetControl;
+        private PrayerOffsetControl fastingOffset;
+        private final Map<PresetReminders.Kind, PrayerOffsetControl> dailyOffsets =
+                new EnumMap<>(PresetReminders.Kind.class);
         private PresetReminders.Kind timingKind;
         private Bundle restoredEditor;
         private String pendingSound;
@@ -160,20 +167,27 @@ final class PresetReminderPages {
             for (String key : baseline.keySet()) if (!changes.containsKey(key)) original.remove(key);
             state.putBundle("changes", changes);
             state.putBundle("original", original);
-            if (timeOrOffsetDialog != null && timeOrOffsetDialog.isShowing()) {
+            if (timeDialog != null && timeDialog.isShowing()) {
                 Bundle editor = new Bundle();
                 editor.putString("kind", timingKind == null ? "fasting" : timingKind.name());
-                if (timePicker != null) {
-                    editor.putInt("clock", timePicker.getHour() * 60 + timePicker.getMinute());
-                } else if (offsetControl != null) {
-                    editor.putString("offset", offsetControl.text());
-                    editor.putInt("slider", offsetControl.sliderValue());
-                    editor.putInt("start", offsetControl.field().getSelectionStart());
-                    editor.putInt("end", offsetControl.field().getSelectionEnd());
-                }
+                editor.putInt("clock", timePicker.getHour() * 60 + timePicker.getMinute());
                 state.putBundle("editor", editor);
+            } else {
+                if (fastingOffset != null) captureOffsetState(state, "fasting", fastingOffset);
+                for (var entry : dailyOffsets.entrySet()) {
+                    captureOffsetState(state, entry.getKey().name(), entry.getValue());
+                }
             }
             return state;
+        }
+
+        private void captureOffsetState(Bundle state, String kind, PrayerOffsetControl control) {
+            Bundle picker = control.editorState();
+            if (picker == null) return;
+            Bundle editor = new Bundle();
+            editor.putString("kind", kind);
+            editor.putBundle("offsetPicker", picker);
+            state.putBundle("editor", editor);
         }
 
         private void reopenTimingEditor() {
@@ -184,8 +198,9 @@ final class PresetReminderPages {
             PresetReminders.Kind kind = "fasting".equals(target) ? null : PresetReminders.Kind.valueOf(target);
             if (editor.containsKey("clock")) {
                 time(kind, editor.getInt("clock"));
-            } else if (editor.containsKey("offset")) {
-                chooseOffset(kind, editor);
+            } else if (editor.containsKey("offsetPicker")) {
+                PrayerOffsetControl control = kind == null ? fastingOffset : dailyOffsets.get(kind);
+                if (control != null) control.restoreEditor(editor.getBundle("offsetPicker"));
             }
         }
 
@@ -204,6 +219,7 @@ final class PresetReminderPages {
         }
 
         private void render() {
+            clearOffsetControls();
             body.removeAllViews();
             if (fasting) renderFasting();
             else for (PresetReminders.Kind kind : PresetReminders.Kind.values()) renderDaily(kind);
@@ -211,6 +227,13 @@ final class PresetReminderPages {
         }
 
         private void updateSaveVisibility() { save.setVisibility(dirty() ? View.VISIBLE : View.GONE); }
+
+        private void clearOffsetControls() {
+            if (fastingOffset != null) fastingOffset.dismissEditor();
+            fastingOffset = null;
+            for (PrayerOffsetControl control : dailyOffsets.values()) control.dismissEditor();
+            dailyOffsets.clear();
+        }
 
         private void renderFasting() {
             PresetReminders.Fasting value = draft.presetFasting;
@@ -220,7 +243,14 @@ final class PresetReminderPages {
             if (value.anchor() == PresetReminders.FastingAnchor.CLOCK) {
                 action(R.string.preset_fasting_time, clock(value.clock()), () -> time(null, value.clock()));
             } else {
-                action(fastingOffsetLabel(value.anchor()), offsetLabel(value.offset()), () -> chooseOffset(null, null));
+                fastingOffset = relativeTime(fastingOffsetLabel(value.anchor()), value.anchor().maxOffset(),
+                        value.offset(), minutes -> {
+                            draft.presetFasting = draft.presetFasting.withOffset(minutes);
+                            updateSaveVisibility();
+                        });
+                if (value.anchor() != PresetReminders.FastingAnchor.FASTING_FAJR) {
+                    activity.note(body, activity.getString(R.string.preset_fasting_previous_offset_hint));
+                }
             }
             action(R.string.preset_sound, soundLabel(value.sound()), () -> chooseSound(null, value.sound()));
             ui.line(body);
@@ -276,7 +306,13 @@ final class PresetReminderPages {
                 action(R.string.preset_clock, clock(value.clock()), () ->
                         time(kind, value.clock()));
             } else {
-                action(R.string.preset_offset, offsetLabel(value.offset()), () -> chooseOffset(kind, null));
+                dailyOffsets.put(kind, relativeTime(R.string.preset_offset, PresetReminders.MAX_OFFSET,
+                        value.offset(), minutes -> {
+                            PresetReminders.Daily current = draft.presetDaily.get(kind);
+                            draft.presetDaily.put(kind, new PresetReminders.Daily(current.enabled(),
+                                    current.anchor(), minutes, current.clock(), current.days(), current.sound()));
+                            updateSaveVisibility();
+                        }));
             }
             action(R.string.preset_weekdays, daysLabel(value.days()), () -> chooseDays(kind, value));
             action(R.string.preset_sound, soundLabel(value.sound()), () -> chooseSound(kind, value.sound()));
@@ -353,9 +389,8 @@ final class PresetReminderPages {
                         }
                     }).setNegativeButton(android.R.string.cancel, null).create();
             timingKind = kind;
-            timeOrOffsetDialog = popup;
+            timeDialog = popup;
             timePicker = picker;
-            offsetControl = null;
             show(popup);
         }
 
@@ -376,54 +411,16 @@ final class PresetReminderPages {
                     }).setNegativeButton(android.R.string.cancel, null).create());
         }
 
-        private String offsetLabel(int minutes) {
-            if (minutes == 0) return activity.getString(R.string.preset_offset_exact);
-            return activity.getString(minutes < 0 ? R.string.preset_offset_before : R.string.preset_offset_after,
-                    DisplayFormat.digits(Integer.toString(Math.abs(minutes))));
-        }
-
-        private void chooseOffset(PresetReminders.Kind kind, Bundle saved) {
-            boolean fastingOffset = kind == null;
-            PresetReminders.Fasting fasting = draft.presetFasting;
-            PresetReminders.Daily daily = fastingOffset ? null : draft.presetDaily.get(kind);
-            int initial = fastingOffset ? fasting.offset() : daily.offset();
-            int minimum = -PresetReminders.MAX_OFFSET;
-            int maximum = fastingOffset ? fasting.anchor().maxOffset() : PresetReminders.MAX_OFFSET;
-            int heading = fastingOffset ? fastingOffsetLabel(fasting.anchor()) : R.string.preset_offset;
-            int hint = maximum == 0 ? R.string.preset_fasting_fajr_offset_hint
-                    : fastingOffset ? R.string.preset_fasting_previous_offset_hint : R.string.preset_offset_hint;
-            LinearLayout editor = ui.column();
-            ui.pad(editor, 8, 4, 10);
-            activity.note(editor, activity.getString(hint));
-            NumberControl control = new NumberControl(activity, ui, activity.getString(heading), minimum, maximum,
-                    saved == null ? initial : saved.getInt("slider"),
-                    saved == null ? null : saved.getString("offset"));
-            editor.addView(control);
-            ScrollView viewport = new ScrollView(activity);
-            viewport.addView(editor);
-            AlertDialog popup = timingDialog(heading, fastingOffset).setView(viewport)
-                    .setPositiveButton(R.string.preset_apply, null).setNegativeButton(android.R.string.cancel, null).create();
-            timingKind = kind;
-            timeOrOffsetDialog = popup;
-            timePicker = null;
-            offsetControl = control;
-            show(popup);
-            if (saved != null) control.restoreSelection(saved.getInt("start"), saved.getInt("end"));
-            popup.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-                Integer minutes = control.value();
-                if (minutes == null) {
-                    control.field().setError(activity.getString(R.string.preset_offset_range,
-                            DisplayFormat.digits(Integer.toString(minimum)), DisplayFormat.digits(Integer.toString(maximum))));
-                    return;
-                }
-                popup.dismiss();
-                if (fastingOffset) {
-                    replaceFasting(fasting.withOffset(minutes));
-                } else {
-                    replaceDaily(kind, new PresetReminders.Daily(true, daily.anchor(), minutes,
-                            daily.clock(), daily.days(), daily.sound()));
-                }
-            });
+        private PrayerOffsetControl relativeTime(int label, int maximum, int initial, IntConsumer onChanged) {
+            LinearLayout section = ui.column();
+            ui.pad(section, 10, 6, 6);
+            section.addView(ui.text(activity.getString(label), 15, INK, true));
+            ui.gap(section, 6);
+            PrayerOffsetControl control = new PrayerOffsetControl(activity, -PresetReminders.MAX_OFFSET,
+                    maximum, initial, onChanged);
+            section.addView(control, new LinearLayout.LayoutParams(MATCH, WRAP));
+            body.addView(section, new LinearLayout.LayoutParams(MATCH, WRAP));
+            return control;
         }
 
         private AlertDialog.Builder timingDialog(int heading, boolean fasting) {

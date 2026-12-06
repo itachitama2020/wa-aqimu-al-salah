@@ -47,7 +47,7 @@ final class ReminderPages {
                 preset(R.string.reminder_dhikr_sunrise, PresetReminders.dhikrAndSunriseEnabled(settings), grid,
                         () -> PresetReminderPages.showDhikrAndSunrise(activity, ui::showDialog))), grid);
         ui.gap(page, 10);
-        page.addView(ui.button(tr("إضافة تذكير"), true, () -> openEditor(null, activity.today(), false)));
+        page.addView(ui.button(tr("إضافة تذكير"), true, () -> openEditor(null, null, false)));
         if (!activity.notificationsAllowed()) {
             ui.gap(page, 7);
             page.addView(ui.button(tr("تفعيل إشعارات التذكير"), false, activity::requestNotifications));
