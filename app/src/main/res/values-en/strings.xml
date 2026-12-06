@@ -35,7 +35,9 @@
     <string name="backup_not_selected">Not selected</string>
     <string name="backup_connect">Connect Google Drive</string>
     <string name="backup_drive_permission">Grant this app access to its Drive backup once.</string>
+    <string name="backup_save_to_link">Select Save to link Google Drive and continue with the backup.</string>
     <string name="backup_drive_unavailable">Drive account linking is unavailable in this build. You can restore an existing backup file.</string>
+    <string name="backup_save_unavailable">Google Drive saving is unavailable in this build. Your data is still saved on your phone.</string>
     <string name="backup_access_required">Could not access Google Drive. Check your connection or try linking again.</string>
     <string name="backup_account_mismatch">Choose the Google account linked to your backup.</string>
     <string name="backup_not_found">No backup was found for this account. To import a backup from an older version, select Restore my data and choose its file.</string>
@@ -78,6 +80,12 @@
     <string name="update_install_failed">Could not install the update. Check that your device allows installation and has enough space.</string>
     <string name="update_install_canceled">Update installation was canceled.</string>
     <string name="update_install_done">The app update is complete.</string>
+    <string name="update_auto_toggle">Automatic updates</string>
+    <string name="update_auto_detail">Checks GitHub about once an hour and installs new versions if Android allows it.</string>
+    <string name="update_auto_schedule_failed">Could not schedule automatic updates. Try again when you reopen the app.</string>
+    <string name="update_auto_permission">An update is available. Open the app to allow installation.</string>
+    <string name="update_auto_confirmation">An update is available. Open the app to confirm installation.</string>
+    <string name="update_auto_later">Not now</string>
     <string name="share_source_link">Share source code link</string>
     <string name="source_code">Source code</string>
     <string name="source_code_github">Source code on GitHub</string>

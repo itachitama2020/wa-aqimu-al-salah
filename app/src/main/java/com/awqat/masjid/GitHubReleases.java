@@ -17,6 +17,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -136,6 +137,10 @@ final class GitHubReleases {
 
     // The caller owns the private temporary file and removes it if verification or installation fails.
     void download(Release release, File target) throws IOException {
+        download(release, target, () -> true);
+    }
+
+    void download(Release release, File target, BooleanSupplier continueTransfer) throws IOException {
         if (release == null || release.downloadUrl() == null || !validSize(release.size())
                 || !isVersionedAsset(release.downloadUrl(), release.version())) {
             throw new IOException("Invalid GitHub update asset");
@@ -143,7 +148,7 @@ final class GitHubReleases {
         URL url = release.downloadUrl();
         long start = System.nanoTime();
         for (int redirects = 0; ; redirects++) {
-            int timeout = remainingTimeout(start);
+            int timeout = remainingTimeout(start, continueTransfer);
             HttpURLConnection connection = connections.open(url);
             try {
                 connection.setConnectTimeout(timeout);
@@ -152,9 +157,9 @@ final class GitHubReleases {
                 connection.setRequestProperty("Accept-Encoding", "identity");
                 connection.setRequestProperty("User-Agent", "Awqat-Android");
                 int status = connection.getResponseCode();
-                remainingTimeout(start);
+                remainingTimeout(start, continueTransfer);
                 if (status == HttpURLConnection.HTTP_OK) {
-                    copyApk(connection, target, release.size(), start);
+                    copyApk(connection, target, release.size(), start, continueTransfer);
                     return;
                 }
                 if (redirects == MAX_REDIRECTS || !isRedirect(status)) {
@@ -167,7 +172,8 @@ final class GitHubReleases {
         }
     }
 
-    private static void copyApk(HttpURLConnection connection, File target, long size, long start) throws IOException {
+    private static void copyApk(HttpURLConnection connection, File target, long size, long start,
+                                BooleanSupplier continueTransfer) throws IOException {
         long length = connection.getContentLengthLong();
         String encoding = connection.getContentEncoding();
         if ((length >= 0 && length != size) || (encoding != null && !"identity".equalsIgnoreCase(encoding))) {
@@ -177,9 +183,9 @@ final class GitHubReleases {
             byte[] buffer = new byte[32 * 1024];
             long received = 0;
             while (true) {
-                remainingTimeout(start);
+                remainingTimeout(start, continueTransfer);
                 int count = input.read(buffer);
-                remainingTimeout(start);
+                remainingTimeout(start, continueTransfer);
                 if (count == -1) break;
                 if (count > size - received) throw new IOException("GitHub asset is longer than expected");
                 output.write(buffer, 0, count);
@@ -235,10 +241,10 @@ final class GitHubReleases {
         return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
-    private static int remainingTimeout(long start) throws IOException {
+    private static int remainingTimeout(long start, BooleanSupplier continueTransfer) throws IOException {
         long remaining = DOWNLOAD_LIMIT_NANOS - (System.nanoTime() - start);
-        if (remaining <= 0 || Thread.currentThread().isInterrupted()) {
-            throw new InterruptedIOException("GitHub asset download interrupted or timed out");
+        if (remaining <= 0 || Thread.currentThread().isInterrupted() || !continueTransfer.getAsBoolean()) {
+            throw new InterruptedIOException("GitHub asset download canceled or timed out");
         }
         return (int) Math.max(1, Math.min(TIMEOUT_MS, TimeUnit.NANOSECONDS.toMillis(remaining)));
     }

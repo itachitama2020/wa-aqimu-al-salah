@@ -383,6 +383,11 @@ final class SettingsPages {
         }
     }
 
+    void openUpdateSettings() {
+        if (section == Section.ABOUT) releaseActions.checkUpdate();
+        else openSection(Section.ABOUT, releaseActions::checkUpdate);
+    }
+
     private void openSection(Section next) {
         openSection(next, () -> {});
     }
@@ -914,6 +919,13 @@ final class SettingsPages {
     }
 
     private void toggle(LinearLayout card, String label, boolean state, Consumer<Boolean> set) {
+        addToggle(card, label, state, value -> {
+            set.accept(value);
+            activity.changed();
+        });
+    }
+
+    private void addToggle(LinearLayout card, String label, boolean state, Consumer<Boolean> set) {
         Switch toggle = new Switch(activity);
         toggle.setText(label);
         toggle.setTextColor(INK);
@@ -926,7 +938,6 @@ final class SettingsPages {
         toggle.setOnCheckedChangeListener((button, value) -> {
             if (settings.settingsLocked) return;
             set.accept(value);
-            activity.changed();
         });
         addRow(card, toggle);
     }
@@ -1608,14 +1619,20 @@ final class SettingsPages {
         } catch (PackageManager.NameNotFoundException ignored) {
             // The app information can still be shown without the installed version.
         }
-        activity.note(body, tr("تُحسب المواقيت والتواريخ على جهازك. يعتمد التقويم السعودي على بيانات أم القرى. التقويمات المحلية المحسوبة قد تختلف عن إعلان الرؤية."));
-        activity.note(body, tr("الأذان بصوت Adam-synagda والإقامة من تسجيل Aishatu98، بترخيص CC0."));
         ui.gap(body, 10);
-        body.addView(ui.button(activity.getString(R.string.share_app), false, releaseActions::share));
-        ui.gap(body, 8);
         body.addView(ui.button(activity.getString(R.string.update_check), false, releaseActions::checkUpdate));
         ui.gap(body, 8);
+        LinearLayout updates = ui.card(body);
+        addToggle(updates, activity.getString(R.string.update_auto_toggle), AutoUpdateJob.enabled(activity),
+                releaseActions::setAutomatic);
+        activity.note(updates, activity.getString(R.string.update_auto_detail));
+        ui.gap(body, 8);
+        body.addView(ui.button(activity.getString(R.string.share_app), false, releaseActions::share));
+        ui.gap(body, 8);
         body.addView(ui.button(activity.getString(R.string.source_code_github), false, releaseActions::openSource));
+        ui.gap(body, 12);
+        activity.note(body, tr("تُحسب المواقيت والتواريخ على جهازك. يعتمد التقويم السعودي على بيانات أم القرى. التقويمات المحلية المحسوبة قد تختلف عن إعلان الرؤية."));
+        activity.note(body, tr("الأذان بصوت Adam-synagda والإقامة من تسجيل Aishatu98، بترخيص CC0."));
     }
 
     void resumeUpdates() { releaseActions.resumeInstall(); }

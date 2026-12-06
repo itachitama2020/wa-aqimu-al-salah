@@ -157,11 +157,17 @@ public final class MainActivity extends LocalizedActivity {
         handler.removeCallbacks(clock);
         handler.post(clock);
         preferences.resumeUpdates();
+        if (AppUpdateNotice.ACTION_OPEN.equals(getIntent().getAction())) {
+            getIntent().setAction(null);
+            openUpdatesFromNotice();
+        }
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (NotificationManager.ACTION_AUTOMATIC_ZEN_RULE.equals(intent.getAction())) {
+        if (AppUpdateNotice.ACTION_OPEN.equals(intent.getAction())) {
+            openUpdatesFromNotice();
+        } else if (NotificationManager.ACTION_AUTOMATIC_ZEN_RULE.equals(intent.getAction())) {
             preferences.leaveDirectPrayer(() -> {
                 clearSchedulePrayer();
                 openTab(3);
@@ -174,6 +180,14 @@ public final class MainActivity extends LocalizedActivity {
         preferences.openNotificationSettings(() -> {
             ScrollView target = scroll;
             target.post(() -> target.scrollTo(0, preferences.quietSectionTop()));
+        });
+    }
+
+    private void openUpdatesFromNotice() {
+        preferences.leaveDirectPrayer(() -> {
+            clearSchedulePrayer();
+            openTab(3);
+            preferences.openUpdateSettings();
         });
     }
 

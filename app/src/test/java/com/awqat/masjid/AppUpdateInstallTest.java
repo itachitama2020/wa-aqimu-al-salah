@@ -35,6 +35,7 @@ public class AppUpdateInstallTest {
 
     @Before public void setup() throws Exception {
         app = RuntimeEnvironment.getApplication();
+        AutoUpdateJob.setEnabled(app, false);
         app.getSharedPreferences("app_update_install", Context.MODE_PRIVATE).edit().clear().commit();
         shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(false);
         install = new AppUpdateInstall(app, jobs::add);
@@ -102,6 +103,41 @@ public class AppUpdateInstallTest {
         assertEquals(AppUpdateInstall.State.CANCELED, install.state());
         install.onStatus(result(41, PackageInstaller.STATUS_SUCCESS));
         assertEquals(AppUpdateInstall.State.CANCELED, install.state());
+    }
+
+    @Test public void scheduledChecksStayHiddenAndStopAfterOptOut() {
+        var completions = new java.util.concurrent.atomic.AtomicInteger();
+        assertFalse(install.checkAutomatically(completions::incrementAndGet));
+        assertTrue(jobs.isEmpty());
+        assertTrue(AutoUpdateJob.setEnabled(app, true));
+        assertTrue(install.checkAutomatically(completions::incrementAndGet));
+        assertFalse(install.checkAutomatically(completions::incrementAndGet));
+        assertEquals(AppUpdateInstall.State.CHECKING, install.state());
+        assertTrue(install.hidden());
+        assertEquals(1, jobs.size());
+
+        AutoUpdateJob.setEnabled(app, false);
+        install.disableAutomatic();
+        jobs.remove().run();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(AppUpdateInstall.State.IDLE, install.state());
+        assertEquals(1, completions.get());
+    }
+
+    @Test public void automaticConfirmationWaitsForTheUserAndIsDiscardedOnOptOut() {
+        assertTrue(AutoUpdateJob.setEnabled(app, true));
+        var preferences = app.getSharedPreferences("app_update_install", Context.MODE_PRIVATE);
+        preferences.edit().putInt("session", 54).putBoolean("automatic", true).commit();
+        install.onStatus(result(54, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                .putExtra(Intent.EXTRA_INTENT, new Intent("test.confirm")));
+        assertEquals(AppUpdateInstall.State.CONFIRM, install.state());
+        assertTrue(install.hidden());
+
+        AutoUpdateJob.setEnabled(app, false);
+        install.disableAutomatic();
+        assertFalse(preferences.contains("session"));
+        assertEquals(AppUpdateInstall.State.IDLE, install.state());
+        assertNull(install.takeConfirmation());
     }
 
     private Intent result(int sessionId, int status) {

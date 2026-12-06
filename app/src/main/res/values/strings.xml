@@ -36,7 +36,9 @@
     <string name="backup_not_selected">غير محدد</string>
     <string name="backup_connect">ربط Google Drive</string>
     <string name="backup_drive_permission">وافق مرة واحدة على وصول التطبيق إلى ملف النسخ الاحتياطي في Drive.</string>
+    <string name="backup_save_to_link">اضغط «حفظ» لربط Google Drive ومتابعة النسخ الاحتياطي.</string>
     <string name="backup_drive_unavailable">ربط حساب Drive غير متاح في هذا البناء. يمكنك استعادة ملف نسخة محفوظ من قبل.</string>
+    <string name="backup_save_unavailable">تعذّر الحفظ إلى Google Drive في هذا الإصدار. بياناتك ما زالت محفوظة على الهاتف.</string>
     <string name="backup_access_required">تعذّر الوصول إلى Google Drive. تحقّق من الربط أو حاول مرة أخرى.</string>
     <string name="backup_account_mismatch">اختر حساب Google الذي ربطته بالنسخ الاحتياطي.</string>
     <string name="backup_not_found">لم نجد نسخة في هذا الحساب. إذا كانت لديك نسخة من إصدار قديم، اضغط «استعادة بياناتي» لاختيار ملفها.</string>
@@ -80,6 +82,12 @@
     <string name="update_install_failed">تعذّر تثبيت التحديث. تحقّق من أن جهازك يسمح بتثبيته ومن وجود مساحة كافية.</string>
     <string name="update_install_canceled">أُلغي تثبيت التحديث.</string>
     <string name="update_install_done">اكتمل تحديث التطبيق.</string>
+    <string name="update_auto_toggle">التحديث التلقائي</string>
+    <string name="update_auto_detail">يفحص GitHub كل ساعة تقريبًا ويثبّت الإصدار الجديد إذا سمح Android.</string>
+    <string name="update_auto_schedule_failed">تعذّرت جدولة التحديث التلقائي. حاول عند فتح التطبيق مجددًا.</string>
+    <string name="update_auto_permission">يتوفر تحديث. افتح التطبيق للسماح له بالتثبيت.</string>
+    <string name="update_auto_confirmation">يتوفر تحديث. افتح التطبيق لتأكيد التثبيت.</string>
+    <string name="update_auto_later">لاحقًا</string>
     <string name="share_source_link">إرسال رابط الكود المصدري</string>
     <string name="source_code">الكود المصدري</string>
     <string name="source_code_github">الكود المصدري على GitHub</string>

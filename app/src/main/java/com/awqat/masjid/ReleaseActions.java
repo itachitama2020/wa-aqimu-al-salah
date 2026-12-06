@@ -85,6 +85,7 @@ final class ReleaseActions {
     }
 
     void checkUpdate() {
+        AppUpdateNotice.clear(activity);
         if (install.state() != AppUpdateInstall.State.IDLE) {
             install.reveal();
             showInstall();
@@ -154,6 +155,7 @@ final class ReleaseActions {
     }
 
     void resumeInstall() {
+        AutoUpdateJob.ensureScheduled(activity);
         install.observe(installObserver);
         install.recover();
         install.resumePermission();
@@ -161,6 +163,20 @@ final class ReleaseActions {
     }
 
     void pauseInstall() { install.stopObserving(installObserver); }
+
+    void setAutomatic(boolean enabled) {
+        if (!AutoUpdateJob.setEnabled(activity, enabled)) {
+            activity.toast(activity.getString(R.string.update_auto_schedule_failed));
+        }
+        if (!enabled) {
+            install.disableAutomatic();
+        } else if (AutoUpdateJob.enabled(activity) && !activity.getPackageManager().canRequestPackageInstalls()) {
+            showUpdateDialog(new AlertDialog.Builder(activity).setTitle(R.string.update_title)
+                    .setMessage(R.string.update_install_permission)
+                    .setPositiveButton(R.string.update_open_settings, (dialog, which) -> openInstallSettings())
+                    .setNegativeButton(R.string.update_auto_later, null).create());
+        }
+    }
 
     private void showInstall() {
         if (activity.isDestroyed() || activity.isFinishing()) return;
@@ -171,7 +187,7 @@ final class ReleaseActions {
             installDialog = null;
         }
         displayed = state;
-        if (state == AppUpdateInstall.State.IDLE) return;
+        if (state == AppUpdateInstall.State.IDLE || install.hidden()) return;
         if (state == AppUpdateInstall.State.CONFIRM) {
             Intent confirmation = install.takeConfirmation();
             if (confirmation != null) {
@@ -184,15 +200,17 @@ final class ReleaseActions {
             }
             return;
         }
-        if (install.hidden()) return;
         AlertDialog.Builder detail = new AlertDialog.Builder(activity).setTitle(R.string.update_title);
         switch (state) {
             case PERMISSION -> detail.setMessage(R.string.update_install_permission)
                     .setPositiveButton(R.string.update_open_settings, (dialog, which) -> openInstallSettings())
                     .setNegativeButton(android.R.string.cancel, (dialog, which) -> install.dismiss())
                     .setOnCancelListener(dialog -> install.dismiss());
-            case DOWNLOADING, INSTALLING -> detail.setMessage(state == AppUpdateInstall.State.DOWNLOADING
-                            ? R.string.update_install_downloading : R.string.update_install_working)
+            case CHECKING, DOWNLOADING, INSTALLING -> detail.setMessage(switch (state) {
+                        case CHECKING -> R.string.update_checking;
+                        case DOWNLOADING -> R.string.update_install_downloading;
+                        default -> R.string.update_install_working;
+                    })
                     .setNegativeButton(R.string.update_hide, (dialog, which) -> install.hide())
                     .setOnCancelListener(dialog -> install.hide());
             case INVALID, DONE -> detail.setMessage(state == AppUpdateInstall.State.INVALID

@@ -6,8 +6,10 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.os.Looper;
 
 import org.junit.Before;
@@ -25,6 +27,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 @RunWith(RobolectricTestRunner.class)
@@ -36,6 +39,7 @@ public final class CloudDriveBackupTest {
     private DriveBackups backups;
     private FakeDrive drive;
     private boolean authorized;
+    private IntentSender consent;
 
     @Before public void prepare() throws Exception {
         context = RuntimeEnvironment.getApplication();
@@ -44,7 +48,8 @@ public final class CloudDriveBackupTest {
         authorized = true;
         backups = new DriveBackups(context, Runnable::run, new DriveAuthorization() {
             @Override public void request(Consumer<Result> callback) {
-                callback.accept(authorized ? new Result("local-test", null) : null);
+                if (authorized) callback.accept(new Result("local-test", null));
+                else callback.accept(consent == null ? null : new Result(null, consent));
             }
             @Override public Result resolve(Intent data) {
                 return authorized ? new Result("local-test", null) : null;
@@ -102,6 +107,81 @@ public final class CloudDriveBackupTest {
         assertEquals("Next save", storedCity());
     }
 
+    @Test public void firstManualSaveLinksTheAccountAndCreatesAnEmptyAccountBackup() throws Exception {
+        backups.setAutomatic(false);
+        city("Local settings");
+        assertFalse(backups.cloudLinked());
+        passDebounce();
+        assertEquals(0, drive.writes);
+
+        manualSave();
+        assertTrue(backups.cloudLinked());
+        assertFalse(backups.dirty());
+        assertEquals(1, drive.creates);
+        assertEquals("Local settings", storedCity());
+    }
+
+    @Test public void firstManualSaveWaitsForTheRequestedGoogleConsent() throws Exception {
+        backups.setAutomatic(false);
+        city("Local settings");
+        authorized = false;
+        consent = PendingIntent.getActivity(context, 1,
+                new Intent("com.awqat.masjid.TEST_GOOGLE_CONSENT").setPackage(context.getPackageName()),
+                PendingIntent.FLAG_IMMUTABLE).getIntentSender();
+        AtomicReference<IntentSender> requested = new AtomicReference<>();
+        backups.saveManually(requested::set);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(consent, requested.get());
+        assertFalse(backups.cloudLinked());
+        assertEquals(0, drive.writes);
+
+        authorized = true;
+        backups.finishConsent(DriveBackups.CloudAction.SAVE, new Intent());
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(backups.cloudLinked());
+        assertEquals("Local settings", storedCity());
+    }
+
+    @Test public void firstManualSaveOffersToRestoreAnExistingBackupWithoutOverwritingIt() throws Exception {
+        backups.setAutomatic(false);
+        city("Cloud settings");
+        drive.record = drive.metadata("existing", BackupArchive.write(context, drive.archive));
+        city("Local settings");
+
+        manualSave();
+        assertTrue(backups.cloudLinked());
+        assertNotNull(backups.candidate());
+        assertEquals(0, drive.writes);
+        assertEquals("Cloud settings", storedCity());
+        assertEquals("Local settings", new AppSettings(context).city);
+
+        backups.cancelRestore();
+        manualSave();
+        assertNotNull(backups.candidate());
+        assertEquals(0, drive.writes);
+    }
+
+    @Test public void manualSaveCanRetryAfterAccessIsRestored() throws Exception {
+        city("Original settings");
+        action(DriveBackups.CloudAction.LINK);
+        passDebounce();
+        backups.setAutomatic(false);
+        city("Local changes");
+        authorized = false;
+
+        manualSave();
+        assertTrue(backups.accessNeeded());
+        assertTrue(backups.dirty());
+        assertEquals("Original settings", storedCity());
+
+        authorized = true;
+        manualSave();
+        assertFalse(backups.accessNeeded());
+        assertFalse(backups.dirty());
+        assertEquals("Local changes", storedCity());
+    }
+
     @Test public void switchingTheAuthorizedAccountDoesNotUploadOrReplaceLocalData() throws Exception {
         city("Current settings");
         action(DriveBackups.CloudAction.LINK);
@@ -146,6 +226,11 @@ public final class CloudDriveBackupTest {
 
     private void action(DriveBackups.CloudAction action) {
         backups.cloud(action, null);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private void manualSave() {
+        backups.saveManually(null);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
 

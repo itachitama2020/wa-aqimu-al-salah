@@ -52,7 +52,8 @@ final class BackupPage {
     void refresh() {
         if (content == null) return;
         content.removeAllViews();
-        boolean editable = !backups.busy() && !activity.settings.settingsLocked;
+        boolean waitingForDrive = backups.busy() || pendingConsent != null;
+        boolean editable = !waitingForDrive && !activity.settings.settingsLocked;
         LinearLayout modes = ui.card(content);
         ui.pad(modes, 12, 4, 5);
         choice(modes, R.string.backup_auto, R.string.backup_auto_body, true, editable);
@@ -71,27 +72,35 @@ final class BackupPage {
             showFound(content, found, editable);
             return;
         }
+        boolean manualSave = !backups.automatic() && backups.dirty();
+        if (manualSave) {
+            action(content, R.string.settings_save, true, editable,
+                    () -> backups.saveManually(sender -> requestConsent(DriveBackups.CloudAction.SAVE, sender)));
+        }
         int status = backups.message();
-        String caption = activity.getString(backups.busy() ? R.string.backup_working : status != 0 ? status
-                : !backups.linked() ? (backups.cloudAvailable() ? R.string.backup_drive_permission
-                : R.string.backup_drive_unavailable) : backups.dirty()
-                ? R.string.backup_pending : R.string.backup_linked);
+        String caption = activity.getString(waitingForDrive ? R.string.backup_working : status != 0 ? status
+                : backupStatus(manualSave));
         TextView state = ui.text(caption, 13, SUB, false);
         ui.pad(state, 2, 0, 7);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         content.addView(state);
-        if (backups.cloudAvailable() && (!backups.cloudLinked() || backups.accessNeeded())) {
-            action(content, R.string.backup_connect, true, editable,
+        if (backups.cloudAvailable() && (!backups.cloudLinked() || backups.accessNeeded())
+                && (!manualSave || backups.legacyLinked() && !backups.cloudLinked())) {
+            action(content, R.string.backup_connect, !manualSave, editable,
                     () -> cloud(DriveBackups.CloudAction.LINK));
         }
-        if (!backups.automatic() && backups.linked() && backups.dirty() && !backups.conflict()
-                && (!backups.cloudLinked() || !backups.accessNeeded())) {
-            action(content, R.string.settings_save, true, editable, () -> {
-                if (backups.cloudLinked()) cloud(DriveBackups.CloudAction.SAVE);
-                else backups.saveNow();
-            });
-        }
         action(content, R.string.backup_restore_my_data, false, editable, this::findBackup);
+    }
+
+    private int backupStatus(boolean manualSave) {
+        if (backups.cloudAvailable() && manualSave &&
+                (!backups.linked() || backups.cloudLinked() && backups.accessNeeded())) {
+            return R.string.backup_save_to_link;
+        }
+        if (!backups.linked()) {
+            return backups.cloudAvailable() ? R.string.backup_drive_permission : R.string.backup_drive_unavailable;
+        }
+        return backups.dirty() ? R.string.backup_pending : R.string.backup_linked;
     }
 
     private void choice(LinearLayout parent, int title, int detail, boolean automatic, boolean editable) {
@@ -126,7 +135,7 @@ final class BackupPage {
         ui.title(card, activity.getString(R.string.backup_found));
         activity.note(card, date(found.header.savedAt));
         activity.note(card, activity.getString(R.string.backup_replace_warning));
-        if (backups.busy()) activity.note(card, activity.getString(R.string.backup_working));
+        if (backups.busy() || pendingConsent != null) activity.note(card, activity.getString(R.string.backup_working));
         else if (backups.message() != 0) activity.note(card, activity.getString(backups.message()));
         ui.gap(card, 6);
         action(card, R.string.backup_restore, true, editable, () -> {
@@ -134,7 +143,7 @@ final class BackupPage {
             else backups.restore();
         });
         TextView cancel = ui.quietButton(activity.getString(android.R.string.cancel), backups::cancelRestore);
-        cancel.setEnabled(!backups.busy());
+        cancel.setEnabled(!backups.busy() && pendingConsent == null);
         card.addView(cancel);
     }
 
@@ -161,16 +170,20 @@ final class BackupPage {
     }
 
     private void cloud(DriveBackups.CloudAction action) {
-        backups.cloud(action, sender -> {
-            if (activity.isDestroyed() || activity.isFinishing() || content == null) return;
-            pendingConsent = action;
-            try {
-                activity.startIntentSenderForResult(sender, AUTHORIZE_DRIVE, null, 0, 0, 0);
-            } catch (IntentSender.SendIntentException | RuntimeException unavailable) {
-                pendingConsent = null;
-                activity.toast(activity.getString(R.string.backup_access_required));
-            }
-        });
+        backups.cloud(action, sender -> requestConsent(action, sender));
+    }
+
+    private void requestConsent(DriveBackups.CloudAction action, IntentSender sender) {
+        if (activity.isDestroyed() || activity.isFinishing() || content == null || pendingConsent != null) return;
+        pendingConsent = action;
+        refresh();
+        try {
+            activity.startIntentSenderForResult(sender, AUTHORIZE_DRIVE, null, 0, 0, 0);
+        } catch (IntentSender.SendIntentException | RuntimeException unavailable) {
+            pendingConsent = null;
+            refresh();
+            activity.toast(activity.getString(R.string.backup_access_required));
+        }
     }
 
     private void pickOldBackup() {
@@ -202,6 +215,8 @@ final class BackupPage {
             pendingConsent = null;
             if (data != null && action != null && content != null && !activity.settings.settingsLocked) {
                 backups.finishConsent(action, data);
+            } else {
+                refresh();
             }
         } else if (data != null && data.getData() != null && content != null && !activity.settings.settingsLocked) {
             backups.inspect(data.getData(), data.getFlags());

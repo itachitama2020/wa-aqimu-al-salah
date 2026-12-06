@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
@@ -38,6 +39,8 @@
             android:excludeFromRecents="true" android:taskAffinity="com.awqat.masjid.adhan" />
         <service android:name=".AdhanService" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".AutoUpdateJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <provider android:name=".InstalledApkShare" android:authorities="com.awqat.masjid.installed-apk"
             android:exported="false" android:grantUriPermissions="false">
             <grant-uri-permission android:pathPrefix="/apk/" />

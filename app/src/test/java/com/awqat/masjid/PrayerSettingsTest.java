@@ -509,6 +509,39 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void savingFajrOffsetShowsManualBackupSaveBeforeDriveIsLinked() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit().clear().apply();
+        context.getSharedPreferences("drive_backup", Context.MODE_PRIVATE)
+                .edit().clear().putBoolean("automatic", false).apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            DriveBackups backups = DriveBackups.get(activity);
+            int originalOffset = activity.settings.prayerOffsets[FAJR.ordinal()];
+            assertFalse(backups.linked());
+            assertFalse(backups.dirty());
+            tapText(activity, "الفجر");
+            tapText(activity, "+");
+            assertFalse(backups.dirty());
+            tapText(activity, activity.getString(R.string.settings_save));
+            idle();
+            assertEquals(originalOffset + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+            assertTrue(backups.dirty());
+
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.backup_settings));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.settings_save)));
+            if (!backups.cloudAvailable()) {
+                tapText(activity, activity.getString(R.string.settings_save));
+                assertNotNull(findText(content(activity), activity.getString(R.string.backup_save_unavailable)));
+                assertTrue(backups.dirty());
+                assertEquals(0L, backups.lastSaved());
+            }
+            tapText(activity, activity.getString(R.string.backup_auto));
+            assertNoVisibleSave(activity);
+        }
+    }
+
     @Test public void discardingVoiceRemovalLeavesTheSavedRecordingAndItsFile() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         File folder = new File(context.getFilesDir(), "prayer_voices");

@@ -130,6 +130,18 @@ final class DriveBackups {
         main.postDelayed(autoSave, delay);
     }
 
+    void saveManually(Consumer<IntentSender> prompt) {
+        if (automatic() || !dirty() || busy || candidate != null) return;
+        if (legacyLinked() && !cloudLinked()) {
+            if (conflict()) inspectLinked();
+            else saveNow();
+        } else if (cloudAvailable()) {
+            cloud(CloudAction.SAVE, prompt);
+        } else {
+            finish(R.string.backup_save_unavailable);
+        }
+    }
+
     void saveNow() {
         if (busy || cloudLinked() || !legacyLinked() || candidate != null) return;
         startSave(Uri.parse(state.getString("document", "")), false,
@@ -181,6 +193,7 @@ final class DriveBackups {
 
     private void cloudWork(CloudAction action, String token) {
         long expectedGeneration = generation;
+        boolean showConflict = !automatic();
         Candidate selected = candidate;
         worker.execute(() -> {
             try {
@@ -201,7 +214,7 @@ final class DriveBackups {
                         main.post(() -> cloudFound(action, account, record));
                         break;
                     case SAVE:
-                        cloudSave(drive, account, expectedGeneration);
+                        cloudSave(drive, account, expectedGeneration, showConflict);
                         break;
                     case RESTORE:
                         cloudRestore(drive, account, selected, expectedGeneration);
@@ -252,8 +265,10 @@ final class DriveBackups {
         if (candidate == null) resume();
     }
 
-    private void cloudSave(DriveCloudStorage drive, String account, long expectedGeneration) throws IOException {
-        if (conflict()) {
+    private void cloudSave(DriveCloudStorage drive, String account, long expectedGeneration, boolean showConflict)
+            throws IOException {
+        boolean knownConflict = conflict();
+        if (knownConflict && !showConflict) {
             main.post(() -> finish(R.string.backup_changed_elsewhere));
             return;
         }
@@ -264,7 +279,13 @@ final class DriveBackups {
         DriveAppData.Record existing = drive.find();
         if (existing == null && !priorId.isEmpty()) existing = drive.get(priorId);
         if (existing == null && !pendingId.isEmpty()) existing = drive.get(pendingId);
-        if (existing != null && !existing.revision.equals(revision) && !existing.revision.equals(pendingRevision)) {
+        boolean changed = existing != null && !existing.revision.equals(revision) && !existing.revision.equals(pendingRevision);
+        if (showConflict && (knownConflict || changed)) {
+            DriveAppData.Record found = existing;
+            main.post(() -> cloudFound(CloudAction.LOOK_UP, account, found));
+            return;
+        }
+        if (changed) {
             main.post(() -> {
                 state.edit().putBoolean("conflict", true).apply();
                 finish(R.string.backup_changed_elsewhere);

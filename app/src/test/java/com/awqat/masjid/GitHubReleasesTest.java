@@ -20,12 +20,14 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, manifest = Config.NONE)
@@ -154,6 +156,30 @@ public class GitHubReleasesTest {
         assertEquals(5, redirects.size());
     }
 
+    @Test public void canceledTransferSkipsTheConnectionAndDiscardsTheCurrentChunk() throws Exception {
+        GitHubReleases.Release release = release(5);
+        File target = files.newFile();
+        AtomicBoolean active = new AtomicBoolean(false);
+        List<URL> visited = new ArrayList<>();
+        GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> {
+            visited.add(url);
+            return response(url, 200, null, 5, new ByteArrayInputStream(new byte[5]) {
+                @Override public synchronized int read(byte[] bytes, int offset, int count) {
+                    int result = super.read(bytes, offset, count);
+                    active.set(false);
+                    return result;
+                }
+            });
+        });
+
+        assertThrows(InterruptedIOException.class, () -> client.download(release, target, active::get));
+        assertTrue(visited.isEmpty());
+        active.set(true);
+        assertThrows(InterruptedIOException.class, () -> client.download(release, target, active::get));
+        assertEquals(1, visited.size());
+        assertEquals(0, Files.size(target.toPath()));
+    }
+
     private GitHubReleases.Release release(long size) throws Exception {
         JSONObject body = complete("v2.0.0");
         body.getJSONArray("assets").getJSONObject(0).put("size", size);
@@ -161,6 +187,10 @@ public class GitHubReleasesTest {
     }
 
     private static HttpURLConnection response(URL url, int status, String location, long size, byte[] bytes) {
+        return response(url, status, location, size, new ByteArrayInputStream(bytes));
+    }
+
+    private static HttpURLConnection response(URL url, int status, String location, long size, InputStream input) {
         return new HttpURLConnection(url) {
             @Override public void connect() {}
             @Override public void disconnect() {}
@@ -168,7 +198,7 @@ public class GitHubReleasesTest {
             @Override public int getResponseCode() { return status; }
             @Override public String getHeaderField(String name) { return "Location".equals(name) ? location : null; }
             @Override public long getContentLengthLong() { return size; }
-            @Override public InputStream getInputStream() { return new ByteArrayInputStream(bytes); }
+            @Override public InputStream getInputStream() { return input; }
         };
     }
 

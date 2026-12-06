@@ -19,7 +19,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 final class AppUpdateInstall {
-    enum State { IDLE, PERMISSION, DOWNLOADING, INSTALLING, CONFIRM, INVALID, DOWNLOAD_FAILED, FAILED, CANCELED, DONE }
+    enum State { IDLE, CHECKING, PERMISSION, DOWNLOADING, INSTALLING, CONFIRM, INVALID, DOWNLOAD_FAILED, FAILED, CANCELED, DONE }
 
     private static final long RECOVERY_WAIT_MS = 120_000;
     private static AppUpdateInstall instance;
@@ -37,6 +37,8 @@ final class AppUpdateInstall {
     private boolean hidden;
     private GitHubReleases source;
     private GitHubReleases.Release release;
+    private AutomaticCheck automaticCheck;
+    private boolean automaticPermission;
 
     static synchronized AppUpdateInstall get(Context context) {
         Context app = context.getApplicationContext();
@@ -63,10 +65,11 @@ final class AppUpdateInstall {
 
     void start(GitHubReleases source, GitHubReleases.Release release) {
         if (state != State.IDLE) return;
+        automaticPermission = false;
         reveal();
         this.source = source;
         this.release = release;
-        if (packages.canRequestPackageInstalls()) download();
+        if (packages.canRequestPackageInstalls()) download(null);
         else report(State.PERMISSION);
     }
 
@@ -75,7 +78,65 @@ final class AppUpdateInstall {
     void resumePermission() {
         if (!openedPermissionSettings || state != State.PERMISSION) return;
         openedPermissionSettings = false;
-        if (packages.canRequestPackageInstalls()) download();
+        if (packages.canRequestPackageInstalls()) {
+            automaticPermission = false;
+            AppUpdateNotice.clear(app);
+            download(null);
+        }
+    }
+
+    boolean checkAutomatically(Runnable completed) {
+        if (!AutoUpdateJob.enabled(app)) return false;
+        if (state == State.PERMISSION && automaticPermission && hidden) dismiss();
+        recover();
+        if (state != State.IDLE) return false;
+        String repository = app.getString(R.string.github_repository);
+        if (!GitHubReleases.isValidRepository(repository)) return false;
+        GitHubReleases github = new GitHubReleases(repository);
+        AutomaticCheck run = new AutomaticCheck(completed);
+        automaticCheck = run;
+        hide();
+        report(State.CHECKING);
+        worker.execute(() -> {
+            GitHubReleases.Release newest = null;
+            try {
+                if (automaticAllowed(run)) {
+                    String version = packages.getPackageInfo(app.getPackageName(), 0).versionName;
+                    newest = github.latestReleaseAfter(version);
+                }
+            } catch (IOException | PackageManager.NameNotFoundException | RuntimeException unavailable) {
+                android.util.Log.d("AppUpdateInstall", "Scheduled update check could not complete");
+            }
+            GitHubReleases.Release found = newest;
+            main.post(() -> {
+                if (found == null || !automaticAllowed(run)) {
+                    finishAutomatic(run, State.IDLE);
+                    return;
+                }
+                source = github;
+                release = found;
+                if (packages.canRequestPackageInstalls()) download(run);
+                else automaticPermissionRequired(run);
+            });
+        });
+        return true;
+    }
+
+    void cancelAutomaticCheck() {
+        if (automaticCheck != null) automaticCheck.stopped = true;
+    }
+
+    void disableAutomatic() {
+        cancelAutomaticCheck();
+        if (state == State.PERMISSION && automaticPermission) dismiss();
+        if (state == State.CONFIRM && preferences.getBoolean("automatic", false)) {
+            int sessionId = trackedSession();
+            if (sessionId >= 0) abandon(sessionId);
+            clearSession();
+            confirmation = null;
+            report(State.IDLE);
+        }
+        AppUpdateNotice.clear(app);
     }
 
     void recover() {
@@ -85,6 +146,7 @@ final class AppUpdateInstall {
             clearSession();
             return;
         }
+        if (preferences.getBoolean("automatic", false)) hide();
         if (!preferences.getBoolean("submitted", false) || preferences.getBoolean("awaitingUser", false)) {
             confirmationUnavailable();
             return;
@@ -101,6 +163,7 @@ final class AppUpdateInstall {
                 release = null;
                 source = null;
                 openedPermissionSettings = false;
+                automaticPermission = false;
                 report(State.IDLE);
             }
             default -> { }
@@ -131,37 +194,46 @@ final class AppUpdateInstall {
 
     void confirmationUnavailable() {
         int sessionId = trackedSession();
+        boolean background = hidden && preferences.getBoolean("automatic", false);
         if (sessionId >= 0) abandon(sessionId);
         clearSession();
-        report(State.FAILED);
+        report(background ? State.IDLE : State.FAILED);
     }
 
-    private void download() {
+    private void download(AutomaticCheck run) {
         GitHubReleases selectedSource = source;
         GitHubReleases.Release selectedRelease = release;
         report(State.DOWNLOADING);
         worker.execute(() -> {
             File archive = new File(app.getCacheDir(), "github-app-update.apk");
             try {
+                if (!automaticAllowed(run)) {
+                    main.post(() -> finishAutomatic(run, State.IDLE));
+                    return;
+                }
                 try {
                     Files.deleteIfExists(archive.toPath());
-                    selectedSource.download(selectedRelease, archive);
+                    selectedSource.download(selectedRelease, archive, () -> automaticAllowed(run));
                 } catch (IOException | RuntimeException failure) {
-                    main.post(() -> report(State.DOWNLOAD_FAILED));
+                    main.post(() -> finishAutomatic(run, State.DOWNLOAD_FAILED));
+                    return;
+                }
+                if (!automaticAllowed(run)) {
+                    main.post(() -> finishAutomatic(run, State.IDLE));
                     return;
                 }
                 if (!matches(archive, selectedRelease.version())) {
-                    main.post(() -> report(State.INVALID));
+                    main.post(() -> finishAutomatic(run, State.INVALID));
                     return;
                 }
                 if (!packages.canRequestPackageInstalls()) {
-                    main.post(() -> report(State.PERMISSION));
+                    main.post(() -> automaticPermissionRequired(run));
                     return;
                 }
-                int sessionId = stage(archive);
-                main.post(() -> commit(sessionId));
+                int sessionId = stage(archive, run != null);
+                main.post(() -> commit(sessionId, run));
             } catch (IOException | RuntimeException failure) {
-                main.post(() -> report(State.FAILED));
+                main.post(() -> finishAutomatic(run, State.FAILED));
             } finally {
                 try {
                     Files.deleteIfExists(archive.toPath());
@@ -180,7 +252,7 @@ final class AppUpdateInstall {
         }
     }
 
-    private int stage(File archive) throws IOException {
+    private int stage(File archive, boolean automatic) throws IOException {
         var params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(app.getPackageName());
         params.setSize(archive.length());
@@ -190,7 +262,7 @@ final class AppUpdateInstall {
         if (Build.VERSION.SDK_INT >= 33) params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE);
         int sessionId = installer.createSession(params);
         try {
-            if (!preferences.edit().putInt("session", sessionId).commit()) {
+            if (!preferences.edit().putInt("session", sessionId).putBoolean("automatic", automatic).commit()) {
                 throw new IOException("Could not track update session");
             }
             try (PackageInstaller.Session session = installer.openSession(sessionId);
@@ -206,11 +278,17 @@ final class AppUpdateInstall {
         return sessionId;
     }
 
-    private void commit(int sessionId) {
+    private void commit(int sessionId, AutomaticCheck run) {
+        if (!automaticAllowed(run)) {
+            abandon(sessionId);
+            clearSession();
+            finishAutomatic(run, State.IDLE);
+            return;
+        }
         if (!packages.canRequestPackageInstalls()) {
             abandon(sessionId);
             clearSession();
-            report(State.PERMISSION);
+            automaticPermissionRequired(run);
             return;
         }
         try (PackageInstaller.Session session = installer.openSession(sessionId)) {
@@ -224,10 +302,11 @@ final class AppUpdateInstall {
             PendingIntent callback = PendingIntent.getBroadcast(app, sessionId, result, flags);
             report(State.INSTALLING);
             session.commit(callback.getIntentSender());
+            if (run != null) finishAutomatic(run, State.INSTALLING);
         } catch (IOException | RuntimeException failed) {
             abandon(sessionId);
             clearSession();
-            report(State.FAILED);
+            finishAutomatic(run, State.FAILED);
         }
     }
 
@@ -236,26 +315,68 @@ final class AppUpdateInstall {
         if (sessionId < 0 || sessionId != trackedSession() ||
                 !Uri.fromParts("awqat-update", Integer.toString(sessionId), null).equals(result.getData())) return;
         int status = result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        boolean automatic = preferences.getBoolean("automatic", false);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            if (automatic && !AutoUpdateJob.enabled(app)) {
+                abandon(sessionId);
+                clearSession();
+                confirmation = null;
+                AppUpdateNotice.clear(app);
+                report(State.IDLE);
+                return;
+            }
             confirmation = Build.VERSION.SDK_INT >= 33
                     ? result.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class)
                     : result.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirmation == null) confirmationUnavailable();
             else {
                 preferences.edit().putBoolean("awaitingUser", true).apply();
+                if (automatic) {
+                    hide();
+                    AppUpdateNotice.show(app, R.string.update_auto_confirmation);
+                }
                 report(State.CONFIRM);
             }
             return;
         }
         clearSession();
         confirmation = null;
-        if (status == PackageInstaller.STATUS_SUCCESS) report(State.DONE);
+        if (automatic) {
+            AppUpdateNotice.clear(app);
+            report(State.IDLE);
+        } else if (status == PackageInstaller.STATUS_SUCCESS) report(State.DONE);
         else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) report(State.CANCELED);
         else report(State.FAILED);
     }
 
+    private boolean automaticAllowed(AutomaticCheck run) {
+        return run == null || (!run.stopped && AutoUpdateJob.enabled(app));
+    }
+
+    private void automaticPermissionRequired(AutomaticCheck run) {
+        if (run != null && automaticAllowed(run)) {
+            automaticPermission = true;
+            AppUpdateNotice.show(app, R.string.update_auto_permission);
+        }
+        finishAutomatic(run, State.PERMISSION);
+    }
+
+    private void finishAutomatic(AutomaticCheck run, State next) {
+        if (run == null) {
+            report(next);
+            return;
+        }
+        if (automaticCheck != run) return;
+        automaticCheck = null;
+        if (next == State.INSTALLING || automaticAllowed(run) && (next == State.PERMISSION || !hidden)) report(next);
+        else report(State.IDLE);
+        run.completed.run();
+    }
+
     private int trackedSession() { return preferences.getInt("session", -1); }
-    private void clearSession() { preferences.edit().remove("session").remove("submitted").remove("awaitingUser").apply(); }
+    private void clearSession() {
+        preferences.edit().remove("session").remove("submitted").remove("awaitingUser").remove("automatic").apply();
+    }
 
     private void abandon(int sessionId) {
         try {
@@ -268,5 +389,12 @@ final class AppUpdateInstall {
     private void report(State next) {
         state = next;
         if (observer != null) observer.run();
+    }
+
+    private static final class AutomaticCheck {
+        final Runnable completed;
+        volatile boolean stopped;
+
+        AutomaticCheck(Runnable completed) { this.completed = completed; }
     }
 }

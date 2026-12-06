@@ -1,0 +1,89 @@
+package com.awqat.masjid;
+
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import java.util.concurrent.TimeUnit;
+
+public final class AutoUpdateJob extends JobService {
+    private static final int JOB_ID = 0x41575154;
+    private static final long INTERVAL_MS = TimeUnit.HOURS.toMillis(1);
+    private static final long FLEX_MS = TimeUnit.MINUTES.toMillis(5);
+    private static final String ENABLED = "enabled";
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private JobParameters active;
+
+    static boolean enabled(Context context) {
+        return preferences(context).getBoolean(ENABLED, false);
+    }
+
+    static boolean setEnabled(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean(ENABLED, enabled).apply();
+        if (enabled) return ensureScheduled(context);
+
+        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler != null) scheduler.cancel(JOB_ID);
+        return true;
+    }
+
+    static boolean ensureScheduled(Context context) {
+        if (!enabled(context)) return false;
+        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler == null) return false;
+        if (scheduler.getPendingJob(JOB_ID) != null) return true;
+
+        JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(context, AutoUpdateJob.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(INTERVAL_MS, FLEX_MS)
+                .setPersisted(true)
+                .build();
+        try {
+            return scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS;
+        } catch (SecurityException | IllegalStateException unavailable) {
+            Log.w("AutoUpdateJob", "Cannot schedule automatic update checks", unavailable);
+            return false;
+        }
+    }
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences("auto_update", Context.MODE_PRIVATE);
+    }
+
+    @Override public boolean onStartJob(JobParameters parameters) {
+        if (parameters.getJobId() != JOB_ID || !enabled(this) || active != null) return false;
+
+        active = parameters;
+        boolean started = AppUpdateInstall.get(this).checkAutomatically(() -> main.post(() -> {
+            if (active != parameters) return;
+            active = null;
+            jobFinished(parameters, false);
+        }));
+        if (!started) active = null;
+        return started;
+    }
+
+    @Override public boolean onStopJob(JobParameters parameters) {
+        if (parameters.getJobId() == JOB_ID) stopCheck();
+        return false;
+    }
+
+    @Override public void onDestroy() {
+        stopCheck();
+        super.onDestroy();
+    }
+
+    private void stopCheck() {
+        if (active == null) return;
+        active = null;
+        AppUpdateInstall.get(this).cancelAutomaticCheck();
+    }
+}
