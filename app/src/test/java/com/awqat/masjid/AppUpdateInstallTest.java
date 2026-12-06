@@ -1,0 +1,113 @@
+package com.awqat.masjid;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.net.Uri;
+import android.os.Looper;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.io.File;
+import java.net.URL;
+import java.util.ArrayDeque;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 36)
+public class AppUpdateInstallTest {
+    private Context app;
+    private final ArrayDeque<Runnable> jobs = new ArrayDeque<>();
+    private AppUpdateInstall install;
+    private GitHubReleases releases;
+    private GitHubReleases.Release release;
+
+    @Before public void setup() throws Exception {
+        app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("app_update_install", Context.MODE_PRIVATE).edit().clear().commit();
+        shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(false);
+        install = new AppUpdateInstall(app, jobs::add);
+        releases = new GitHubReleases("owner/project");
+        // The repository rejects this destination before it opens any connection.
+        release = new GitHubReleases.Release("9.0.0", new URL("https://example.test/update.apk"), 100);
+    }
+
+    @Test public void permissionReturnRechecksTheGrantAndStartsExactlyOnce() {
+        install.start(releases, release);
+        assertEquals(AppUpdateInstall.State.PERMISSION, install.state());
+        assertTrue(jobs.isEmpty());
+
+        install.permissionSettingsOpened();
+        install.resumePermission();
+        assertEquals(AppUpdateInstall.State.PERMISSION, install.state());
+        assertTrue(jobs.isEmpty());
+
+        shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(true);
+        install.resumePermission();
+        assertTrue(jobs.isEmpty());
+        install.permissionSettingsOpened();
+        install.resumePermission();
+        install.start(releases, release);
+        assertEquals(AppUpdateInstall.State.DOWNLOADING, install.state());
+        assertEquals(1, jobs.size());
+    }
+
+    @Test public void failedDownloadDeletesTheTemporaryFileAndCanRetry() throws Exception {
+        File temporary = new File(app.getCacheDir(), "github-app-update.apk");
+        assertTrue(temporary.createNewFile());
+        shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(true);
+        install.start(releases, release);
+        install.hide();
+        jobs.remove().run();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(AppUpdateInstall.State.DOWNLOAD_FAILED, install.state());
+        assertFalse(temporary.exists());
+        assertTrue(install.hidden());
+        assertTrue(install.retry());
+        assertFalse(install.hidden());
+        assertEquals(1, jobs.size());
+    }
+
+    @Test public void confirmationAndFinalStatusBelongOnlyToTheTrackedSession() {
+        app.getSharedPreferences("app_update_install", Context.MODE_PRIVATE).edit().putInt("session", 41).commit();
+        install.onStatus(result(42, PackageInstaller.STATUS_SUCCESS));
+        assertEquals(AppUpdateInstall.State.IDLE, install.state());
+        install.onStatus(result(41, PackageInstaller.STATUS_SUCCESS).setData(Uri.parse("awqat-update:42")));
+        assertEquals(AppUpdateInstall.State.IDLE, install.state());
+
+        Intent consent = new Intent("test.confirm");
+        install.onStatus(result(41, PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(Intent.EXTRA_INTENT, consent));
+        assertEquals(AppUpdateInstall.State.CONFIRM, install.state());
+        assertSame(consent, install.takeConfirmation());
+        assertEquals(AppUpdateInstall.State.INSTALLING, install.state());
+        assertNull(install.takeConfirmation());
+        var saved = app.getSharedPreferences("app_update_install", Context.MODE_PRIVATE);
+        assertTrue(saved.getBoolean("awaitingUser", false));
+        install.confirmationLaunched();
+        assertFalse(saved.getBoolean("awaitingUser", false));
+
+        install.onStatus(result(41, PackageInstaller.STATUS_FAILURE_ABORTED));
+        assertEquals(AppUpdateInstall.State.CANCELED, install.state());
+        install.onStatus(result(41, PackageInstaller.STATUS_SUCCESS));
+        assertEquals(AppUpdateInstall.State.CANCELED, install.state());
+    }
+
+    private Intent result(int sessionId, int status) {
+        return new Intent(app, UpdateInstallReceiver.class)
+                .setData(Uri.fromParts("awqat-update", Integer.toString(sessionId), null))
+                .putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
+                .putExtra(PackageInstaller.EXTRA_STATUS, status);
+    }
+}

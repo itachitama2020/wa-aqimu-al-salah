@@ -5,11 +5,17 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,17 +25,33 @@ final class GitHubReleases {
     private static final int TIMEOUT_MS = 8_000;
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
     private static final long RESPONSE_LIMIT_NANOS = TimeUnit.SECONDS.toNanos(15);
+    private static final long MAX_APK_BYTES = 64L * 1024 * 1024;
+    private static final long DOWNLOAD_LIMIT_NANOS = TimeUnit.MINUTES.toNanos(2);
+    private static final int MAX_REDIRECTS = 4;
+    private static final String ASSET_PATH = "/github-production-release-asset/";
     private static final Pattern REPOSITORY = Pattern.compile(
             "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}");
     private static final String VERSION_PART = "(0|[1-9][0-9]{0,8})";
     private static final Pattern VERSION = Pattern.compile("v?" + VERSION_PART + "\\." + VERSION_PART + "\\." + VERSION_PART);
 
     private final String repository;
+    private final ConnectionFactory connections;
 
     GitHubReleases(String repository) {
+        this(repository, url -> (HttpURLConnection) url.openConnection());
+    }
+
+    GitHubReleases(String repository, ConnectionFactory connections) {
         if (!isValidRepository(repository)) throw new IllegalArgumentException("Invalid GitHub repository");
         this.repository = repository;
+        this.connections = connections;
     }
+
+    interface ConnectionFactory {
+        HttpURLConnection open(URL url) throws IOException;
+    }
+
+    record Release(String version, URL downloadUrl, long size) {}
 
     static boolean isValidRepository(String repository) {
         return repository != null && REPOSITORY.matcher(repository).matches() && repository.indexOf('/') <= 39
@@ -49,9 +71,14 @@ final class GitHubReleases {
     }
 
     String latestVersionAfter(String installedVersion) throws IOException {
+        Release release = latestReleaseAfter(installedVersion);
+        return release == null ? null : release.version();
+    }
+
+    Release latestReleaseAfter(String installedVersion) throws IOException {
         if (version(installedVersion) == null) throw new IOException("Unrecognized installed version");
         URL endpoint = new URL("https://api.github.com/repos/" + repository + "/releases/latest");
-        HttpURLConnection connection = (HttpURLConnection) endpoint.openConnection();
+        HttpURLConnection connection = connections.open(endpoint);
         try {
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
@@ -65,7 +92,7 @@ final class GitHubReleases {
             long length = connection.getContentLengthLong();
             if (length > MAX_RESPONSE_BYTES) throw new IOException("GitHub release response too large");
             try (InputStream input = connection.getInputStream()) {
-                return parseLatestVersion(readMetadata(input), installedVersion);
+                return parseLatestRelease(readMetadata(input), installedVersion);
             }
         } finally {
             connection.disconnect();
@@ -73,6 +100,11 @@ final class GitHubReleases {
     }
 
     String parseLatestVersion(String body, String installedVersion) throws IOException {
+        Release release = parseLatestRelease(body, installedVersion);
+        return release == null ? null : release.version();
+    }
+
+    Release parseLatestRelease(String body, String installedVersion) throws IOException {
         Matcher installed = version(installedVersion);
         if (installed == null) throw new IOException("Unrecognized installed version");
         try {
@@ -85,21 +117,130 @@ final class GitHubReleases {
             Matcher latest = version(tag);
             if (latest == null || compare(latest, installed) <= 0) return null;
             JSONArray assets = release.getJSONArray("assets");
-            String prefix = projectUrl();
-            String path = "/releases/download/" + tag + "/" + APK_ASSET;
+            String expectedUrl = versionedDownloadUrl(tag);
             for (int index = 0; index < assets.length(); index++) {
                 JSONObject asset = assets.getJSONObject(index);
                 String download = asset.optString("browser_download_url");
+                long size = asset.optLong("size");
                 if (APK_ASSET.equals(asset.optString("name")) && "uploaded".equals(asset.optString("state"))
-                        && asset.optLong("size") > 0 && download.regionMatches(true, 0, prefix, 0, prefix.length())
-                        && download.substring(prefix.length()).equals(path)) {
-                    return latest.group(1) + "." + latest.group(2) + "." + latest.group(3);
+                        && validSize(size) && matchesVersionedUrl(download, expectedUrl)) {
+                    String number = latest.group(1) + "." + latest.group(2) + "." + latest.group(3);
+                    return new Release(number, new URL(expectedUrl), size);
                 }
             }
             return null;
         } catch (JSONException malformed) {
             throw new IOException("Invalid GitHub release metadata", malformed);
         }
+    }
+
+    // The caller owns the private temporary file and removes it if verification or installation fails.
+    void download(Release release, File target) throws IOException {
+        if (release == null || release.downloadUrl() == null || !validSize(release.size())
+                || !isVersionedAsset(release.downloadUrl(), release.version())) {
+            throw new IOException("Invalid GitHub update asset");
+        }
+        URL url = release.downloadUrl();
+        long start = System.nanoTime();
+        for (int redirects = 0; ; redirects++) {
+            int timeout = remainingTimeout(start);
+            HttpURLConnection connection = connections.open(url);
+            try {
+                connection.setConnectTimeout(timeout);
+                connection.setReadTimeout(timeout);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("Accept-Encoding", "identity");
+                connection.setRequestProperty("User-Agent", "Awqat-Android");
+                int status = connection.getResponseCode();
+                remainingTimeout(start);
+                if (status == HttpURLConnection.HTTP_OK) {
+                    copyApk(connection, target, release.size(), start);
+                    return;
+                }
+                if (redirects == MAX_REDIRECTS || !isRedirect(status)) {
+                    throw new IOException("GitHub asset download failed: " + status);
+                }
+                url = redirectUrl(url, connection.getHeaderField("Location"), release.version());
+            } finally {
+                connection.disconnect();
+            }
+        }
+    }
+
+    private static void copyApk(HttpURLConnection connection, File target, long size, long start) throws IOException {
+        long length = connection.getContentLengthLong();
+        String encoding = connection.getContentEncoding();
+        if ((length >= 0 && length != size) || (encoding != null && !"identity".equalsIgnoreCase(encoding))) {
+            throw new IOException("Unexpected GitHub asset response");
+        }
+        try (InputStream input = connection.getInputStream(); OutputStream output = Files.newOutputStream(target.toPath())) {
+            byte[] buffer = new byte[32 * 1024];
+            long received = 0;
+            while (true) {
+                remainingTimeout(start);
+                int count = input.read(buffer);
+                remainingTimeout(start);
+                if (count == -1) break;
+                if (count > size - received) throw new IOException("GitHub asset is longer than expected");
+                output.write(buffer, 0, count);
+                received += count;
+            }
+            if (received != size) throw new IOException("GitHub asset is incomplete");
+        }
+    }
+
+    private URL redirectUrl(URL previous, String location, String version) throws IOException {
+        if (location == null) throw new IOException("GitHub asset redirect is missing its location");
+        try {
+            URI next = previous.toURI().resolve(new URI(location));
+            if (!"https".equalsIgnoreCase(next.getScheme()) || next.getHost() == null || next.getUserInfo() != null
+                    || (next.getPort() != -1 && next.getPort() != 443) || next.getFragment() != null) {
+                throw new IOException("Untrusted GitHub asset redirect");
+            }
+            URL url = next.toURL();
+            String host = next.getHost();
+            boolean assetHost = "release-assets.githubusercontent.com".equalsIgnoreCase(host)
+                    || "objects.githubusercontent.com".equalsIgnoreCase(host);
+            if ((assetHost && next.getRawPath().startsWith(ASSET_PATH) && next.getRawPath().length() > ASSET_PATH.length())
+                    || isVersionedAsset(url, version)) {
+                return url;
+            }
+        } catch (IllegalArgumentException | URISyntaxException malformed) {
+            throw new IOException("Invalid GitHub asset redirect", malformed);
+        }
+        throw new IOException("Untrusted GitHub asset redirect");
+    }
+
+    private boolean isVersionedAsset(URL url, String number) {
+        return number != null && !number.startsWith("v") && version(number) != null
+                && (matchesVersionedUrl(url.toExternalForm(), versionedDownloadUrl(number))
+                || matchesVersionedUrl(url.toExternalForm(), versionedDownloadUrl("v" + number)));
+    }
+
+    private boolean matchesVersionedUrl(String actual, String expected) {
+        int prefixLength = projectUrl().length();
+        return actual.regionMatches(true, 0, expected, 0, prefixLength)
+                && actual.length() == expected.length() && actual.substring(prefixLength).equals(expected.substring(prefixLength));
+    }
+
+    private String versionedDownloadUrl(String tag) {
+        return releasesUrl() + "/download/" + tag + "/" + APK_ASSET;
+    }
+
+    private static boolean validSize(long size) {
+        return size > 0 && size <= MAX_APK_BYTES;
+    }
+
+    private static boolean isRedirect(int status) {
+        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+    }
+
+    private static int remainingTimeout(long start) throws IOException {
+        long remaining = DOWNLOAD_LIMIT_NANOS - (System.nanoTime() - start);
+        if (remaining <= 0 || Thread.currentThread().isInterrupted()) {
+            throw new InterruptedIOException("GitHub asset download interrupted or timed out");
+        }
+        return (int) Math.max(1, Math.min(TIMEOUT_MS, TimeUnit.NANOSECONDS.toMillis(remaining)));
     }
 
     static String readMetadata(InputStream input) throws IOException {

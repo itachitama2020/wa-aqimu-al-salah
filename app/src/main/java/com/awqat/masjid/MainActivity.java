@@ -156,6 +156,7 @@ public final class MainActivity extends LocalizedActivity {
         }
         handler.removeCallbacks(clock);
         handler.post(clock);
+        preferences.resumeUpdates();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -177,6 +178,7 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     @Override protected void onPause() {
+        preferences.pauseUpdates();
         handler.removeCallbacks(clock);
         super.onPause();
     }

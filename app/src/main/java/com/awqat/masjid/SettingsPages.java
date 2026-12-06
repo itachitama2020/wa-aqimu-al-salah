@@ -1618,6 +1618,9 @@ final class SettingsPages {
         body.addView(ui.button(activity.getString(R.string.source_code_github), false, releaseActions::openSource));
     }
 
+    void resumeUpdates() { releaseActions.resumeInstall(); }
+    void pauseUpdates() { releaseActions.pauseInstall(); }
+
     private void activityToast(String message) {
         activity.toast(message);
     }

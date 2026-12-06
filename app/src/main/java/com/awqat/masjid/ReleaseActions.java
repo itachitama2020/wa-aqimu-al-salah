@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.provider.Settings;
 
 import java.io.IOException;
 import java.lang.ref.WeakReference;
@@ -22,7 +23,11 @@ final class ReleaseActions {
     private final MainActivity activity;
     private final Consumer<AlertDialog> show;
     private final GitHubReleases releases;
+    private final AppUpdateInstall install;
+    private final Runnable installObserver = this::showInstall;
     private AlertDialog activeCheck;
+    private AlertDialog installDialog;
+    private AppUpdateInstall.State displayed;
     private boolean checkingInBackground;
 
     ReleaseActions(MainActivity activity, Consumer<AlertDialog> show) {
@@ -30,6 +35,7 @@ final class ReleaseActions {
         this.show = show;
         String repository = activity.getString(R.string.github_repository);
         releases = GitHubReleases.isValidRepository(repository) ? new GitHubReleases(repository) : null;
+        install = AppUpdateInstall.get(activity);
     }
 
     void share() {
@@ -79,6 +85,11 @@ final class ReleaseActions {
     }
 
     void checkUpdate() {
+        if (install.state() != AppUpdateInstall.State.IDLE) {
+            install.reveal();
+            showInstall();
+            return;
+        }
         if (releases == null) {
             activity.toast(activity.getString(R.string.release_link_unavailable));
             return;
@@ -113,7 +124,7 @@ final class ReleaseActions {
 
     private static UpdateResult lookup(GitHubReleases source, String installed) {
         try {
-            return new UpdateResult(source.latestVersionAfter(installed), false);
+            return new UpdateResult(source.latestReleaseAfter(installed), false);
         } catch (IOException unavailable) {
             return new UpdateResult(null, true);
         }
@@ -127,12 +138,10 @@ final class ReleaseActions {
         checking.dismiss();
         AlertDialog.Builder detail = new AlertDialog.Builder(activity).setTitle(R.string.update_title)
                 .setNeutralButton(R.string.source_code, (dialog, which) -> openSource());
-        if (result.version != null) {
-            String version = "\u2066" + DisplayFormat.digits(result.version) + "\u2069";
+        if (result.release != null) {
+            String version = "\u2066" + DisplayFormat.digits(result.release.version()) + "\u2069";
             detail.setMessage(activity.getString(R.string.update_available, version))
-                    .setPositiveButton(R.string.update_download, (dialog, which) ->
-                            launch(new Intent(Intent.ACTION_VIEW, Uri.parse(releases.latestDownloadUrl())),
-                                    R.string.update_browser_unavailable))
+                    .setPositiveButton(R.string.update_install_now, (dialog, which) -> install.start(releases, result.release))
                     .setNegativeButton(android.R.string.cancel, null);
         } else if (result.unavailable) {
             detail.setMessage(R.string.update_failed)
@@ -141,7 +150,89 @@ final class ReleaseActions {
         } else {
             detail.setMessage(R.string.update_up_to_date).setPositiveButton(android.R.string.ok, null);
         }
-        show.accept(detail.create());
+        showUpdateDialog(detail.create());
+    }
+
+    void resumeInstall() {
+        install.observe(installObserver);
+        install.recover();
+        install.resumePermission();
+        showInstall();
+    }
+
+    void pauseInstall() { install.stopObserving(installObserver); }
+
+    private void showInstall() {
+        if (activity.isDestroyed() || activity.isFinishing()) return;
+        AppUpdateInstall.State state = install.state();
+        if (state == displayed && installDialog != null && installDialog.isShowing()) return;
+        if (installDialog != null) {
+            installDialog.dismiss();
+            installDialog = null;
+        }
+        displayed = state;
+        if (state == AppUpdateInstall.State.IDLE) return;
+        if (state == AppUpdateInstall.State.CONFIRM) {
+            Intent confirmation = install.takeConfirmation();
+            if (confirmation != null) {
+                try {
+                    activity.startActivity(confirmation);
+                    install.confirmationLaunched();
+                } catch (ActivityNotFoundException | SecurityException unavailable) {
+                    install.confirmationUnavailable();
+                }
+            }
+            return;
+        }
+        if (install.hidden()) return;
+        AlertDialog.Builder detail = new AlertDialog.Builder(activity).setTitle(R.string.update_title);
+        switch (state) {
+            case PERMISSION -> detail.setMessage(R.string.update_install_permission)
+                    .setPositiveButton(R.string.update_open_settings, (dialog, which) -> openInstallSettings())
+                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> install.dismiss())
+                    .setOnCancelListener(dialog -> install.dismiss());
+            case DOWNLOADING, INSTALLING -> detail.setMessage(state == AppUpdateInstall.State.DOWNLOADING
+                            ? R.string.update_install_downloading : R.string.update_install_working)
+                    .setNegativeButton(R.string.update_hide, (dialog, which) -> install.hide())
+                    .setOnCancelListener(dialog -> install.hide());
+            case INVALID, DONE -> detail.setMessage(state == AppUpdateInstall.State.INVALID
+                            ? R.string.update_install_invalid : R.string.update_install_done)
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> install.dismiss())
+                    .setOnCancelListener(dialog -> install.dismiss());
+            case DOWNLOAD_FAILED, FAILED, CANCELED -> detail.setMessage(switch (state) {
+                        case DOWNLOAD_FAILED -> R.string.update_download_failed;
+                        case FAILED -> R.string.update_install_failed;
+                        default -> R.string.update_install_canceled;
+                    })
+                    .setPositiveButton(R.string.update_retry, (dialog, which) -> {
+                        if (!install.retry()) checkUpdate();
+                    })
+                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> install.dismiss())
+                    .setOnCancelListener(dialog -> install.dismiss());
+            default -> { return; }
+        }
+        installDialog = detail.create();
+        showUpdateDialog(installDialog);
+    }
+
+    private void showUpdateDialog(AlertDialog dialog) {
+        show.accept(dialog);
+        for (int action : new int[]{AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
+            var button = dialog.getButton(action);
+            if (button != null) button.setMinHeight(activity.ui.dp(Ui.TOUCH_TARGET_DP));
+        }
+    }
+
+    private void openInstallSettings() {
+        Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.fromParts("package", activity.getPackageName(), null));
+        try {
+            activity.startActivity(settings);
+            install.permissionSettingsOpened();
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            install.dismiss();
+            activity.toast(activity.getString(R.string.update_install_settings_unavailable));
+        }
     }
 
     private void launch(Intent intent, int error) {
@@ -153,11 +244,11 @@ final class ReleaseActions {
     }
 
     private static final class UpdateResult {
-        final String version;
+        final GitHubReleases.Release release;
         final boolean unavailable;
 
-        UpdateResult(String version, boolean unavailable) {
-            this.version = version;
+        UpdateResult(GitHubReleases.Release release, boolean unavailable) {
+            this.release = release;
             this.unavailable = unavailable;
         }
     }

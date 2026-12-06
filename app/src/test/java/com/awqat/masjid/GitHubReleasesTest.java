@@ -2,24 +2,36 @@ package com.awqat.masjid;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, manifest = Config.NONE)
 public class GitHubReleasesTest {
+    @Rule public TemporaryFolder files = new TemporaryFolder();
+
     private final GitHubReleases releases = new GitHubReleases("Owner/wa-aqimu-al-salah");
 
     @Test public void canonicalUrlsUseOnlyTheConfiguredRepositoryAndAsset() {
@@ -69,6 +81,95 @@ public class GitHubReleasesTest {
         byte[] regular = "{\"name\":\"وَأَقِيمُوا الصَّلَاةَ\"}".getBytes(StandardCharsets.UTF_8);
         assertEquals("{\"name\":\"وَأَقِيمُوا الصَّلَاةَ\"}", GitHubReleases.readMetadata(new ByteArrayInputStream(regular)));
         assertThrows(IOException.class, () -> GitHubReleases.readMetadata(new ByteArrayInputStream(new byte[256 * 1024 + 1])));
+    }
+
+    @Test public void metadataKeepsAnExactVersionedAssetAndRejectsLargeFiles() throws Exception {
+        JSONObject body = complete("v2.0.0");
+        GitHubReleases.Release release = releases.parseLatestRelease(body.toString(), "1.0.0");
+        assertNotNull(release);
+        assertEquals("2.0.0", release.version());
+        assertEquals(releases.releasesUrl() + "/download/v2.0.0/" + GitHubReleases.APK_ASSET,
+                release.downloadUrl().toExternalForm());
+        assertEquals(55, release.size());
+        body.getJSONArray("assets").getJSONObject(0).put("size", 64L * 1024 * 1024 + 1);
+        assertNull(releases.parseLatestRelease(body.toString(), "1.0.0"));
+    }
+
+    @Test public void followsTheGitHubAssetRedirectAndWritesTheExactBody() throws Exception {
+        byte[] apk = "fake APK".getBytes(StandardCharsets.UTF_8);
+        String asset = "https://release-assets.githubusercontent.com/github-production-release-asset/example?signature=example";
+        List<String> visited = new ArrayList<>();
+        GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> {
+            visited.add(url.toExternalForm());
+            return visited.size() == 1 ? response(url, 302, asset, -1, new byte[0])
+                    : response(url, 200, null, apk.length, apk);
+        });
+        GitHubReleases.Release release = release(apk.length);
+        File target = files.newFile();
+
+        client.download(release, target);
+
+        assertEquals(List.of(release.downloadUrl().toExternalForm(), asset), visited);
+        assertEquals("fake APK", Files.readString(target.toPath()));
+    }
+
+    @Test public void refusesUntrustedRedirectsAndNonVersionedStartingUrlsBeforeConnecting() throws Exception {
+        GitHubReleases.Release release = release(1);
+        File target = files.newFile();
+        for (String location : List.of("http://release-assets.githubusercontent.com/github-production-release-asset/1",
+                "https://release-assets.githubusercontent.com.evil.test/github-production-release-asset/1",
+                "https://other@release-assets.githubusercontent.com/github-production-release-asset/1",
+                "https://release-assets.githubusercontent.com:123/github-production-release-asset/1",
+                "https://release-assets.githubusercontent.com/wrong/path",
+                releases.latestDownloadUrl())) {
+            List<String> visited = new ArrayList<>();
+            GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> {
+                visited.add(url.toExternalForm());
+                return response(url, 302, location, -1, new byte[0]);
+            });
+            assertThrows(location, IOException.class, () -> client.download(release, target));
+            assertEquals(List.of(release.downloadUrl().toExternalForm()), visited);
+        }
+        var badRelease = new GitHubReleases.Release(release.version(), new URL(releases.latestDownloadUrl()), 1);
+        GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> {
+            throw new AssertionError("Unexpected connection to " + url);
+        });
+        assertThrows(IOException.class, () -> client.download(badRelease, target));
+    }
+
+    @Test public void rejectsTruncationOversizedBodiesAndRedirectLoops() throws Exception {
+        GitHubReleases.Release release = release(5);
+        File target = files.newFile();
+        for (byte[] invalid : List.of(new byte[4], new byte[6])) {
+            GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah",
+                    url -> response(url, 200, null, -1, invalid));
+            assertThrows(IOException.class, () -> client.download(release, target));
+        }
+        List<URL> redirects = new ArrayList<>();
+        GitHubReleases looping = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> {
+            redirects.add(url);
+            return response(url, 302, release.downloadUrl().toExternalForm(), -1, new byte[0]);
+        });
+        assertThrows(IOException.class, () -> looping.download(release, target));
+        assertEquals(5, redirects.size());
+    }
+
+    private GitHubReleases.Release release(long size) throws Exception {
+        JSONObject body = complete("v2.0.0");
+        body.getJSONArray("assets").getJSONObject(0).put("size", size);
+        return releases.parseLatestRelease(body.toString(), "1.0.0");
+    }
+
+    private static HttpURLConnection response(URL url, int status, String location, long size, byte[] bytes) {
+        return new HttpURLConnection(url) {
+            @Override public void connect() {}
+            @Override public void disconnect() {}
+            @Override public boolean usingProxy() { return false; }
+            @Override public int getResponseCode() { return status; }
+            @Override public String getHeaderField(String name) { return "Location".equals(name) ? location : null; }
+            @Override public long getContentLengthLong() { return size; }
+            @Override public InputStream getInputStream() { return new ByteArrayInputStream(bytes); }
+        };
     }
 
     private JSONObject complete(String tag) throws Exception {
