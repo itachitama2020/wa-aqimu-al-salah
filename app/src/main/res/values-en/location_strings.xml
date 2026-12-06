@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="location_choose_gps">Find my location (GPS)</string>
+    <string name="location_area">City or area</string>
+    <string name="location_finding">Finding your location…</string>
+    <string name="location_wait_over">Location unavailable. You can choose a city manually.</string>
+    <string name="location_service_needed">Turn on location services or choose a city manually.</string>
+    <string name="location_area_unavailable">Location found. The area name is unavailable.</string>
+</resources>

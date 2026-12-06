@@ -1,0 +1,422 @@
+package com.awqat.masjid;
+
+import android.content.Context;
+import android.app.AlertDialog;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.os.Build;
+import android.widget.LinearLayout;
+import android.widget.Button;
+import android.widget.TextView;
+
+final class Ui {
+    static int BG, PAPER, INK, SUB, ACCENT, SOFT, LINE, RED, GOLD;
+    static final int TOUCH_TARGET_DP = 48;
+    static final int CARD_RADIUS_DP = 20;
+    static final int CONTROL_RADIUS_DP = 12;
+    private static final int CONTROL_LABEL_SP = 14;
+    private static boolean darkPalette;
+    static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    private final Context context;
+
+    Ui(Context context) {
+        this.context = context;
+    }
+
+    static void applyColors(Context context, boolean dark) {
+        darkPalette = dark;
+        BG = context.getColor(dark ? R.color.surface_background_dark : R.color.surface_background_light);
+        PAPER = context.getColor(dark ? R.color.surface_card_dark : R.color.surface_card_light);
+        INK = context.getColor(dark ? R.color.text_primary_dark : R.color.text_primary_light);
+        SUB = context.getColor(dark ? R.color.text_secondary_dark : R.color.text_secondary_light);
+        ACCENT = context.getColor(dark ? R.color.accent_dark : R.color.accent_light);
+        SOFT = context.getColor(dark ? R.color.surface_selected_dark : R.color.surface_selected_light);
+        LINE = context.getColor(dark ? R.color.divider_dark : R.color.divider_light);
+        RED = context.getColor(dark ? R.color.error_dark : R.color.error_light);
+        GOLD = context.getColor(R.color.accent_dark);
+    }
+
+    static void insetPage(Window window, View root, boolean dark) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+            // The window controller requires a decor view, which may not exist during onCreate.
+            android.view.WindowInsetsController controller = window.getDecorView().getWindowInsetsController();
+            int flags = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (controller != null) controller.setSystemBarsAppearance(dark ? 0 : flags, flags);
+        } else {
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (!dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            window.getDecorView().setSystemUiVisibility(flags);
+        }
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
+            } else {
+                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+    }
+
+    int dp(float amount) {
+        return Math.round(amount * context.getResources().getDisplayMetrics().density);
+    }
+
+    LinearLayout column() {
+        LinearLayout view = new LinearLayout(context);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setLayoutDirection(L10n.layout());
+        return view;
+    }
+
+    LinearLayout row() {
+        LinearLayout view = new LinearLayout(context);
+        view.setLayoutDirection(L10n.layout());
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        return view;
+    }
+
+    TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(context);
+        styleText(view, value, size, color, bold);
+        return view;
+    }
+
+    private void styleText(TextView view, String value, int size, int color, boolean bold) {
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTypeface(null, bold ? Typeface.BOLD : Typeface.NORMAL);
+        view.setTextDirection(L10n.direction());
+        view.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    }
+
+    TextView number(String value, int size, int color) {
+        TextView view = text(value, size, color, false);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setFontFeatureSettings("tnum");
+        view.setTextDirection(View.TEXT_DIRECTION_LTR);
+        return view;
+    }
+
+    GradientDrawable shape(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+
+    private GradientDrawable bordered(int color, int radius, int stroke, int width) {
+        GradientDrawable drawable = shape(color, radius);
+        drawable.setStroke(dp(width), stroke);
+        return drawable;
+    }
+
+    GradientDrawable cardSurface() {
+        return bordered(PAPER, CARD_RADIUS_DP, LINE, 1);
+    }
+
+    private int silver(boolean edge) {
+        if (edge) return context.getColor(darkPalette ? R.color.metal_silver_dark_edge : R.color.metal_silver_edge);
+        return context.getColor(darkPalette ? R.color.metal_silver_dark_light : R.color.metal_silver_light);
+    }
+
+    void action(View view, int color, int radius, Runnable run) {
+        StateListDrawable fills = new StateListDrawable();
+        fills.addState(new int[]{android.R.attr.state_focused}, bordered(color, radius, ACCENT, 2));
+        fills.addState(new int[]{}, shape(color, radius));
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x296A4619), fills, shape(PAPER, radius)));
+        view.setOnClickListener(clicked -> run.run());
+        view.setFocusable(true);
+    }
+
+    TextView button(String label, boolean primary, Runnable run) {
+        return control(label, primary, false, run);
+    }
+
+    TextView quietButton(String label, Runnable run) {
+        return control(label, false, true, run);
+    }
+
+    TextView selector(String label, Runnable run) {
+        TextView button = button(label, false, run);
+        android.graphics.drawable.Drawable chevron = context.getDrawable(R.drawable.ic_chevron_down).mutate();
+        chevron.setTint(SUB);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron, null);
+        button.setCompoundDrawablePadding(dp(5));
+        return button;
+    }
+
+    private TextView control(String label, boolean primary, boolean quiet, Runnable run) {
+        Button view = new Button(context, null, 0);
+        int color = primary ? context.getColor(R.color.metal_gold_ink) : quiet ? ACCENT : INK;
+        styleText(view, label, CONTROL_LABEL_SP, color, true);
+        view.setAllCaps(false);
+        view.setStateListAnimator(null);
+        view.setGravity(Gravity.CENTER);
+        view.setPaddingRelative(dp(10), dp(7), dp(10), dp(7));
+        view.setMinHeight(dp(TOUCH_TARGET_DP));
+        view.setMinWidth(0);
+        view.setMinimumWidth(0);
+        view.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}}, new int[]{SUB, color}));
+        view.setBackground(controlBackground(primary, quiet));
+        if (run != null) view.setOnClickListener(clicked -> run.run());
+        return view;
+    }
+
+    private RippleDrawable controlBackground(boolean primary, boolean quiet) {
+        StateListDrawable surfaces = new StateListDrawable();
+        int fill = quiet ? Color.TRANSPARENT : silver(false);
+        int edge = quiet ? Color.TRANSPARENT : silver(true);
+        surfaces.addState(new int[]{-android.R.attr.state_enabled}, bordered(BG, CONTROL_RADIUS_DP, LINE, 1));
+        surfaces.addState(new int[]{android.R.attr.state_focused}, primary ? metallic(context.getColor(R.color.metal_gold_ink), 2)
+                : bordered(fill, CONTROL_RADIUS_DP, ACCENT, 2));
+        surfaces.addState(new int[]{}, primary ? metallic(context.getColor(R.color.metal_gold_edge), 1)
+                : bordered(fill, CONTROL_RADIUS_DP, edge, 1));
+        return new RippleDrawable(ColorStateList.valueOf(0x326A4619), surfaces, shape(PAPER, CONTROL_RADIUS_DP));
+    }
+
+    private GradientDrawable metallic(int stroke, int width) {
+        GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{context.getColor(R.color.metal_gold_light), context.getColor(R.color.metal_gold_mid)});
+        fill.setCornerRadius(dp(CONTROL_RADIUS_DP));
+        fill.setStroke(dp(width), stroke);
+        return fill;
+    }
+
+    void segments(LinearLayout row) {
+        row.setPadding(dp(3), dp(3), dp(3), dp(3));
+        row.setBackground(bordered(silver(false), 15, silver(true), 1));
+    }
+
+    TextView segment(String label, boolean selected, Runnable run) {
+        TextView button = quietButton(label, run);
+        styleSegment(button, selected, run);
+        return button;
+    }
+
+    void styleSegment(TextView button, boolean selected, Runnable run) {
+        button.setSelected(selected);
+        button.setTextColor(selected ? ACCENT : SUB);
+        button.setPaddingRelative(dp(5), dp(5), dp(5), dp(5));
+        action(button, selected ? SOFT : Color.TRANSPARENT, 10, run);
+    }
+
+    void field(TextView field, boolean numeric) {
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, bordered(PAPER, CONTROL_RADIUS_DP, ACCENT, 2));
+        states.addState(new int[]{}, bordered(silver(false), CONTROL_RADIUS_DP, silver(true), 1));
+        field.setBackground(states);
+        field.setPaddingRelative(dp(numeric ? 7 : 12), dp(7), dp(numeric ? 7 : 12), dp(7));
+        field.setMinHeight(dp(TOUCH_TARGET_DP));
+    }
+
+    void showDialog(AlertDialog dialog) {
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new InsetDrawable(cardSurface(), dp(14), dp(8), dp(14), dp(8)));
+            window.getDecorView().setLayoutDirection(L10n.layout());
+        }
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (positive != null) {
+            positive.setAllCaps(false);
+            positive.setTextColor(context.getColor(R.color.metal_gold_ink));
+            positive.setMinHeight(dp(TOUCH_TARGET_DP));
+            positive.setPaddingRelative(dp(14), dp(6), dp(14), dp(6));
+            positive.setBackground(controlBackground(true, false));
+        }
+        for (int which : new int[]{AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE}) {
+            Button button = dialog.getButton(which);
+            if (button != null) {
+                button.setAllCaps(false);
+                button.setTextColor(ACCENT);
+            }
+        }
+        Button action = positive != null ? positive : dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if (action != null && action.getParent() instanceof View bar) {
+            bar.setPaddingRelative(bar.getPaddingStart(), bar.getPaddingTop(), bar.getPaddingEnd(),
+                    Math.max(bar.getPaddingBottom(), dp(12)));
+        }
+    }
+
+    LinearLayout card(LinearLayout container) {
+        LinearLayout card = column();
+        card.setBackground(cardSurface());
+        card.setClipToOutline(true);
+        container.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return card;
+    }
+
+    void gap(LinearLayout container, int height) {
+        container.addView(new View(context), new LinearLayout.LayoutParams(1, dp(height)));
+    }
+
+    void line(LinearLayout container) {
+        View line = new View(context);
+        line.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, dp(1));
+        params.setMarginStart(dp(14));
+        params.setMarginEnd(dp(14));
+        container.addView(line, params);
+    }
+
+    void pad(View view, int side, int top, int bottom) {
+        view.setPaddingRelative(dp(side), dp(top), dp(side), dp(bottom));
+    }
+
+    void weighted(LinearLayout row, View view) {
+        row.addView(view, new LinearLayout.LayoutParams(0, WRAP, 1));
+    }
+
+    TextView title(LinearLayout parent, String label) {
+        TextView view = text(label, 19, INK, true);
+        if (Build.VERSION.SDK_INT >= 28) view.setAccessibilityHeading(true);
+        pad(view, 1, 0, 8);
+        parent.addView(view);
+        return view;
+    }
+
+    View icon(String name, int color, int size) {
+        return new Symbol(context, name, color, size);
+    }
+
+    private final class Symbol extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String name;
+        private final int size;
+
+        Symbol(Context context, String name, int color, int size) {
+            super(context);
+            this.name = name;
+            this.size = dp(size);
+            paint.setColor(color);
+            paint.setStrokeWidth(1.65f);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStyle(Paint.Style.STROKE);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            setMeasuredDimension(resolveSize(size, widthSpec), resolveSize(size, heightSpec));
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float side = Math.min(Math.min(getWidth(), getHeight()), size);
+            c.save();
+            c.translate((getWidth() - side) / 2, (getHeight() - side) / 2);
+            c.scale(side / 24, side / 24);
+            switch (name) {
+                case "home":
+                    path(c, 3, 10, 12, 3, 21, 10, 21, 21, 15, 21, 15, 14, 9, 14, 9, 21, 3, 21, 3, 10);
+                    break;
+                case "calendar":
+                    c.drawRoundRect(3, 5, 21, 21, 2, 2, paint);
+                    path(c, 3, 10, 21, 10);
+                    path(c, 7, 3, 7, 7);
+                    path(c, 17, 3, 17, 7);
+                    path(c, 7, 15, 9, 15);
+                    path(c, 12, 15, 14, 15);
+                    break;
+                case "bell":
+                    path(c, 4, 17, 6, 14, 6, 9, 8, 5, 12, 4, 16, 5, 18, 9, 18, 14, 20, 17, 4, 17);
+                    c.drawArc(9, 16, 15, 22, 20, 140, false, paint);
+                    break;
+                case "settings":
+                    c.drawCircle(12, 12, 4, paint);
+                    c.drawCircle(12, 12, 8, paint);
+                    for (int i = 0; i < 8; i++) {
+                        c.save();
+                        c.rotate(i * 45, 12, 12);
+                        c.drawLine(12, 2, 12, 4, paint);
+                        c.restore();
+                    }
+                    break;
+                case "pin":
+                    Path pin = new Path();
+                    pin.moveTo(12, 22);
+                    pin.cubicTo(4, 14, 4, 12, 4, 10);
+                    pin.cubicTo(4, 0.5f, 20, 0.5f, 20, 10);
+                    pin.cubicTo(20, 12, 20, 14, 12, 22);
+                    c.drawPath(pin, paint);
+                    c.drawCircle(12, 10, 2.5f, paint);
+                    break;
+                case "compass":
+                    c.drawCircle(12, 12, 9, paint);
+                    path(c, 8, 16, 10, 10, 16, 8, 14, 14, 8, 16);
+                    break;
+                case "beads":
+                    c.drawCircle(12, 4, 2, paint);
+                    c.drawCircle(6, 8, 2, paint);
+                    c.drawCircle(6, 15, 2, paint);
+                    c.drawCircle(18, 8, 2, paint);
+                    c.drawCircle(18, 15, 2, paint);
+                    c.drawCircle(12, 19, 2, paint);
+                    break;
+                case "check":
+                    c.drawRoundRect(4, 4, 20, 20, 4, 4, paint);
+                    path(c, 8, 12, 11, 15, 16, 9);
+                    break;
+                case "moon":
+                    Path moon = new Path();
+                    moon.moveTo(13, 3);
+                    moon.cubicTo(3, 3, 0, 15, 9, 20);
+                    moon.cubicTo(15, 23, 20, 19, 21, 15);
+                    moon.cubicTo(14, 19, 7, 11, 13, 3);
+                    c.drawPath(moon, paint);
+                    break;
+                case "sunrise":
+                case "sunset":
+                    c.drawArc(6, 9, 18, 21, 180, 180, false, paint);
+                    path(c, 2, 16, 22, 16);
+                    path(c, 5, 20, 19, 20);
+                    path(c, 12, 4, 12, 6);
+                    break;
+                case "sun":
+                    c.drawCircle(12, 12, 4.2f, paint);
+                    for (int i = 0; i < 8; i++) {
+                        c.save();
+                        c.rotate(i * 45, 12, 12);
+                        c.drawLine(12, 2, 12, 4.3f, paint);
+                        c.restore();
+                    }
+                    break;
+                default:
+                    path(c, 14, 7, 9, 12, 14, 17);
+                    break;
+            }
+            c.restore();
+        }
+
+        private void path(Canvas canvas, float... points) {
+            Path path = new Path();
+            path.moveTo(points[0], points[1]);
+            for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
+            canvas.drawPath(path, paint);
+        }
+    }
+}

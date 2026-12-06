@@ -1,0 +1,129 @@
+package com.awqat.masjid;
+
+import android.content.res.Resources;
+import android.icu.text.NumberingSystem;
+import android.os.LocaleList;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+import com.awqat.masjid.AppSettings.NumberStyle;
+
+final class DisplayFormat {
+    static final Locale ARABIC = Locale.forLanguageTag("ar");
+    private static final String LATIN_DIGITS = "0123456789";
+    private static final String ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+    private static final String PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+    private static final DigitSet LATIN = new DigitSet(null, "latn", LATIN_DIGITS);
+    private static final DigitSet ARABIC_INDIC = new DigitSet(null, "arab", ARABIC_DIGITS);
+    private static final DateTimeFormatter DATE =
+        DateTimeFormatter.ofPattern("EEEE، d MMMM uuuu", ARABIC);
+    private static final DateTimeFormatter DATE_ENGLISH =
+        DateTimeFormatter.ofPattern("EEEE, d MMMM uuuu", Locale.ENGLISH);
+    private static volatile NumberStyle style = NumberStyle.SYSTEM;
+    private static volatile DigitSet systemDigits = LATIN;
+
+    private DisplayFormat() {}
+
+    static void setup(NumberStyle savedStyle) {
+        style = savedStyle;
+    }
+
+    static String digits(int value) {
+        return digits(Integer.toString(value));
+    }
+
+    static String digits(String value) {
+        return digits(value, style);
+    }
+
+    static String digits(String value, NumberStyle numberStyle) {
+        int[] replacement = digitSet(numberStyle).values;
+        StringBuilder result = new StringBuilder(value.length());
+        for (int index = 0; index < value.length();) {
+            int point = value.codePointAt(index);
+            int digit = Character.digit(point, 10);
+            result.appendCodePoint(digit < 0 ? point : replacement[digit]);
+            index += Character.charCount(point);
+        }
+        return result.toString();
+    }
+
+    static String numericKeyCharacters() {
+        return LATIN_DIGITS + ARABIC_DIGITS + PERSIAN_DIGITS + digitSet(style).characters;
+    }
+
+    static String asciiNumber(String value) {
+        int[] localized = digitSet(style).values;
+        StringBuilder result = new StringBuilder(value.length());
+        String input = value.trim();
+        for (int index = 0; index < input.length();) {
+            int point = input.codePointAt(index);
+            index += Character.charCount(point);
+            int digit = Character.digit(point, 10);
+            if (digit < 0) {
+                for (int candidate = 0; candidate < localized.length; candidate++) {
+                    if (localized[candidate] == point) {
+                        digit = candidate;
+                        break;
+                    }
+                }
+            }
+            if (digit >= 0) result.append((char) ('0' + digit));
+            else if (point == '٫') result.append('.');
+            else if (point == '−') result.append('-');
+            else if (Character.getType(point) != Character.FORMAT) result.appendCodePoint(point);
+        }
+        return result.toString();
+    }
+
+    static String numberingSystemName(NumberStyle numberStyle) {
+        return digitSet(numberStyle).name;
+    }
+
+    static Locale localizedNumberLocale(Locale language, NumberStyle numberStyle) {
+        return new Locale.Builder().setLocale(language)
+                .setUnicodeLocaleKeyword("nu", numberingSystemName(numberStyle)).build();
+    }
+
+    private static DigitSet digitSet(NumberStyle numberStyle) {
+        if (numberStyle == NumberStyle.ARABIC) return ARABIC_INDIC;
+        if (numberStyle == NumberStyle.ENGLISH) return LATIN;
+        LocaleList locales = Resources.getSystem().getConfiguration().getLocales();
+        Locale locale = locales.isEmpty() ? Locale.ROOT : locales.get(0);
+        DigitSet cached = systemDigits;
+        if (locale.equals(cached.locale)) return cached;
+        NumberingSystem numbering = NumberingSystem.getInstance(locale);
+        String characters = numbering.getDescription();
+        boolean positional = !numbering.isAlgorithmic() && numbering.getRadix() == 10
+                && characters.codePointCount(0, characters.length()) == 10;
+        DigitSet resolved = new DigitSet(locale, positional ? numbering.getName() : LATIN.name,
+                positional ? characters : LATIN_DIGITS);
+        systemDigits = resolved;
+        return resolved;
+    }
+
+    static String gregorianLabel(LocalDate date) {
+        return digits(date.format(L10n.english() ? DATE_ENGLISH : DATE));
+    }
+
+    static String hijriLabel(HijriEngine.Date hijri) {
+        return digits(hijri.day) + " " + L10n.tr(hijri.monthLabel) + " " + digits(hijri.year)
+                + (L10n.english() ? " AH" : " هـ");
+    }
+
+    private static final class DigitSet {
+        final Locale locale;
+        final String name;
+        final String characters;
+        final int[] values;
+
+        DigitSet(Locale locale, String name, String characters) {
+            this.locale = locale;
+            this.name = name;
+            this.characters = characters;
+            values = characters.codePoints().toArray();
+        }
+    }
+}

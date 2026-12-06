@@ -1,0 +1,15 @@
+.gradle/
+.idea/
+.toolchain/
+.android-repository.xml
+.openjdk.zip
+local.properties
+**/build/
+*.iml
+*.jks
+*.keystore
+*.p12
+.env
+.env.*
+!.env.example
+/artifacts/

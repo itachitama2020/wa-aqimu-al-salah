@@ -1,0 +1,231 @@
+package com.awqat.masjid;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.util.Arrays;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 36)
+public final class DriveBackupTest {
+    @Rule public final TemporaryFolder temp = new TemporaryFolder();
+
+    @Test public void roundTripPreservesSettingsHistoryAndRemapsLocalRecordings() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var preferences = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        var history = context.getSharedPreferences(BackupData.COMPANION, Context.MODE_PRIVATE);
+        var reader = context.getSharedPreferences(BackupData.READER, Context.MODE_PRIVATE);
+        File directory = new File(context.getFilesDir(), "prayer_voices");
+        Files.createDirectories(directory.toPath());
+        File sound = new File(directory, "test-source.ogg");
+        byte[] bytes = {79, 103, 103, 83, 7};
+        Files.write(sound.toPath(), bytes);
+        String localUri = Uri.fromFile(sound).toString();
+        var settings = new AppSettings(context);
+        settings.latitude = 33.123456789;
+        settings.use24Hour = true;
+        settings.adhanUri = localUri;
+        settings.voices.put(localUri, "My recording");
+        settings.reminders.add(new AppSettings.Reminder("r1", "My reminder", 2027, 10, 5, 13, 15,
+                AppSettings.Repeat.YEARLY, null, true));
+        settings.save();
+        history.edit().putInt("prayers_2026-12-06", 7).putInt("freeDhikr", 42).commit();
+        reader.edit().putInt("font", 30).putBoolean("meanings", true).commit();
+        context.getSharedPreferences("prayer_quiet_state", Context.MODE_PRIVATE).edit().putString("ruleId", "device-only").commit();
+        File archive = temp.newFile("backup.zip");
+        BackupArchive.Header written = BackupArchive.write(context, archive);
+
+        preferences.edit().clear().commit();
+        history.edit().clear().commit();
+        reader.edit().clear().commit();
+        Files.delete(sound.toPath());
+        BackupArchive.Restored read = BackupArchive.read(context, archive);
+        assertEquals(written.revision, read.header.revision);
+        read.data.restore(context);
+
+        var restored = new AppSettings(context);
+        assertEquals(settings.latitude, restored.latitude, 0);
+        assertTrue(restored.use24Hour);
+        assertEquals("My reminder", restored.reminders.get(0).title);
+        assertEquals("My recording", restored.voices.get(restored.adhanUri));
+        assertFalse(localUri.equals(restored.adhanUri));
+        assertArrayEquals(bytes, Files.readAllBytes(new File(Uri.parse(restored.adhanUri).getPath()).toPath()));
+        assertEquals(7, history.getInt("prayers_2026-12-06", 0));
+        assertEquals(42, history.getInt("freeDhikr", 0));
+        assertEquals(30, reader.getInt("font", 0));
+        assertTrue(reader.getBoolean("meanings", false));
+        assertFalse(read.data.values.containsKey("prayer_quiet_state"));
+    }
+
+    @Test public void truncatedBackupCannotReplaceUserData() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var settings = new AppSettings(context);
+        settings.city = "مدينة الاختبار";
+        settings.save();
+        File archive = temp.newFile("broken.zip");
+        BackupArchive.write(context, archive);
+        byte[] bytes = Files.readAllBytes(archive.toPath());
+        Files.write(archive.toPath(), Arrays.copyOf(bytes, bytes.length - 19));
+        assertThrows(IOException.class, () -> BackupArchive.read(context, archive));
+        assertEquals("مدينة الاختبار", new AppSettings(context).city);
+    }
+
+    @Test public void automaticIsDefaultAndManualCanBeSelectedWithoutLinking() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            click(activity.findViewById(android.R.id.content), activity.getString(R.string.backup_settings));
+            DriveBackups backups = DriveBackups.get(activity);
+            assertTrue(backups.automatic());
+            assertFalse(backups.linked());
+            click(activity.findViewById(android.R.id.content), activity.getString(R.string.backup_manual));
+            assertTrue(backups.automatic());
+            controller.recreate();
+            activity = controller.get();
+            assertTrue(DriveBackups.get(activity).automatic());
+            click(activity.findViewById(android.R.id.content), activity.getString(R.string.settings_save));
+            assertFalse(DriveBackups.get(activity).automatic());
+            controller.recreate();
+            assertFalse(DriveBackups.get(controller.get()).automatic());
+        }
+    }
+
+    @Test public void linkedFileReceivesAutomaticChangesAndManualModeWaitsForSaveNow() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var file = temp.newFile("drive-backup.zip");
+        var uri = Uri.parse("content://backup-test/document/test");
+        var provider = new TestDocument(context, uri, file);
+        var backups = new DriveBackups(context, Runnable::run);
+        var settings = new AppSettings(context);
+        settings.city = "Initial city";
+        settings.save();
+        backups.createAndSave(uri);
+        idle();
+        assertTrue("Expected an accepted write, got status " + backups.message(), backups.linked());
+        assertTrue(backups.lastSaved() > 0);
+        assertEquals("Initial city", savedCity(context, file));
+
+        settings.city = "Updated automatically";
+        settings.save();
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertEquals("Updated automatically", savedCity(context, file));
+
+        backups.setAutomatic(false);
+        settings.city = "Manual change";
+        settings.save();
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertEquals("Updated automatically", savedCity(context, file));
+        backups.saveNow();
+        idle();
+        assertEquals("Manual change", savedCity(context, file));
+
+        long lastSave = backups.lastSaved();
+        provider.rejectWrites = true;
+        settings.city = "Pending change";
+        settings.save();
+        backups.saveNow();
+        idle();
+        assertEquals(R.string.backup_write_failed, backups.message());
+        assertEquals(lastSave, backups.lastSaved());
+        assertTrue(backups.dirty());
+        assertEquals("Manual change", savedCity(context, file));
+    }
+
+    @Test public void inspectsAnExistingBackupWithoutWritingUntilTheUserRestores() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var file = temp.newFile("previous-device.zip");
+        var settings = new AppSettings(context);
+        settings.city = "Other device";
+        settings.save();
+        BackupArchive.write(context, file);
+        byte[] original = Files.readAllBytes(file.toPath());
+        settings.city = "This device";
+        settings.save();
+        var backups = new DriveBackups(context, Runnable::run);
+        var uri = Uri.parse("content://backup-test/document/test");
+        new TestDocument(context, uri, file);
+
+        backups.inspect(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        idle();
+        assertNotNull(backups.candidate());
+        assertFalse(backups.linked());
+        assertEquals("This device", new AppSettings(context).city);
+        assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+
+        backups.restore();
+        idle();
+        assertEquals(R.string.backup_restored, backups.message());
+        assertEquals("Other device", new AppSettings(context).city);
+        assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+    }
+
+    private static void idle() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static Object savedCity(Context context, File file) throws IOException {
+        return BackupArchive.read(context, file).data.values.get(AppSettings.STORE).get("city");
+    }
+
+    private static final class TestDocument {
+        boolean rejectWrites;
+
+        TestDocument(Context context, Uri uri, File document) {
+            var resolver = Shadows.shadowOf(context.getContentResolver());
+            resolver.registerInputStreamSupplier(uri, () -> {
+                try { return Files.newInputStream(document.toPath()); }
+                catch (IOException unavailable) { throw new UncheckedIOException(unavailable); }
+            });
+            resolver.registerOutputStreamSupplier(uri, () -> {
+                if (rejectWrites) throw new SecurityException("test write rejection");
+                try { return Files.newOutputStream(document.toPath()); }
+                catch (IOException unavailable) { throw new UncheckedIOException(unavailable); }
+            });
+        }
+    }
+
+    private static void click(View root, String text) {
+        View view = find(root, text);
+        while (view != null && !view.isClickable()) view = view.getParent() instanceof View ? (View) view.getParent() : null;
+        assertTrue(view != null && view.performClick());
+    }
+
+    private static View find(View view, String text) {
+        if (view instanceof TextView && text.contentEquals(((TextView) view).getText())) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View result = find(group.getChildAt(i), text);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+}

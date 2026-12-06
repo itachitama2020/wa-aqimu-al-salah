@@ -1,0 +1,218 @@
+package com.awqat.masjid;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.DateTimeException;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Portable preferences and recording references. System state stays on its original Android device. */
+final class BackupData {
+    static final String COMPANION = "companion";
+    static final String READER = "adhkar_reader";
+    static final List<String> STORES = Collections.unmodifiableList(Arrays.asList(AppSettings.STORE, COMPANION, READER));
+    static final String RESTORED_AUDIO = "backup_audio";
+    private static final Set<String> BOOLEANS = names("hanafi", "settingsLocked", "quietEnabled",
+            "customPrayerSettings", "earlyEnabled", "adhanEnabled", "iqamaEnabled", "showNightTimes", "popupAdhan",
+            "ongoingPrayer", "ongoingOnLockScreen", "flipToSilence", "sunriseAlarm", "suhoorAlarm", "fastingWeekdays",
+            "fastingWhiteDays", "fastingOccasions", "darkTheme", "english", "use24Hour", "quietFriday", "quietTarawih",
+            "quietFajr", "quietDhuhr", "quietAsr", "quietMaghrib", "quietIsha");
+    private static final Set<String> INTEGERS = names("hijriAdjustment", "allPrayerOffset", "earlyMinutes",
+            "iqamaMinutes", "audioVolume", "fadeSeconds", "sunriseMinutes", "suhoorMinutes", "fastingHour", "fastingMinute",
+            "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
+            "fridayQuietAfterMinutes", "tarawihDelayMinutes", "tarawihDurationMinutes", "tarawihQuietBeforeMinutes");
+    private static final Set<String> STRINGS = names("city", "zone", "method", "highLatitude", "calendar", "fajrAngle",
+            "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "reminders", "savedPlaces", "voiceLibrary");
+    private static final Set<String> COUNTERS = names("tasbih", "tahmid", "takbir", "freeDhikr");
+
+    private static Set<String> names(String... keys) {
+        return Collections.unmodifiableSet(new HashSet<>(Arrays.asList(keys)));
+    }
+
+    final Map<String, Map<String, Object>> values;
+
+    private BackupData(Map<String, Map<String, Object>> values) {
+        this.values = values;
+    }
+
+    static BackupData capture(Context context) {
+        Map<String, Map<String, Object>> snapshot = new LinkedHashMap<>();
+        for (String name : STORES) {
+            Map<String, Object> entries = new LinkedHashMap<>();
+            prefs(context, name).getAll().forEach((key, value) -> {
+                if (valid(name, key, value)) entries.put(key, value);
+            });
+            snapshot.put(name, entries);
+        }
+        return new BackupData(snapshot);
+    }
+
+    JSONObject encode() throws JSONException {
+        JSONObject encoded = new JSONObject();
+        for (String store : STORES) {
+            JSONObject entries = new JSONObject();
+            for (Map.Entry<String, Object> entry : values.get(store).entrySet()) {
+                Object value = entry.getValue();
+                entries.put(entry.getKey(), value instanceof Long ? value.toString() : value);
+            }
+            encoded.put(store, entries);
+        }
+        return encoded;
+    }
+
+    static BackupData decode(JSONObject encoded) throws JSONException, IOException {
+        Map<String, Map<String, Object>> decoded = new LinkedHashMap<>();
+        for (String store : STORES) {
+            JSONObject entries = encoded.getJSONObject(store);
+            Map<String, Object> section = new LinkedHashMap<>();
+            for (var keys = entries.keys(); keys.hasNext();) {
+                String key = keys.next();
+                Object value = entries.get(key);
+                if (store.equals(AppSettings.STORE) && (key.equals("latitude") || key.equals("longitude"))) {
+                    try {
+                        value = Long.parseLong(entries.getString(key));
+                    } catch (NumberFormatException invalidCoordinate) {
+                        throw new IOException("Invalid coordinate bits", invalidCoordinate);
+                    }
+                }
+                if (!valid(store, key, value)) throw new IOException("Unsupported backup preference");
+                section.put(key, value);
+            }
+            decoded.put(store, section);
+        }
+        return new BackupData(decoded);
+    }
+
+    void restore(Context context) throws IOException {
+        Map<String, Map<String, ?>> previous = new LinkedHashMap<>();
+        List<String> touched = new ArrayList<>();
+        for (String name : STORES) {
+            SharedPreferences preferences = prefs(context, name);
+            previous.put(name, preferences.getAll());
+            touched.add(name);
+            if (!replace(preferences, values.get(name))) {
+                for (String rollback : touched) replace(prefs(context, rollback), previous.get(rollback));
+                throw new IOException("Could not restore preferences");
+            }
+        }
+    }
+
+    private static boolean replace(SharedPreferences preferences, Map<String, ?> values) {
+        SharedPreferences.Editor editor = preferences.edit().clear();
+        for (Map.Entry<String, ?> entry : values.entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            if (value instanceof String) editor.putString(key, (String) value);
+            else if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+            else if (value instanceof Integer) editor.putInt(key, (Integer) value);
+            else if (value instanceof Long) editor.putLong(key, (Long) value);
+        }
+        return editor.commit();
+    }
+
+    private static SharedPreferences prefs(Context context, String name) {
+        return context.getSharedPreferences(name, Context.MODE_PRIVATE);
+    }
+
+    private static boolean valid(String store, String key, Object value) {
+        if (store.equals(COMPANION)) return value instanceof Integer && (COUNTERS.contains(key)
+                || key.matches("prayers_\\d{4}-\\d{2}-\\d{2}"));
+        if (store.equals(READER)) {
+            if (key.equals("meanings")) return value instanceof Boolean;
+            if (!(value instanceof Integer)) return false;
+            int number = (int) value;
+            return key.equals("font") ? number >= 17 && number <= 34 : key.equals("group") && number >= 0 && number <= 3;
+        }
+        if (key.equals(AppSettings.NUMBER_STYLE_KEY)) {
+            return value instanceof String && AppSettings.NumberStyle.fromStored((String) value).name().equals(value);
+        }
+        if (BOOLEANS.contains(key)) return value instanceof Boolean;
+        if (INTEGERS.contains(key) || key.matches("(offset|early|iqama|volume)_(FAJR|SUNRISE|DHUHR|ASR|MAGHRIB|ISHA)")) {
+            if (!(value instanceof Integer)) return false;
+            int number = (int) value;
+            if (key.equals("fridayHour")) return number >= -1 && number <= 23;
+            if (key.equals("fastingHour")) return number >= 0 && number <= 23;
+            if (key.equals("fridayMinute") || key.equals("fastingMinute")) return number >= 0 && number <= 59;
+            return Math.abs((long) number) <= 10_000;
+        }
+        if (key.equals("latitude") || key.equals("longitude")) {
+            return value instanceof Long && Math.abs(Double.longBitsToDouble((Long) value)) <= (key.equals("latitude") ? 90 : 180);
+        }
+        if (STRINGS.contains(key) || key.matches("tone_(FAJR|SUNRISE|DHUHR|ASR|MAGHRIB|ISHA)")) {
+            if (!(value instanceof String)) return false;
+            if (key.equals("zone")) {
+                try { ZoneId.of((String) value); }
+                catch (DateTimeException invalidZone) { return false; }
+            }
+            return true;
+        }
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            String prefix = "profile_" + prayer.name() + "_";
+            if (!key.startsWith(prefix)) continue;
+            String field = key.substring(prefix.length());
+            if (field.equals("tone") || field.equals("recording")) return value instanceof String;
+            for (AppSettings.PrayerOption option : AppSettings.PrayerOption.values()) {
+                if (option.name().equals(field)) return value instanceof Integer && Math.abs((long) (int) value) <= 10_000;
+            }
+        }
+        return false;
+    }
+
+    interface AudioNames {
+        String translate(String value) throws IOException;
+    }
+
+    void remapAudio(AudioNames names) throws JSONException, IOException {
+        Map<String, Object> settings = values.get(AppSettings.STORE);
+        for (var entry : settings.entrySet()) {
+            String key = entry.getKey();
+            if (key.equals("adhanUri") || key.startsWith("profile_") && key.endsWith("_recording")) {
+                String path = (String) entry.getValue();
+                if (!path.isEmpty()) entry.setValue(names.translate(path));
+            }
+        }
+        JSONObject library = new JSONObject((String) settings.getOrDefault("voiceLibrary", "{}"));
+        JSONObject remapped = new JSONObject();
+        for (var keys = library.keys(); keys.hasNext();) {
+            String path = keys.next();
+            if (!path.isEmpty()) remapped.put(names.translate(path), library.getString(path));
+        }
+        if (settings.containsKey("voiceLibrary")) settings.put("voiceLibrary", remapped.toString());
+    }
+
+    static InputStream openAudio(Context context, String path) throws IOException {
+        Uri uri = Uri.parse(path);
+        if ("content".equals(uri.getScheme())) {
+            boolean granted = context.getContentResolver().getPersistedUriPermissions().stream()
+                    .anyMatch(permission -> permission.isReadPermission() && uri.equals(permission.getUri()));
+            if (granted) {
+                InputStream input = context.getContentResolver().openInputStream(uri);
+                if (input != null) return input;
+            }
+        } else if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+            File file = new File(uri.getPath()).getCanonicalFile();
+            for (String folder : Arrays.asList("prayer_voices", RESTORED_AUDIO)) {
+                File allowed = new File(context.getFilesDir(), folder).getCanonicalFile();
+                if (file.toPath().startsWith(allowed.toPath()) && file.isFile()) {
+                    return java.nio.file.Files.newInputStream(file.toPath());
+                }
+            }
+        }
+        throw new IOException("A saved recording is unavailable");
+    }
+}

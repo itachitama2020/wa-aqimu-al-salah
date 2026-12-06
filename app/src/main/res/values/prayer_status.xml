@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status_next_prayer">الصلاة القادمة</string>
+    <string name="status_iqama">الوقت حتى الإقامة</string>
+    <color name="status_bar_track">#D6D8D9</color>
+    <color name="status_bar_green">#26713E</color>
+    <color name="status_bar_yellow">#805C00</color>
+    <color name="status_bar_orange">#A14614</color>
+    <color name="status_bar_red">#AB313F</color>
+</resources>

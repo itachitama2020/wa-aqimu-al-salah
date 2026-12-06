@@ -1,0 +1,667 @@
+package com.awqat.masjid;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+
+import org.json.JSONObject;
+
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+public final class AppSettings {
+    static final String STORE = "prayer_settings";
+    static final String NUMBER_STYLE_KEY = "numberStyle";
+    static final int MAX_PRAYER_OFFSET = 60;
+
+    enum NumberStyle {
+        SYSTEM, ARABIC, ENGLISH;
+
+        static NumberStyle fromStored(String value) {
+            return value == null ? SYSTEM : readEnum(SYSTEM, value);
+        }
+    }
+
+    public enum Repeat {
+        ONCE("مرة واحدة"), DAILY("كل يوم"), WEEKLY("كل أسبوع"),
+        MONTHLY("كل شهر"), YEARLY("كل عام");
+
+        public final String label;
+
+        Repeat(String label) {
+            this.label = label;
+        }
+    }
+
+    public enum Tone {
+        DEFAULT("إعداد التطبيق"), ADHAN("أذان"), TAKBIR("تكبير"), SYSTEM("نغمة النظام"),
+        SILENT("إشعار صامت"), OFF("إيقاف");
+
+        public final String label;
+
+        Tone(String label) {
+            this.label = label;
+        }
+    }
+
+    enum PrayerOption {
+        EARLY_ENABLED, EARLY_MINUTES, ADHAN_ENABLED, VOLUME, FADE, POPUP, FLIP,
+        IQAMA_ENABLED, IQAMA_MINUTES, QUIET_ENABLED, QUIET_BEFORE, QUIET_AFTER
+    }
+
+    static final class PrayerProfile {
+        final Map<PrayerOption, Integer> overrides = new EnumMap<>(PrayerOption.class);
+        Tone tone = Tone.DEFAULT;
+        String recording;
+
+        boolean customized() {
+            return !overrides.isEmpty() || tone != Tone.DEFAULT || recording != null;
+        }
+    }
+
+    static final class SavedPlace {
+        final String name;
+        final double latitude;
+        final double longitude;
+        final String zone;
+
+        SavedPlace(String name, double latitude, double longitude, String zone) {
+            this.name = name;
+            this.latitude = latitude;
+            this.longitude = longitude;
+            this.zone = zone;
+        }
+    }
+
+    public static final class Reminder {
+        public final String id;
+        public final String title;
+        public final int year;
+        public final int month;
+        public final int day;
+        public final int hour;
+        public final int minute;
+        public final Repeat repeat;
+        public final HijriEngine.Calendar fixedCalendar;
+        public final boolean gregorian;
+
+        public Reminder(String id, String title, int year, int month, int day, int hour, int minute, Repeat repeat) {
+            this(id, title, year, month, day, hour, minute, repeat, null);
+        }
+
+        public Reminder(String id, String title, int year, int month, int day, int hour, int minute, Repeat repeat,
+                        HijriEngine.Calendar fixedCalendar) {
+            this(id, title, year, month, day, hour, minute, repeat, fixedCalendar, false);
+        }
+
+        public Reminder(String id, String title, int year, int month, int day, int hour, int minute, Repeat repeat,
+                        HijriEngine.Calendar fixedCalendar, boolean gregorian) {
+            this.id = id;
+            this.title = title;
+            this.year = year;
+            this.month = month;
+            this.day = day;
+            this.hour = hour;
+            this.minute = minute;
+            this.repeat = repeat;
+            this.fixedCalendar = gregorian ? null : fixedCalendar;
+            this.gregorian = gregorian;
+        }
+
+        HijriEngine.Calendar calendar(AppSettings settings) {
+            return fixedCalendar == null ? settings.calendar : fixedCalendar;
+        }
+
+        int adjustment(AppSettings settings) {
+            return fixedCalendar == null ? settings.hijriAdjustment : 0;
+        }
+
+        LocalDate start(AppSettings settings) {
+            return inMonth(year, month, settings);
+        }
+
+        LocalDate inMonth(int candidateYear, int candidateMonth, AppSettings settings) {
+            if (!gregorian) {
+                return HijriEngine.gregorian(candidateYear, candidateMonth, day, calendar(settings), adjustment(settings));
+            }
+            try {
+                return LocalDate.of(candidateYear, candidateMonth, day);
+            } catch (DateTimeException invalidDate) {
+                return null;
+            }
+        }
+
+        HijriEngine.Date date(LocalDate date, AppSettings settings) {
+            return HijriEngine.date(date, calendar(settings), adjustment(settings));
+        }
+
+    }
+
+    private final SharedPreferences preferences;
+    public String city;
+    public double latitude;
+    public double longitude;
+    public String zoneId;
+    public PrayerEngine.Method method;
+    public PrayerEngine.Angles angles;
+    public boolean hanafi;
+    public PrayerEngine.HighLatitude highLatitude;
+    public HijriEngine.Calendar calendar;
+    public int hijriAdjustment;
+    public final int[] prayerOffsets = new int[PrayerEngine.Prayer.values().length];
+    public boolean settingsLocked;
+    boolean customPrayerSettings;
+    int allPrayerOffset;
+    boolean quietEnabled;
+    private final Map<PrayerEngine.Prayer, PrayerProfile> prayerProfiles = new EnumMap<>(PrayerEngine.Prayer.class);
+    public boolean earlyEnabled;
+    public boolean adhanEnabled;
+    public boolean iqamaEnabled;
+    public int earlyMinutes;
+    public int iqamaMinutes;
+    public String adhanUri;
+    public Tone defaultTone;
+    public int audioVolume;
+    public int fadeSeconds;
+    public final Map<String, String> voices = new LinkedHashMap<>();
+    public final List<SavedPlace> places = new ArrayList<>();
+    public boolean showNightTimes;
+    public boolean popupAdhan;
+    public boolean ongoingPrayer;
+    public boolean ongoingOnLockScreen;
+    public boolean flipToSilence;
+    public boolean sunriseAlarm;
+    public int sunriseMinutes;
+    public boolean suhoorAlarm;
+    public int suhoorMinutes;
+    public boolean fastingMondaysAndThursdays;
+    public boolean fastingWhiteDays;
+    public boolean fastingOccasions;
+    public int fastingHour;
+    public int fastingMinute;
+    public boolean darkTheme;
+    public boolean english;
+    public boolean use24Hour;
+    NumberStyle numberStyle;
+    public boolean quietFriday;
+    public boolean quietTarawih;
+    public int quietBeforeMinutes;
+    public int quietAfterMinutes;
+    public int fridayHour;
+    public int fridayMinute;
+    int fridayQuietBeforeMinutes;
+    int fridayQuietAfterMinutes;
+    public int tarawihDelayMinutes;
+    public int tarawihDurationMinutes;
+    int tarawihQuietBeforeMinutes;
+    public final List<Reminder> reminders = new ArrayList<>();
+
+    @FunctionalInterface
+    private interface Values {
+        Object get(String key);
+
+        default String getString(String key, String fallback) {
+            Object value = get(key);
+            return value instanceof String ? (String) value : fallback;
+        }
+
+        default int getInt(String key, int fallback) {
+            Object value = get(key);
+            return value instanceof Integer ? (Integer) value : fallback;
+        }
+
+        default long getLong(String key, long fallback) {
+            Object value = get(key);
+            return value instanceof Long ? (Long) value : fallback;
+        }
+
+        default boolean getBoolean(String key, boolean fallback) {
+            Object value = get(key);
+            return value instanceof Boolean ? (Boolean) value : fallback;
+        }
+    }
+
+    public AppSettings(Context context) {
+        preferences = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+        reload();
+        DisplayFormat.setup(numberStyle);
+        L10n.setup(context, english);
+    }
+
+    void reload() {
+        Map<String, ?> stored = preferences.getAll();
+        readValues(stored::get, !stored.containsKey("customPrayerSettings"));
+        if (!adhanUri.isEmpty()) voices.putIfAbsent(adhanUri, "الصوت المخصص السابق");
+    }
+
+    void restoreSnapshot(Bundle snapshot) {
+        readValues(key -> bundleValue(snapshot, key), false);
+    }
+
+    private void readValues(Values values, boolean legacyProfileMode) {
+        city = values.getString("city", "بغداد");
+        latitude = Double.longBitsToDouble(values.getLong("latitude", Double.doubleToLongBits(33.3152)));
+        longitude = Double.longBitsToDouble(values.getLong("longitude", Double.doubleToLongBits(44.3661)));
+        zoneId = values.getString("zone", "Asia/Baghdad");
+        method = readEnum(PrayerEngine.Method.UMM_AL_QURA, values.getString("method", ""));
+        try {
+            angles = new PrayerEngine.Angles(
+                    Double.parseDouble(values.getString("fajrAngle", "18")),
+                    Double.parseDouble(values.getString("ishaAngle", "17")),
+                    Double.parseDouble(values.getString("maghribAngle", "0")));
+        } catch (IllegalArgumentException invalidAngles) {
+            angles = new PrayerEngine.Angles(18, 17, 0);
+        }
+        hanafi = values.getBoolean("hanafi", false);
+        highLatitude = readEnum(PrayerEngine.HighLatitude.MIDDLE, values.getString("highLatitude", ""));
+        calendar = readEnum(HijriEngine.Calendar.SAUDI, values.getString("calendar", ""));
+        hijriAdjustment = values.getInt("hijriAdjustment", 0);
+        settingsLocked = values.getBoolean("settingsLocked", false);
+        allPrayerOffset = values.getInt("allPrayerOffset", 0);
+        quietEnabled = values.getBoolean("quietEnabled", false);
+        customPrayerSettings = values.getBoolean("customPrayerSettings", false);
+        prayerProfiles.clear();
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            prayerOffsets[prayer.ordinal()] = values.getInt(offsetKey(prayer), 0);
+            PrayerProfile profile = new PrayerProfile();
+            prayerProfiles.put(prayer, profile);
+            if (!legacyProfileMode) {
+                for (PrayerOption option : PrayerOption.values()) {
+                    String key = profileKey(prayer, option.name());
+                    Object value = values.get(key);
+                    if (value instanceof Integer) profile.overrides.put(option, (Integer) value);
+                }
+                profile.tone = readEnum(Tone.DEFAULT, values.getString(profileKey(prayer, "tone"), ""));
+                profile.recording = values.getString(profileKey(prayer, "recording"), null);
+            } else {
+                readLegacyPrayerProfile(values, prayer, profile);
+                customPrayerSettings |= profile.customized();
+            }
+        }
+        earlyEnabled = values.getBoolean("earlyEnabled", false);
+        adhanEnabled = values.getBoolean("adhanEnabled", true);
+        iqamaEnabled = values.getBoolean("iqamaEnabled", false);
+        earlyMinutes = values.getInt("earlyMinutes", 15);
+        iqamaMinutes = values.getInt("iqamaMinutes", 15);
+        adhanUri = values.getString("adhanUri", "");
+        defaultTone = readEnum(Tone.ADHAN, values.getString("defaultTone", ""));
+        audioVolume = values.getInt("audioVolume", 100);
+        fadeSeconds = values.getInt("fadeSeconds", 0);
+        showNightTimes = values.getBoolean("showNightTimes", false);
+        popupAdhan = values.getBoolean("popupAdhan", false);
+        ongoingPrayer = values.getBoolean("ongoingPrayer", true);
+        ongoingOnLockScreen = values.getBoolean("ongoingOnLockScreen", true);
+        flipToSilence = values.getBoolean("flipToSilence", false);
+        sunriseAlarm = values.getBoolean("sunriseAlarm", false);
+        sunriseMinutes = values.getInt("sunriseMinutes", 0);
+        suhoorAlarm = values.getBoolean("suhoorAlarm", false);
+        suhoorMinutes = values.getInt("suhoorMinutes", 35);
+        fastingMondaysAndThursdays = values.getBoolean("fastingWeekdays", false);
+        fastingWhiteDays = values.getBoolean("fastingWhiteDays", false);
+        fastingOccasions = values.getBoolean("fastingOccasions", false);
+        fastingHour = values.getInt("fastingHour", 20);
+        fastingMinute = values.getInt("fastingMinute", 0);
+        darkTheme = values.getBoolean("darkTheme", false);
+        english = values.getBoolean("english", false);
+        use24Hour = values.getBoolean("use24Hour", false);
+        numberStyle = NumberStyle.fromStored(values.getString(NUMBER_STYLE_KEY, null));
+        quietFriday = values.getBoolean("quietFriday", false);
+        quietTarawih = values.getBoolean("quietTarawih", false);
+        quietBeforeMinutes = values.getInt("quietBeforeMinutes", 0);
+        quietAfterMinutes = values.getInt("quietAfterMinutes", 30);
+        fridayHour = values.getInt("fridayHour", -1);
+        fridayMinute = values.getInt("fridayMinute", 0);
+        fridayQuietBeforeMinutes = values.getInt("fridayQuietBeforeMinutes", -1);
+        fridayQuietAfterMinutes = values.getInt("fridayQuietAfterMinutes", -1);
+        tarawihDelayMinutes = values.getInt("tarawihDelayMinutes", 20);
+        tarawihDurationMinutes = values.getInt("tarawihDurationMinutes", 60);
+        tarawihQuietBeforeMinutes = values.getInt("tarawihQuietBeforeMinutes", 0);
+        reminders.clear();
+        places.clear();
+        voices.clear();
+        SettingsCollections.readReminders(values.getString("reminders", "[]"), reminders);
+        SettingsCollections.readPlaces(values.getString("savedPlaces", "[]"), places);
+        SettingsCollections.readVoices(values.getString("voiceLibrary", "{}"), voices);
+    }
+
+    private static void readLegacyPrayerProfile(Values values, PrayerEngine.Prayer prayer, PrayerProfile profile) {
+        String name = prayer.name();
+        int early = values.getInt("early_" + name, -1);
+        int iqama = values.getInt("iqama_" + name, -1);
+        int volume = values.getInt("volume_" + name, -1);
+        if (early >= 0) profile.overrides.put(PrayerOption.EARLY_MINUTES, early);
+        if (iqama >= 0) profile.overrides.put(PrayerOption.IQAMA_MINUTES, iqama);
+        if (iqama == -2) profile.overrides.put(PrayerOption.IQAMA_ENABLED, 0);
+        if (volume >= 0) profile.overrides.put(PrayerOption.VOLUME, volume);
+        profile.tone = readEnum(Tone.DEFAULT, values.getString("tone_" + name, ""));
+        String legacyQuiet = "quiet" + name.charAt(0) + name.substring(1).toLowerCase(java.util.Locale.ROOT);
+        if (values.getBoolean(legacyQuiet, false)) profile.overrides.put(PrayerOption.QUIET_ENABLED, 1);
+    }
+
+    Bundle snapshot() {
+        Bundle values = new Bundle();
+        values.putString("city", city);
+        values.putLong("latitude", Double.doubleToLongBits(latitude));
+        values.putLong("longitude", Double.doubleToLongBits(longitude));
+        values.putString("zone", zoneId);
+        values.putString("method", method.name());
+        values.putBoolean("hanafi", hanafi);
+        values.putString("highLatitude", highLatitude.name());
+        values.putString("calendar", calendar.name());
+        values.putInt("hijriAdjustment", hijriAdjustment);
+        values.putBoolean("earlyEnabled", earlyEnabled);
+        values.putBoolean("adhanEnabled", adhanEnabled);
+        values.putBoolean("iqamaEnabled", iqamaEnabled);
+        values.putInt("earlyMinutes", earlyMinutes);
+        values.putInt("iqamaMinutes", iqamaMinutes);
+        values.putString("adhanUri", adhanUri);
+        values.putString("defaultTone", defaultTone.name());
+        values.putInt("audioVolume", audioVolume);
+        values.putInt("fadeSeconds", fadeSeconds);
+        values.putString("voiceLibrary", new JSONObject(voices).toString());
+        values.putString("savedPlaces", SettingsCollections.writePlaces(places));
+        values.putString("fajrAngle", Double.toString(angles.fajr));
+        values.putString("ishaAngle", Double.toString(angles.isha));
+        values.putString("maghribAngle", Double.toString(angles.maghrib));
+        values.putBoolean("showNightTimes", showNightTimes);
+        values.putBoolean("popupAdhan", popupAdhan);
+        values.putBoolean("ongoingPrayer", ongoingPrayer);
+        values.putBoolean("ongoingOnLockScreen", ongoingOnLockScreen);
+        values.putBoolean("flipToSilence", flipToSilence);
+        values.putBoolean("sunriseAlarm", sunriseAlarm);
+        values.putInt("sunriseMinutes", sunriseMinutes);
+        values.putBoolean("suhoorAlarm", suhoorAlarm);
+        values.putInt("suhoorMinutes", suhoorMinutes);
+        values.putBoolean("fastingWeekdays", fastingMondaysAndThursdays);
+        values.putBoolean("fastingWhiteDays", fastingWhiteDays);
+        values.putBoolean("fastingOccasions", fastingOccasions);
+        values.putInt("fastingHour", fastingHour);
+        values.putInt("fastingMinute", fastingMinute);
+        values.putBoolean("darkTheme", darkTheme);
+        values.putBoolean("english", english);
+        values.putBoolean("use24Hour", use24Hour);
+        values.putString(NUMBER_STYLE_KEY, numberStyle.name());
+        values.putBoolean("settingsLocked", settingsLocked);
+        values.putBoolean("customPrayerSettings", customPrayerSettings);
+        values.putInt("allPrayerOffset", allPrayerOffset);
+        values.putBoolean("quietEnabled", quietEnabled);
+        values.putBoolean("quietFriday", quietFriday);
+        values.putBoolean("quietTarawih", quietTarawih);
+        values.putInt("quietBeforeMinutes", quietBeforeMinutes);
+        values.putInt("quietAfterMinutes", quietAfterMinutes);
+        values.putInt("fridayHour", fridayHour);
+        values.putInt("fridayMinute", fridayMinute);
+        values.putInt("fridayQuietBeforeMinutes", fridayQuietBeforeMinutes);
+        values.putInt("fridayQuietAfterMinutes", fridayQuietAfterMinutes);
+        values.putInt("tarawihDelayMinutes", tarawihDelayMinutes);
+        values.putInt("tarawihDurationMinutes", tarawihDurationMinutes);
+        values.putInt("tarawihQuietBeforeMinutes", tarawihQuietBeforeMinutes);
+        values.putString("reminders", SettingsCollections.writeReminders(reminders));
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            values.putInt(offsetKey(prayer), prayerOffsets[prayer.ordinal()]);
+            writeProfile(values, prayer, profile(prayer));
+        }
+        return values;
+    }
+
+    private static void writeProfile(Bundle values, PrayerEngine.Prayer prayer, PrayerProfile profile) {
+        for (PrayerOption option : PrayerOption.values()) {
+            String key = profileKey(prayer, option.name());
+            Integer value = profile.overrides.get(option);
+            if (value == null) values.putString(key, null);
+            else values.putInt(key, value);
+        }
+        values.putString(profileKey(prayer, "tone"), profile.tone.name());
+        values.putString(profileKey(prayer, "recording"), profile.recording);
+    }
+
+    public void save() {
+        SharedPreferences.Editor edit = preferences.edit();
+        Bundle values = snapshot();
+        for (String key : values.keySet()) writeValue(edit, key, bundleValue(values, key));
+        edit.apply();
+    }
+
+    Bundle draftChanges(Bundle baseline) {
+        Bundle changes = snapshot();
+        for (String key : new ArrayList<>(changes.keySet())) {
+            if (Objects.equals(bundleValue(changes, key), bundleValue(baseline, key))) {
+                changes.remove(key);
+            }
+        }
+        return changes;
+    }
+
+    void saveChanges(Bundle baseline) {
+        Bundle changes = draftChanges(baseline);
+        if (changes.isEmpty()) return;
+        SharedPreferences.Editor edit = preferences.edit();
+        migrateLegacyProfiles(edit);
+        for (String key : changes.keySet()) writeValue(edit, key, bundleValue(changes, key));
+        edit.apply();
+    }
+
+    private void migrateLegacyProfiles(SharedPreferences.Editor edit) {
+        Map<String, ?> stored = preferences.getAll();
+        if (stored.containsKey("customPrayerSettings")) return;
+        Bundle migrated = new Bundle();
+        boolean customized = false;
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            PrayerProfile profile = new PrayerProfile();
+            readLegacyPrayerProfile(stored::get, prayer, profile);
+            writeProfile(migrated, prayer, profile);
+            customized |= profile.customized();
+        }
+        migrated.putBoolean("customPrayerSettings", customized);
+        for (String key : migrated.keySet()) writeValue(edit, key, bundleValue(migrated, key));
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Object bundleValue(Bundle values, String key) {
+        return values.get(key);
+    }
+
+    private static void writeValue(SharedPreferences.Editor editor, String key, Object value) {
+        if (value == null) editor.remove(key);
+        else if (value instanceof String) editor.putString(key, (String) value);
+        else if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+        else if (value instanceof Integer) editor.putInt(key, (Integer) value);
+        else if (value instanceof Long) editor.putLong(key, (Long) value);
+        else throw new IllegalArgumentException("Unsupported settings type for " + key);
+    }
+
+    public ZoneId zone() {
+        try {
+            return ZoneId.of(zoneId);
+        } catch (DateTimeException error) {
+            return ZoneId.of("Asia/Baghdad");
+        }
+    }
+
+    public Map<PrayerEngine.Prayer, ZonedDateTime> prayerTimes(LocalDate date) {
+        Map<PrayerEngine.Prayer, Integer> offsets = new EnumMap<>(PrayerEngine.Prayer.class);
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            int minutes = prayerOffsets[prayer.ordinal()] + (prayer == PrayerEngine.Prayer.SUNRISE ? 0 : allPrayerOffset);
+            if (minutes != 0) offsets.put(prayer, minutes);
+        }
+        int saudiAdjustment = calendar == HijriEngine.Calendar.SAUDI ? hijriAdjustment : 0;
+        return PrayerEngine.calculate(date, latitude, longitude, zone(), method, hanafi, highLatitude, offsets,
+                saudiAdjustment, angles);
+    }
+
+    int prayerOffset(PrayerEngine.Prayer prayer) {
+        return prayer == null ? allPrayerOffset : prayerOffsets[prayer.ordinal()];
+    }
+
+    static int steppedPrayerOffset(int original, int step) {
+        return Math.max(-MAX_PRAYER_OFFSET, Math.min(MAX_PRAYER_OFFSET, original + step));
+    }
+
+    boolean adjustPrayerOffset(PrayerEngine.Prayer prayer, int step) {
+        if (settingsLocked) return false;
+        int original = prayerOffset(prayer);
+        int adjusted = steppedPrayerOffset(original, step);
+        if (original == adjusted) return false;
+        if (prayer == null) allPrayerOffset = adjusted;
+        else prayerOffsets[prayer.ordinal()] = adjusted;
+        return true;
+    }
+
+    void savePrayerOffset(PrayerEngine.Prayer prayer, int offset) {
+        if (settingsLocked || offset == prayerOffset(prayer)) return;
+        int minutes = steppedPrayerOffset(offset, 0);
+        prayerOffsets[prayer.ordinal()] = minutes;
+        preferences.edit().putInt(offsetKey(prayer), minutes).apply();
+    }
+
+    public int earlyMinutesFor(PrayerEngine.Prayer prayer) {
+        return Math.max(0, Math.min(180, optionFor(prayer, PrayerOption.EARLY_MINUTES)));
+    }
+
+    public boolean earlyEnabledFor(PrayerEngine.Prayer prayer) {
+        return optionFor(prayer, PrayerOption.EARLY_ENABLED) != 0;
+    }
+
+    public int iqamaMinutesFor(PrayerEngine.Prayer prayer) {
+        return Math.max(0, Math.min(180, optionFor(prayer, PrayerOption.IQAMA_MINUTES)));
+    }
+
+    public boolean iqamaEnabledFor(PrayerEngine.Prayer prayer) {
+        return optionFor(prayer, PrayerOption.IQAMA_ENABLED) != 0;
+    }
+
+    boolean iqamaScheduledForDisplay(PrayerEngine.Prayer prayer) {
+        Integer override = customPrayerSettings ? profile(prayer).overrides.get(PrayerOption.IQAMA_ENABLED) : null;
+        return override == null || override != 0;
+    }
+
+    public Tone toneFor(PrayerEngine.Prayer prayer) {
+        if (optionFor(prayer, PrayerOption.ADHAN_ENABLED) == 0) return Tone.OFF;
+        return selectedToneFor(prayer);
+    }
+
+    Tone selectedToneFor(PrayerEngine.Prayer prayer) {
+        Tone individual = customPrayerSettings && prayer != null ? profile(prayer).tone : Tone.DEFAULT;
+        return individual == Tone.DEFAULT ? defaultTone : individual;
+    }
+
+    String adhanUriFor(PrayerEngine.Prayer prayer) {
+        String recording = customPrayerSettings && prayer != null ? profile(prayer).recording : null;
+        return recording == null ? adhanUri : recording;
+    }
+
+    int volumeFor(PrayerEngine.Prayer prayer) {
+        return Math.max(1, Math.min(100, optionFor(prayer, PrayerOption.VOLUME)));
+    }
+
+    int fadeFor(PrayerEngine.Prayer prayer) {
+        return Math.max(0, Math.min(45, optionFor(prayer, PrayerOption.FADE)));
+    }
+
+    boolean popupFor(PrayerEngine.Prayer prayer) {
+        return optionFor(prayer, PrayerOption.POPUP) != 0;
+    }
+
+    boolean flipFor(PrayerEngine.Prayer prayer) {
+        return optionFor(prayer, PrayerOption.FLIP) != 0;
+    }
+
+    boolean quietFor(PrayerEngine.Prayer prayer) {
+        return prayer != PrayerEngine.Prayer.SUNRISE && optionFor(prayer, PrayerOption.QUIET_ENABLED) != 0;
+    }
+
+    boolean hasQuietWindows() {
+        if (quietFriday || quietTarawih) return true;
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) if (quietFor(prayer)) return true;
+        return false;
+    }
+
+    int fridayQuietBefore() {
+        return fridayQuietBeforeMinutes < 0 ? quietBeforeMinutes : fridayQuietBeforeMinutes;
+    }
+
+    int fridayQuietAfter() {
+        return fridayQuietAfterMinutes < 0 ? quietAfterMinutes : fridayQuietAfterMinutes;
+    }
+
+    boolean hasPrayerAlerts() {
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            if (prayer != PrayerEngine.Prayer.SUNRISE && (toneFor(prayer) != Tone.OFF || iqamaEnabledFor(prayer)
+                    || (earlyEnabledFor(prayer) && earlyMinutesFor(prayer) > 0))) return true;
+        }
+        return false;
+    }
+
+    PrayerProfile profile(PrayerEngine.Prayer prayer) {
+        return prayerProfiles.get(prayer);
+    }
+
+    int optionFor(PrayerEngine.Prayer prayer, PrayerOption option) {
+        Integer override = customPrayerSettings && prayer != null ? profile(prayer).overrides.get(option) : null;
+        return override == null ? generalOption(option) : override;
+    }
+
+    int generalOption(PrayerOption option) {
+        switch (option) {
+            case EARLY_ENABLED: return earlyEnabled ? 1 : 0;
+            case EARLY_MINUTES: return earlyMinutes;
+            case ADHAN_ENABLED: return adhanEnabled ? 1 : 0;
+            case VOLUME: return audioVolume;
+            case FADE: return fadeSeconds;
+            case POPUP: return popupAdhan ? 1 : 0;
+            case FLIP: return flipToSilence ? 1 : 0;
+            case IQAMA_ENABLED: return iqamaEnabled ? 1 : 0;
+            case IQAMA_MINUTES: return iqamaMinutes;
+            case QUIET_ENABLED: return quietEnabled ? 1 : 0;
+            case QUIET_BEFORE: return quietBeforeMinutes;
+            case QUIET_AFTER: return quietAfterMinutes;
+            default: throw new AssertionError(option);
+        }
+    }
+
+    void setGeneralOption(PrayerOption option, int value) {
+        switch (option) {
+            case EARLY_ENABLED: earlyEnabled = value != 0; break;
+            case EARLY_MINUTES: earlyMinutes = value; break;
+            case ADHAN_ENABLED: adhanEnabled = value != 0; break;
+            case VOLUME: audioVolume = value; break;
+            case FADE: fadeSeconds = value; break;
+            case POPUP: popupAdhan = value != 0; break;
+            case FLIP: flipToSilence = value != 0; break;
+            case IQAMA_ENABLED: iqamaEnabled = value != 0; break;
+            case IQAMA_MINUTES: iqamaMinutes = value; break;
+            case QUIET_ENABLED: quietEnabled = value != 0; break;
+            case QUIET_BEFORE: quietBeforeMinutes = value; break;
+            case QUIET_AFTER: quietAfterMinutes = value; break;
+            default: throw new AssertionError(option);
+        }
+    }
+
+    private static String profileKey(PrayerEngine.Prayer prayer, String field) {
+        return "profile_" + prayer.name() + "_" + field;
+    }
+
+    private static String offsetKey(PrayerEngine.Prayer prayer) {
+        return "offset_" + prayer.name();
+    }
+
+    static <E extends Enum<E>> E readEnum(E fallback, String name) {
+        return readEnum(fallback.getDeclaringClass(), name, fallback);
+    }
+
+    static <E extends Enum<E>> E readEnum(Class<E> enumType, String name, E fallback) {
+        try {
+            return Enum.valueOf(enumType, name);
+        } catch (IllegalArgumentException error) {
+            return fallback;
+        }
+    }
+}

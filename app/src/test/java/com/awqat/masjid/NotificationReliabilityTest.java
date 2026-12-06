@@ -1,0 +1,300 @@
+package com.awqat.masjid;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.service.notification.StatusBarNotification;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Chronometer;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
+import org.robolectric.shadows.ShadowAlarmManager;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Duration;
+import java.time.ZonedDateTime;
+import java.util.Arrays;
+import java.util.Collections;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 36)
+public final class NotificationReliabilityTest {
+    private Context context;
+    private NotificationManager notifications;
+
+    @Before public void setup() {
+        var application = RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        context = application;
+        notifications = context.getSystemService(NotificationManager.class);
+    }
+
+    @Test public void nextPrayerHasPublicCountdownAndKeepsOneStableNotification() {
+        AppSettings settings = new AppSettings(context);
+        settings.ongoingPrayer = true;
+        settings.ongoingOnLockScreen = true;
+        settings.iqamaMinutes = 0;
+        settings.save();
+        AlertScheduler.reschedule(context);
+
+        StatusBarNotification status = status();
+        assertNotNull(status);
+        Notification notice = status.getNotification();
+        var next = PrayerExtras.next(settings, Instant.now(), false, null);
+        assertEquals(next.prayer.label, notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        assertTrue(notice.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
+        assertTrue(notice.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
+        assertEquals(next.at.toInstant().toEpochMilli(), notice.when);
+        assertEquals(Notification.VISIBILITY_PRIVATE, notice.visibility);
+        assertEquals(Notification.VISIBILITY_PUBLIC, notice.publicVersion.visibility);
+        assertEquals(notice.extras.getCharSequence(Notification.EXTRA_TITLE),
+                notice.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertTrue(notice.publicVersion.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
+        assertFalse(notice.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains(settings.city));
+        assertTrue((notice.flags & Notification.FLAG_ONGOING_EVENT) != 0);
+        assertTrue((notice.flags & Notification.FLAG_NO_CLEAR) != 0);
+        assertNotNull(notice.getSmallIcon());
+        assertNotNull(notice.deleteIntent);
+        View compact = notice.contentView.apply(context, new FrameLayout(context));
+        assertTrue(((Chronometer) compact.findViewById(R.id.prayer_status_countdown)).isCountDown());
+        assertEquals(View.VISIBLE, compact.findViewById(R.id.prayer_status_progress).getVisibility());
+
+        settings.ongoingOnLockScreen = false;
+        settings.save();
+        AlertScheduler.reschedule(context);
+        assertEquals(Notification.VISIBILITY_SECRET, status().getNotification().visibility);
+
+        settings.ongoingPrayer = false;
+        settings.save();
+        AlertScheduler.reschedule(context);
+        assertNull(status());
+    }
+
+    @Test public void swipeStaysDismissedThroughAdhanAndIqamaUntilTheNextPrayer() throws PendingIntent.CanceledException {
+        AppSettings settings = new AppSettings(context);
+        settings.ongoingPrayer = true;
+        settings.iqamaEnabled = false;
+        settings.iqamaMinutes = 15;
+        settings.save();
+        AlertScheduler.registerChannels(context);
+        ZonedDateTime adhan = settings.prayerTimes(LocalDate.of(2026, 12, 6)).get(PrayerEngine.Prayer.DHUHR);
+        Instant at = adhan.toInstant();
+        PrayerNotifications.updateStatus(context, settings, at.minusSeconds(1));
+        StatusBarNotification first = status();
+        assertNotNull(first);
+        assertEquals(PrayerEngine.Prayer.DHUHR.label, first.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE));
+        notifications.cancel(first.getId());
+        first.getNotification().deleteIntent.send();
+        ShadowLooper.idleMainLooper();
+        assertNull(status());
+
+        PrayerNotifications.updateStatus(context, settings, at.plusSeconds(1));
+        assertNull(status());
+        PrayerNotifications.updateStatus(context, settings, at.plusSeconds(15 * 60));
+        assertEquals(first.getId(), status().getId());
+        assertEquals(PrayerEngine.Prayer.ASR.label, status().getNotification().extras.getCharSequence(Notification.EXTRA_TITLE));
+    }
+
+    @Test public void statusFollowsIqamaEvenWhenItsAudioIsDisabled() {
+        AppSettings settings = new AppSettings(context);
+        settings.ongoingPrayer = true;
+        settings.iqamaEnabled = false;
+        settings.iqamaMinutes = 16;
+        settings.save();
+        AlertScheduler.registerChannels(context);
+        ZonedDateTime adhan = settings.prayerTimes(LocalDate.of(2026, 12, 6)).get(PrayerEngine.Prayer.DHUHR);
+        Instant at = adhan.toInstant();
+        for (int phase = 0; phase < 4; phase++) {
+            Instant now = at.plusSeconds(phase * 4 * 60);
+            PrayerStatusWindow window = PrayerStatusWindow.forTime(settings, now);
+            assertTrue(window.iqama);
+            assertEquals(PrayerStatusWindow.RED, window.phase);
+            assertEquals(100 - 25 * phase, window.progress);
+            assertEquals(phase == 3 ? null : now.plusSeconds(4 * 60), window.nextVisualUpdate);
+            PrayerNotifications.updateStatus(context, settings, now);
+            Notification notice = status().getNotification();
+            assertEquals(at.plusSeconds(16 * 60).toEpochMilli(), notice.when);
+            assertEquals(PrayerEngine.Prayer.DHUHR.label, notice.extras.getCharSequence(Notification.EXTRA_TITLE));
+            View expanded = notice.bigContentView.apply(context, new FrameLayout(context));
+            assertEquals(View.VISIBLE, expanded.findViewById(R.id.prayer_status_progress).getVisibility());
+            assertTrue(((Chronometer) expanded.findViewById(R.id.prayer_status_countdown)).isCountDown());
+        }
+        assertFalse(PrayerStatusWindow.forTime(settings, at.plusSeconds(16 * 60)).iqama);
+        settings.iqamaMinutes = 0;
+        assertFalse(PrayerStatusWindow.forTime(settings, at).iqama);
+    }
+
+    @Test public void nextAdhanProgressMovesFromGreenToYellowThenOrange() {
+        AppSettings settings = new AppSettings(context);
+        settings.iqamaMinutes = 10;
+        var times = settings.prayerTimes(LocalDate.of(2026, 12, 6));
+        Instant previousIqama = times.get(PrayerEngine.Prayer.DHUHR).plusMinutes(10).toInstant();
+        Instant nextAdhan = times.get(PrayerEngine.Prayer.ASR).toInstant();
+        long range = Duration.between(previousIqama, nextAdhan).toMillis();
+        int[] colors = {PrayerStatusWindow.GREEN, PrayerStatusWindow.GREEN, PrayerStatusWindow.YELLOW, PrayerStatusWindow.ORANGE};
+        for (int quarter = 0; quarter < colors.length; quarter++) {
+            Instant now = previousIqama.plusMillis((range * quarter + 3) / 4);
+            PrayerStatusWindow window = PrayerStatusWindow.forTime(settings, now);
+            assertFalse(window.iqama);
+            assertEquals(PrayerEngine.Prayer.ASR, window.slot.prayer);
+            assertEquals(colors[quarter], window.phase);
+            assertEquals(100 - 25 * quarter, window.progress);
+        }
+        PrayerStatusWindow iqama = PrayerStatusWindow.forTime(settings, nextAdhan);
+        assertTrue(iqama.iqama);
+        assertEquals(PrayerStatusWindow.RED, iqama.phase);
+        assertEquals(100, iqama.progress);
+    }
+
+    @Test public void silentStatusSchedulesAdhanAndIqamaBoundariesWithoutMinuteWakeUps() {
+        AppSettings settings = new AppSettings(context);
+        settings.ongoingPrayer = true;
+        settings.adhanEnabled = false;
+        settings.iqamaEnabled = false;
+        settings.iqamaMinutes = 16;
+        settings.save();
+        AlertScheduler.reschedule(context);
+        var next = PrayerExtras.next(settings, Instant.now(), false, null);
+        long adhan = next.at.toInstant().toEpochMilli();
+        assertTrue(isScheduled(adhan));
+        assertTrue(isScheduled(adhan + 16 * 60_000));
+        assertFalse(isScheduled(adhan + 60_000));
+
+        PrayerNotifications.updateStatus(context, settings, next.at.toInstant());
+        var shadow = Shadows.shadowOf(context.getSystemService(AlarmManager.class));
+        var visual = shadow.getScheduledAlarms().stream()
+                .filter(alarm -> AlertScheduler.ACTION_STATUS_VISUAL.equals(Shadows.shadowOf(alarm.operation).getSavedIntent().getAction()))
+                .findFirst().orElseThrow();
+        assertEquals(AlarmManager.RTC, visual.type);
+        assertEquals(adhan + 4 * 60_000, visual.getTriggerAtMs());
+    }
+
+    @Test @Config(shadows = RejectOneRegistration.class)
+    public void rejectedReplacementKeepsDesiredAlarmAndCancelsOnlyObsoleteAlarm() {
+        AppSettings settings = new AppSettings(context);
+        settings.adhanEnabled = false;
+        settings.ongoingPrayer = false;
+        ZonedDateTime first = ZonedDateTime.now(settings.zone()).plusDays(1).withHour(8).withMinute(0)
+                .withSecond(0).withNano(0);
+        long previous = first.toInstant().toEpochMilli();
+        long removed = first.plusHours(1).toInstant().toEpochMilli();
+        long added = first.plusHours(2).toInstant().toEpochMilli();
+        settings.reminders.add(reminder("keep", first));
+        settings.reminders.add(reminder("remove", first.plusHours(1)));
+        settings.save();
+        AlertScheduler.reschedule(context);
+        assertTrue(isScheduled(previous));
+        assertTrue(isScheduled(removed));
+
+        RejectOneRegistration.rejected = previous;
+        try {
+            settings.reminders.remove(1);
+            settings.reminders.add(reminder("add", first.plusHours(2)));
+            settings.save();
+            AlertScheduler.reschedule(context);
+
+            var stamps = context.getSharedPreferences("scheduled_prayer_alarms", Context.MODE_PRIVATE)
+                    .getStringSet("times", Collections.emptySet());
+            assertTrue(stamps.contains(Long.toString(previous)));
+            assertTrue(isScheduled(previous));
+            assertTrue(isScheduled(added));
+            assertFalse(isScheduled(removed));
+            assertTrue(Shadows.shadowOf(context.getSystemService(AlarmManager.class)).getScheduledAlarms().stream()
+                    .map(alarm -> Shadows.shadowOf(alarm.operation).getSavedIntent())
+                    .anyMatch(intent -> AlertScheduler.ACTION_RETRY.equals(intent.getAction())));
+        } finally {
+            RejectOneRegistration.rejected = -1;
+        }
+    }
+
+    @Test public void notificationPageKeepsLocationOnRotationAndBackReturnsToSettings() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            controller.get().openTab(3);
+            View content = controller.get().findViewById(android.R.id.content);
+            View entry = label(content, "الإشعارات");
+            assertNotNull(entry);
+            View row = entry;
+            while (row != null && !row.isClickable()) {
+                row = row.getParent() instanceof View ? (View) row.getParent() : null;
+            }
+            assertNotNull(row);
+            assertTrue(row.performClick());
+
+            controller.recreate();
+            content = controller.get().findViewById(android.R.id.content);
+            assertNotNull(label(content, "عرض الصلاة والعد التنازلي على شاشة القفل"));
+            assertNotNull(label(content, "الأذان والتنبيه المبكر والإقامة"));
+            assertNotNull(label(content, "التذكيرات الشخصية"));
+            assertNotNull(label(content, "الصامت التلقائي"));
+
+            controller.get().onBackPressed();
+            content = controller.get().findViewById(android.R.id.content);
+            assertNotNull(label(content, "إعدادات الصلوات"));
+            assertNull(label(content, "عرض الصلاة والعد التنازلي على شاشة القفل"));
+        }
+    }
+
+    private static View label(View view, String title) {
+        if (view instanceof TextView && title.contentEquals(((TextView) view).getText())) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View match = label(group.getChildAt(i), title);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private static AppSettings.Reminder reminder(String id, ZonedDateTime time) {
+        return new AppSettings.Reminder(id, id, time.getYear(), time.getMonthValue(), time.getDayOfMonth(),
+                time.getHour(), time.getMinute(), AppSettings.Repeat.ONCE, null, true);
+    }
+
+    private boolean isScheduled(long at) {
+        return Shadows.shadowOf(context.getSystemService(AlarmManager.class)).getScheduledAlarms().stream()
+                .anyMatch(alarm -> alarm.getTriggerAtMs() == at);
+    }
+
+    private StatusBarNotification status() {
+        return Arrays.stream(notifications.getActiveNotifications())
+                .filter(notice -> PrayerNotifications.STATUS_CHANNEL.equals(notice.getNotification().getChannelId()))
+                .findFirst().orElse(null);
+    }
+
+    @Implements(AlarmManager.class)
+    public static class RejectOneRegistration extends ShadowAlarmManager {
+        static long rejected = -1;
+
+        @Override @Implementation protected boolean canScheduleExactAlarms() {
+            return true;
+        }
+
+        @Override @Implementation protected void setExactAndAllowWhileIdle(int type, long time, PendingIntent operation) {
+            if (time == rejected) throw new IllegalStateException("Rejected test registration");
+            super.setExactAndAllowWhileIdle(type, time, operation);
+        }
+    }
+}

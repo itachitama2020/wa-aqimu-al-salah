@@ -1,0 +1,625 @@
+package com.awqat.masjid;
+
+import static com.awqat.masjid.L10n.tr;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Log;
+
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+public final class AlertScheduler {
+    static final String ACTION_ALARM = "com.awqat.masjid.ALERT_ALARM";
+    static final String ADHAN_CHANNEL = "adhan_notification";
+    static final String IQAMA_CHANNEL = "iqama_notification";
+    static final String PLAYBACK_CHANNEL = "playing_prayer_audio";
+    private static final String EARLY_CHANNEL = "prayer_early";
+    private static final String REMINDER_CHANNEL = "hijri_reminders";
+    private static final String WAKE_CHANNEL = "sunrise_suhoor";
+    private static final String POPUP_CHANNEL = "adhan_screen";
+    static final String QUIET_CHANNEL = "prayer_quiet_notifications";
+    private static final String STORE = "scheduled_prayer_alarms";
+    private static final String DELIVERY_STORE = "delivered_prayer_alarms";
+    private static final int NOTIFICATION_ID = 700;
+    private static final int MAX_SCHEDULED_TIMES = 240;
+    private static final long MINUTE_MS = 60_000L;
+    private static final int EARLY = 1;
+    private static final int ADHAN = 2;
+    private static final int IQAMA = 3;
+    private static final int REMINDER = 4;
+    private static final int QUIET_BOUNDARY = 5;
+    private static final int WAKE = 6;
+    private static final int WIDGET_BOUNDARY = 7;
+    private static final int STATUS_BOUNDARY = 8;
+    private static final String ACTION_REFRESH = "com.awqat.masjid.REFRESH_PRAYER_SCHEDULE";
+    static final String ACTION_RETRY = "com.awqat.masjid.RETRY_PRAYER_SCHEDULE";
+    static final String ACTION_STATUS_VISUAL = "com.awqat.masjid.PAINT_PRAYER_STATUS";
+    private static final String ACTION_QUIET_CHECK = "com.awqat.masjid.CHECK_PRAYER_QUIET";
+    private static final long REGISTRATION_RETRY_MS = 15 * MINUTE_MS;
+
+    private AlertScheduler() {}
+
+    public static boolean hasExactPermission(Context context) {
+        AlarmManager manager = context.getSystemService(AlarmManager.class);
+        try {
+            return manager != null && (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms());
+        } catch (SecurityException | IllegalStateException restricted) {
+            return false;
+        }
+    }
+
+    public static boolean hasQuietPermission(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        try {
+            return manager != null && manager.isNotificationPolicyAccessGranted();
+        } catch (SecurityException | IllegalStateException restricted) {
+            return false;
+        }
+    }
+
+    public static boolean previewTone(Context context, String uri, AppSettings.Tone tone, int volume, int fade) {
+        if (tone == AppSettings.Tone.SILENT || tone == AppSettings.Tone.OFF) return false;
+        return AdhanService.play(context, null, tr("معاينة صوت الصلاة"), tr("تشغيل صوت التنبيه"), uri, false, tone, false,
+                volume, fade);
+    }
+
+    public static void stopAdhan(Context context) {
+        context.stopService(new Intent(context, AdhanService.class));
+    }
+
+    public static ZonedDateTime nextReminder(AppSettings settings, AppSettings.Reminder reminder, Instant after) {
+        return ReminderSchedule.next(settings, reminder, after);
+    }
+
+    public static void reschedule(Context suppliedContext) {
+        reschedule(suppliedContext, true);
+    }
+
+    static void retrySchedule(Context context) {
+        reschedule(context, false);
+    }
+
+    private static void reschedule(Context suppliedContext, boolean allowRetry) {
+        Context context = suppliedContext.getApplicationContext();
+        AppSettings settings = new AppSettings(context);
+        AlarmManager alarmManager = context.getSystemService(AlarmManager.class);
+        if (alarmManager == null) return;
+        registerChannels(context);
+        boolean notificationsEnabled = PrayerNotifications.allowed(context);
+        long now = System.currentTimeMillis();
+        LocalDate today = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
+        boolean status = PrayerNotifications.updateStatus(context, settings, Instant.ofEpochMilli(now));
+        boolean widget = PrayerWidget.hasChangingWidgets(context);
+        Plan plan = plan(settings, today, notificationsEnabled, widget, status);
+        synchronizeQuiet(context, plan, now);
+        long horizon = epoch(today.plusDays(3).atStartOfDay(settings.zone()));
+        TreeMap<Long, ArrayList<Bundle>> timeline = plan.timeline;
+        boolean refreshNeeded = settings.hasPrayerAlerts() ||
+                !settings.reminders.isEmpty() || settings.hasQuietWindows() || widget || status ||
+                settings.sunriseAlarm || settings.suhoorAlarm || settings.fastingMondaysAndThursdays ||
+                settings.fastingWhiteDays || settings.fastingOccasions;
+        long refresh = refreshNeeded ? epoch(today.plusDays(1).atTime(0, 7).atZone(settings.zone())) : 0;
+        inexactCheck(context, alarmManager, ACTION_REFRESH, refresh);
+
+        SharedPreferences store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+        Set<String> oldTimes = new HashSet<>(store.getStringSet("times", Collections.emptySet()));
+        Set<String> desiredTimes = new HashSet<>();
+        Set<String> newTimes = new HashSet<>();
+        boolean exact = hasExactPermission(context);
+        RuntimeException firstRejection = null;
+        for (Map.Entry<Long, ArrayList<Bundle>> entry : timeline.entrySet()) {
+            long at = entry.getKey();
+            if (at <= now || at >= horizon) continue;
+            if (desiredTimes.size() == MAX_SCHEDULED_TIMES) break;
+            String stamp = Long.toString(at);
+            desiredTimes.add(stamp);
+            ArrayList<Bundle> events = entry.getValue();
+            try {
+                PendingIntent pending = alarmIntent(context, at, events, PendingIntent.FLAG_UPDATE_CURRENT);
+                boolean adhanAlarm = includes(events, ADHAN) || includes(events, WAKE);
+                try {
+                    schedule(alarmManager, pending, exact, adhanAlarm, at, context);
+                } catch (SecurityException permissionChanged) {
+                    if (!exact) throw permissionChanged;
+                    exact = false;
+                    schedule(alarmManager, pending, false, false, at, context);
+                }
+                newTimes.add(stamp);
+            } catch (SecurityException | IllegalStateException | IllegalArgumentException restricted) {
+                if (firstRejection == null) firstRejection = restricted;
+                // A rejected replacement does not remove a still-desired prior registration.
+                if (oldTimes.contains(stamp)) newTimes.add(stamp);
+            }
+        }
+        if (firstRejection != null) Log.w("PrayerAlerts", "Android rejected one or more alarm registrations", firstRejection);
+        inexactCheck(context, alarmManager, ACTION_RETRY, firstRejection != null && allowRetry ? now + REGISTRATION_RETRY_MS : 0);
+        oldTimes.removeAll(desiredTimes);
+        for (String removed : oldTimes) {
+            try {
+                PendingIntent pending = alarmIntent(context, Long.parseLong(removed), null, PendingIntent.FLAG_NO_CREATE);
+                if (pending != null) {
+                    alarmManager.cancel(pending);
+                    pending.cancel();
+                }
+            } catch (IllegalArgumentException | SecurityException | IllegalStateException unavailable) {
+                Log.w("PrayerAlerts", "Could not remove an old alarm", unavailable);
+            }
+        }
+        store.edit().putStringSet("times", newTimes).apply();
+        pruneDeliveredEvents(context, now);
+    }
+
+    private static void schedule(AlarmManager manager, PendingIntent pending, boolean exact,
+                                 boolean adhanAlarm, long at, Context context) {
+        if (!exact) {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+        } else if (adhanAlarm) {
+            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(at, PrayerNotifications.openApp(context)), pending);
+        } else {
+            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+        }
+    }
+
+    private static PendingIntent alarmIntent(Context context, long at, ArrayList<Bundle> events, int flags) {
+        Intent intent = new Intent(context, AlertReceiver.class).setAction(ACTION_ALARM)
+                .setData(Uri.parse("awqat-alarm://" + context.getPackageName() + "/" + at))
+                .putExtra("at", at);
+        if (events != null) intent.putParcelableArrayListExtra("events", events);
+        return PendingIntent.getBroadcast(context, 0, intent, flags | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void inexactCheck(Context context, AlarmManager manager, String action, long at) {
+        try {
+            Intent intent = new Intent(context, AlertReceiver.class).setAction(action);
+            int flags = at > 0 ? PendingIntent.FLAG_UPDATE_CURRENT : PendingIntent.FLAG_NO_CREATE;
+            PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent, flags | PendingIntent.FLAG_IMMUTABLE);
+            if (pending == null) return;
+            if (at > 0) {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+            } else {
+                manager.cancel(pending);
+                pending.cancel();
+            }
+        } catch (SecurityException | IllegalStateException | IllegalArgumentException restricted) {
+            Log.w("PrayerAlerts", "Android did not accept a schedule check", restricted);
+        }
+    }
+
+    static void scheduleStatusVisualUpdate(Context context, Instant when) {
+        AlarmManager manager = context.getSystemService(AlarmManager.class);
+        if (manager == null) return;
+        Intent intent = new Intent(context, AlertReceiver.class).setAction(ACTION_STATUS_VISUAL);
+        int flags = when != null ? PendingIntent.FLAG_UPDATE_CURRENT : PendingIntent.FLAG_NO_CREATE;
+        try {
+            PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent, flags | PendingIntent.FLAG_IMMUTABLE);
+            if (pending == null) return;
+            if (when == null) {
+                manager.cancel(pending);
+                pending.cancel();
+                return;
+            }
+            long at = when.toEpochMilli();
+            // The live countdown runs in System UI. Color and length changes never wake the device.
+            if (hasExactPermission(context)) {
+                try {
+                    manager.setExact(AlarmManager.RTC, at, pending);
+                    return;
+                } catch (SecurityException permissionChanged) {
+                    // Exact alarm access can change between checking it and registering.
+                }
+            }
+            manager.set(AlarmManager.RTC, at, pending);
+        } catch (SecurityException | IllegalStateException | IllegalArgumentException restricted) {
+            Log.w("PrayerAlerts", "Android did not accept a prayer-status visual update", restricted);
+        }
+    }
+
+    private static boolean synchronizeQuiet(Context context, Plan plan, long now) {
+        long quietEnd = plan.quietEnd(now);
+        boolean active = QuietMode.setActive(context, quietEnd > now);
+        AlarmManager manager = context.getSystemService(AlarmManager.class);
+        if (manager != null) inexactCheck(context, manager, ACTION_QUIET_CHECK, quietEnd);
+        return active;
+    }
+
+    static void deliver(Context context, Intent intent) {
+        long now = System.currentTimeMillis();
+        long at = intent.getLongExtra("at", 0L);
+        SharedPreferences store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+        Set<String> scheduled = new HashSet<>(store.getStringSet("times", Collections.emptySet()));
+        if (!scheduled.remove(Long.toString(at))) return;
+        store.edit().putStringSet("times", scheduled).apply();
+        PendingIntent fired = alarmIntent(context, at, null, PendingIntent.FLAG_NO_CREATE);
+        if (fired != null) fired.cancel();
+        ArrayList<Bundle> events = intent.getParcelableArrayListExtra("events");
+        if (events == null) return;
+        AppSettings settings = new AppSettings(context);
+        LocalDate today = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
+        boolean quiet = synchronizeQuiet(context, settings.hasQuietWindows() ? plan(settings, today, false, false, false) : new Plan(), now);
+        boolean audioAvailable = now - at <= 5 * MINUTE_MS;
+        events.sort(Comparator.comparingInt(event -> event.getInt("type") == ADHAN ? 0 : 1));
+        for (Bundle event : events) {
+            int type = event.getInt("type");
+            if (type == QUIET_BOUNDARY || type == WIDGET_BOUNDARY || type == STATUS_BOUNDARY || !isTimely(event, at, now)) continue;
+            if (showAlert(context, settings, event, quiet, audioAvailable, now)) audioAvailable = false;
+        }
+        boolean prayerBoundary = includes(events, ADHAN) || includes(events, IQAMA);
+        boolean widgetBoundary = includes(events, WIDGET_BOUNDARY);
+        if (widgetBoundary || prayerBoundary) {
+            PrayerWidget.refresh(context);
+        }
+        if (widgetBoundary || prayerBoundary || includes(events, STATUS_BOUNDARY)) {
+            PrayerNotifications.updateStatus(context, settings, Instant.ofEpochMilli(now));
+        }
+        if (scheduled.size() < 8) reschedule(context);
+    }
+
+    private static boolean isTimely(Bundle event, long at, long now) {
+        if (now + 1_000 < at) return false;
+        switch (event.getInt("type")) {
+            case EARLY: return now < event.getLong("before") && now - at < 90 * MINUTE_MS;
+            case ADHAN:
+            case IQAMA: return now - at < 75 * MINUTE_MS;
+            case WAKE: return now - at < 20 * MINUTE_MS;
+            case REMINDER: return now - at < 8 * 60 * MINUTE_MS;
+            default: return false;
+        }
+    }
+
+    private static boolean showAlert(Context context, AppSettings settings, Bundle event, boolean quiet,
+                                     boolean timelyAudio, long now) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        String key = event.getString("key", "");
+        SharedPreferences deliveries = context.getSharedPreferences(DELIVERY_STORE, Context.MODE_PRIVATE);
+        if (deliveries.contains(key)) return false;
+        deliveries.edit().putLong(key, now).apply();
+        String title = event.getString("title", "");
+        String body = event.getString("body", "");
+        int type = event.getInt("type");
+        boolean prayerAudio = type == ADHAN || type == IQAMA;
+        String channel = channel(type);
+        NotificationChannel selected = manager.getNotificationChannel(channel);
+        if (selected == null || selected.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        PrayerEngine.Prayer prayer = null;
+        AppSettings.Tone tone = AppSettings.Tone.ADHAN;
+        if (type == ADHAN && event.containsKey("prayer")) {
+            int position = event.getInt("prayer");
+            PrayerEngine.Prayer[] prayers = PrayerEngine.Prayer.values();
+            if (position >= 0 && position < prayers.length) {
+                prayer = prayers[position];
+                tone = settings.toneFor(prayer);
+            }
+        }
+        if (tone == AppSettings.Tone.OFF) return false;
+        boolean audioAllowed = !quiet && timelyAudio && tone != AppSettings.Tone.SILENT && selected.getSound() != null;
+        if (type == ADHAN && audioAllowed && settings.popupFor(prayer)) showAdhanScreen(context, manager, key, title, body);
+        if (prayerAudio && audioAllowed &&
+                selected.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT) {
+            if (!AdhanService.play(context, key, title, body, type == ADHAN ? settings.adhanUriFor(prayer) : "",
+                    type == IQAMA, tone, type == ADHAN && settings.flipFor(prayer),
+                    type == ADHAN ? settings.volumeFor(prayer) : 100, type == ADHAN ? settings.fadeFor(prayer) : 0)) {
+                notify(context, key, title, body, channel);
+            }
+            return true;
+        }
+        boolean silent = quiet || tone == AppSettings.Tone.SILENT || ((prayerAudio || type == WAKE) && !timelyAudio);
+        notify(context, key, title, body, silent ? QUIET_CHANNEL : channel);
+        return false;
+    }
+
+    private static void showAdhanScreen(Context context, NotificationManager manager, String key, String title, String body) {
+        if (Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()) return;
+        Intent screen = new Intent(context, AdhanScreen.class)
+                .setData(Uri.parse("awqat-screen://" + context.getPackageName()).buildUpon().appendPath(key).build())
+                .putExtra("title", title).putExtra("body", body)
+                .putExtra("key", key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent open = PendingIntent.getActivity(context, 0, screen,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        try {
+            manager.notify(key + "/screen", NOTIFICATION_ID, PrayerNotifications.builder(context, POPUP_CHANNEL, title, body)
+                    .setCategory(Notification.CATEGORY_ALARM).setContentIntent(open)
+                    .setFullScreenIntent(open, true).setAutoCancel(true).setTimeoutAfter(90_000).build());
+        } catch (SecurityException ignored) {
+            // The primary sound or notification is still delivered.
+        }
+    }
+
+    static void clearAdhanScreen(Context context, String key) {
+        if (key != null) context.getSystemService(NotificationManager.class).cancel(key + "/screen", NOTIFICATION_ID);
+    }
+
+    private static String channel(int type) {
+        switch (type) {
+            case EARLY: return EARLY_CHANNEL;
+            case ADHAN: return ADHAN_CHANNEL;
+            case IQAMA: return IQAMA_CHANNEL;
+            case WAKE: return WAKE_CHANNEL;
+            default: return REMINDER_CHANNEL;
+        }
+    }
+
+    static void notify(Context context, String key, String title, String body, String channel) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return;
+        try {
+            manager.notify(key, NOTIFICATION_ID, PrayerNotifications.builder(context, channel, title, body)
+                    .setAutoCancel(true).build());
+        } catch (SecurityException ignored) {
+            // Notification permission may change while an alarm is being delivered.
+        }
+    }
+
+    static void registerChannels(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        Uri alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        AudioAttributes alarmAttributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();
+        NotificationChannel adhan = new NotificationChannel(ADHAN_CHANNEL, tr("الأذان"), NotificationManager.IMPORTANCE_HIGH);
+        adhan.setSound(alarmSound, alarmAttributes);
+        NotificationChannel iqama = new NotificationChannel(IQAMA_CHANNEL, tr("الإقامة"), NotificationManager.IMPORTANCE_HIGH);
+        iqama.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
+        NotificationChannel playback = new NotificationChannel(PLAYBACK_CHANNEL, tr("تشغيل صوت الصلاة"), NotificationManager.IMPORTANCE_LOW);
+        playback.setSound(null, null);
+        NotificationChannel silent = new NotificationChannel(QUIET_CHANNEL, tr("تنبيهات الصلاة الصامتة"), NotificationManager.IMPORTANCE_LOW);
+        silent.setSound(null, null);
+        List<NotificationChannel> channels = new ArrayList<>();
+        channels.add(adhan);
+        channels.add(iqama);
+        channels.add(playback);
+        channels.add(silent);
+        channels.add(new NotificationChannel(EARLY_CHANNEL, tr("التنبيه المبكر"), NotificationManager.IMPORTANCE_DEFAULT));
+        channels.add(new NotificationChannel(REMINDER_CHANNEL, tr("التذكيرات"), NotificationManager.IMPORTANCE_DEFAULT));
+        NotificationChannel wake = new NotificationChannel(WAKE_CHANNEL, tr("السحور والشروق"), NotificationManager.IMPORTANCE_HIGH);
+        wake.setSound(alarmSound, alarmAttributes);
+        channels.add(wake);
+        NotificationChannel popup = new NotificationChannel(POPUP_CHANNEL, tr("شاشة الأذان"), NotificationManager.IMPORTANCE_HIGH);
+        popup.setSound(null, null);
+        channels.add(popup);
+        NotificationChannel status = new NotificationChannel(PrayerNotifications.STATUS_CHANNEL, tr("إشعار الصلاة القادمة"), NotificationManager.IMPORTANCE_LOW);
+        status.setSound(null, null);
+        channels.add(status);
+        try {
+            manager.createNotificationChannels(channels);
+        } catch (SecurityException | IllegalStateException | IllegalArgumentException restricted) {
+            Log.w("PrayerAlerts", "Android did not accept notification channels", restricted);
+        }
+    }
+
+    private static Plan plan(AppSettings settings, LocalDate today, boolean includeNotifications, boolean widget, boolean status) {
+        Plan plan = new Plan();
+        ZoneId zone = settings.zone();
+        if (includeNotifications) addReminders(plan.timeline, settings, today, today.plusDays(3));
+        for (int offset = -2; offset <= 3; offset++) {
+            LocalDate day = today.plusDays(offset);
+            Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(day);
+            for (Map.Entry<PrayerEngine.Prayer, ZonedDateTime> slot : times.entrySet()) {
+                PrayerEngine.Prayer prayer = slot.getKey();
+                if (prayer == PrayerEngine.Prayer.SUNRISE) continue;
+                if (includeNotifications) addPrayerEvents(plan.timeline, settings, day, prayer, slot.getValue());
+                if (settings.quietFor(prayer)) {
+                    addPrayerQuiet(plan, slot.getValue(), settings.optionFor(prayer, AppSettings.PrayerOption.QUIET_BEFORE),
+                            settings.optionFor(prayer, AppSettings.PrayerOption.QUIET_AFTER));
+                }
+                if (widget) {
+                    addWidgetEvent(plan.timeline, slot.getValue());
+                    if (settings.iqamaScheduledForDisplay(prayer)) {
+                        int delay = settings.iqamaMinutesFor(prayer);
+                        if (delay > 0) addWidgetEvent(plan.timeline, slot.getValue().plusMinutes(delay));
+                    }
+                }
+                if (status) {
+                    addStatusBoundary(plan.timeline, slot.getValue());
+                    ZonedDateTime iqama = PrayerStatusWindow.iqamaAt(settings, prayer, slot.getValue());
+                    if (iqama.isAfter(slot.getValue())) addStatusBoundary(plan.timeline, iqama);
+                }
+            }
+            if (settings.quietFriday && day.getDayOfWeek() == DayOfWeek.FRIDAY) {
+                ZonedDateTime friday = settings.fridayHour < 0 ? times.get(PrayerEngine.Prayer.DHUHR) :
+                        day.atTime(Math.min(23, settings.fridayHour), clampMinute(settings.fridayMinute)).atZone(zone);
+                addPrayerQuiet(plan, friday, settings.fridayQuietBefore(), settings.fridayQuietAfter());
+            }
+            // The Ramadan night begins at sunset before the next displayed civil Hijri day.
+            if (settings.quietTarawih && HijriEngine.date(day.plusDays(1), settings.calendar, settings.hijriAdjustment).month == 9) {
+                ZonedDateTime start = times.get(PrayerEngine.Prayer.ISHA).plusMinutes(clampDuration(settings.tarawihDelayMinutes));
+                addPrayerQuiet(plan, start, settings.tarawihQuietBeforeMinutes, settings.tarawihDurationMinutes);
+            }
+            if (includeNotifications && offset >= 0) {
+                addFastingAndSunrise(plan.timeline, settings, day, times);
+            }
+            if (widget && offset >= 0) addWidgetEvent(plan.timeline, day.atStartOfDay(zone));
+        }
+        plan.addQuietBoundaries();
+        return plan;
+    }
+
+    private static void addPrayerEvents(TreeMap<Long, ArrayList<Bundle>> timeline, AppSettings settings, LocalDate day,
+                                        PrayerEngine.Prayer prayer, ZonedDateTime start) {
+        String key = day + "/" + prayer.name();
+        String location = settings.city.isEmpty() ? "" : tr(" في ") + L10n.city(settings.city);
+        String displayTime = ClockFormat.time(settings, start);
+        if (settings.earlyEnabledFor(prayer) && settings.earlyMinutesFor(prayer) > 0) {
+            Bundle alert = event(EARLY, key + "/early", tr("اقترب موعد صلاة ") + tr(prayer.label),
+                    tr("أذان ") + tr(prayer.label) + location + tr(" الساعة ") + displayTime);
+            alert.putLong("before", epoch(start));
+            add(timeline, epoch(start.minusMinutes(settings.earlyMinutesFor(prayer))), alert);
+        }
+        if (settings.toneFor(prayer) != AppSettings.Tone.OFF) {
+            Bundle alert = event(ADHAN, key + "/adhan", tr("أذان ") + tr(prayer.label),
+                    tr("موعد صلاة ") + tr(prayer.label) + location + tr(" الساعة ") + displayTime);
+            alert.putInt("prayer", prayer.ordinal());
+            add(timeline, epoch(start), alert);
+        }
+        if (settings.iqamaEnabledFor(prayer)) {
+            ZonedDateTime iqama = start.plusMinutes(settings.iqamaMinutesFor(prayer));
+            add(timeline, epoch(iqama), event(IQAMA, key + "/iqama", tr("إقامة صلاة ") + tr(prayer.label),
+                    tr("الإقامة حسب المدة التي اخترتها، الساعة ") + ClockFormat.time(settings, iqama)));
+        }
+    }
+
+    private static void addWidgetEvent(TreeMap<Long, ArrayList<Bundle>> timeline, ZonedDateTime time) {
+        Bundle update = new Bundle();
+        update.putInt("type", WIDGET_BOUNDARY);
+        add(timeline, epoch(time), update);
+    }
+
+    private static void addStatusBoundary(TreeMap<Long, ArrayList<Bundle>> timeline, ZonedDateTime time) {
+        Bundle update = new Bundle();
+        update.putInt("type", STATUS_BOUNDARY);
+        add(timeline, epoch(time), update);
+    }
+
+    private static void addFastingAndSunrise(TreeMap<Long, ArrayList<Bundle>> timeline, AppSettings settings,
+            LocalDate day, Map<PrayerEngine.Prayer, ZonedDateTime> times) {
+        if (settings.sunriseAlarm) {
+            ZonedDateTime at = times.get(PrayerEngine.Prayer.SUNRISE);
+            add(timeline, epoch(at.minusMinutes(settings.sunriseMinutes)),
+                    event(WAKE, day + "/sunrise", tr("تنبيه الشروق"), tr("شروق الشمس الساعة ") + ClockFormat.time(settings, at)));
+        }
+        if (!(settings.suhoorAlarm || settings.fastingMondaysAndThursdays || settings.fastingWhiteDays
+                || settings.fastingOccasions)) return;
+        HijriEngine.Date lunar = HijriEngine.date(day, settings.calendar, settings.hijriAdjustment);
+        String fast = PrayerExtras.recommendedFast(settings, day, lunar);
+        if (!fast.isEmpty()) {
+            ZonedDateTime at = day.minusDays(1).atTime(Math.max(0, Math.min(23, settings.fastingHour)), clampMinute(settings.fastingMinute))
+                    .atZone(settings.zone());
+            add(timeline, epoch(at), event(REMINDER, day + "/fasting", tr("تذكير بصيام الغد"), fast));
+        }
+        if (settings.suhoorAlarm && (lunar.month == 9 || !fast.isEmpty())) {
+            ZonedDateTime dawn = times.get(PrayerEngine.Prayer.FAJR);
+            add(timeline, epoch(dawn.minusMinutes(settings.suhoorMinutes)),
+                    event(WAKE, day + "/suhoor", tr("وقت السحور"), tr("الفجر الساعة ") + ClockFormat.time(settings, dawn)));
+        }
+    }
+
+    private static void addReminders(TreeMap<Long, ArrayList<Bundle>> timeline, AppSettings settings,
+                                     LocalDate start, LocalDate end) {
+        Instant from = start.atStartOfDay(settings.zone()).toInstant().minusNanos(1);
+        Instant until = end.atStartOfDay(settings.zone()).toInstant();
+        for (AppSettings.Reminder reminder : settings.reminders) {
+            ZonedDateTime time = nextReminder(settings, reminder, from);
+            while (time != null && time.toInstant().isBefore(until)) {
+                LocalDate day = time.toLocalDate();
+                String key = "hijri/" + reminder.id + "/" + day;
+                String date = reminder.gregorian ? DisplayFormat.gregorianLabel(day)
+                        : DisplayFormat.hijriLabel(reminder.date(day, settings));
+                add(timeline, epoch(time), event(REMINDER, key, reminder.title.isEmpty() ? tr("تذكير") : reminder.title,
+                        date + " • " + ClockFormat.time(settings, time)));
+                time = nextReminder(settings, reminder, time.toInstant());
+            }
+        }
+    }
+
+    private static void addPrayerQuiet(Plan plan, ZonedDateTime time, int before, int after) {
+        if (time == null) return;
+        plan.addQuiet(time.minusMinutes(clampDuration(before)), time.plusMinutes(clampDuration(after)));
+    }
+
+    private static int clampMinute(int minute) {
+        return Math.max(0, Math.min(59, minute));
+    }
+
+    private static int clampDuration(int minutes) {
+        return Math.max(0, Math.min(360, minutes));
+    }
+
+    private static long epoch(ZonedDateTime time) {
+        return time.toInstant().toEpochMilli();
+    }
+
+    private static Bundle event(int type, String key, String title, String body) {
+        Bundle result = new Bundle();
+        result.putInt("type", type);
+        result.putString("key", key);
+        result.putString("title", title);
+        result.putString("body", body);
+        return result;
+    }
+
+    private static void add(TreeMap<Long, ArrayList<Bundle>> timeline, long at, Bundle event) {
+        timeline.computeIfAbsent(at, ignored -> new ArrayList<>()).add(event);
+    }
+
+    private static boolean includes(List<Bundle> events, int type) {
+        for (Bundle event : events) {
+            if (event.getInt("type") == type) return true;
+        }
+        return false;
+    }
+
+    private static void pruneDeliveredEvents(Context context, long now) {
+        SharedPreferences deliveries = context.getSharedPreferences(DELIVERY_STORE, Context.MODE_PRIVATE);
+        SharedPreferences.Editor edit = deliveries.edit();
+        for (Map.Entry<String, ?> item : deliveries.getAll().entrySet()) {
+            Object at = item.getValue();
+            if (at instanceof Long && (Long) at < now - 8 * 24 * 60 * MINUTE_MS) edit.remove(item.getKey());
+        }
+        edit.apply();
+    }
+
+    private static final class Plan {
+        final TreeMap<Long, ArrayList<Bundle>> timeline = new TreeMap<>();
+        final List<long[]> quietWindows = new ArrayList<>();
+
+        void addQuiet(ZonedDateTime start, ZonedDateTime end) {
+            if (end.isAfter(start)) quietWindows.add(new long[]{epoch(start), epoch(end)});
+        }
+
+        void addQuietBoundaries() {
+            for (long[] window : quietWindows) {
+                for (long boundary : window) {
+                    if (isQuietAt(boundary - 1) != isQuietAt(boundary)) {
+                        ArrayList<Bundle> events = timeline.computeIfAbsent(boundary, ignored -> new ArrayList<>());
+                        if (!includes(events, QUIET_BOUNDARY)) events.add(event(QUIET_BOUNDARY, "", "", ""));
+                    }
+                }
+            }
+        }
+
+        boolean isQuietAt(long time) {
+            for (long[] window : quietWindows) {
+                if (time >= window[0] && time < window[1]) return true;
+            }
+            return false;
+        }
+
+        long quietEnd(long time) {
+            long end = time;
+            boolean advanced;
+            do {
+                advanced = false;
+                for (long[] window : quietWindows) {
+                    if (window[0] <= end && window[1] > end) {
+                        end = window[1];
+                        advanced = true;
+                    }
+                }
+            } while (advanced);
+            return end > time ? end : 0;
+        }
+    }
+}

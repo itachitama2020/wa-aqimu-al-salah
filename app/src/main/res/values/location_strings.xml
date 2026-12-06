@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="location_choose_gps">تحديد موقعي (GPS)</string>
+    <string name="location_area">المدينة أو المنطقة</string>
+    <string name="location_finding">جارٍ تحديد الموقع…</string>
+    <string name="location_wait_over">تعذّر تحديد الموقع. يمكنك اختيار المدينة يدويًا.</string>
+    <string name="location_service_needed">فعّل خدمة الموقع أو اختر مدينتك يدويًا.</string>
+    <string name="location_area_unavailable">تعذّر تحديد اسم المنطقة. حُدّد الموقع.</string>
+    <string name="location_unknown_area" translatable="false">منطقة غير معروفة</string>
+</resources>

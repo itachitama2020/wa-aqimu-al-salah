@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="@color/panel_background" android:pathData="M25,4H83Q104,4 104,25V83Q104,104 83,104H25Q4,104 4,83V25Q4,4 25,4Z" />
+    <path android:fillColor="@color/metal_gold_mid" android:pathData="M60,21C47,22 39,32 39,44C39,58 49,68 62,68C73,68 80,62 84,55C75,58 61,55 56,45C51,35 55,26 60,21Z" />
+    <path android:fillColor="@color/metal_gold_light" android:pathData="M74,23L76,29L82,31L76,33L74,39L72,33L66,31L72,29Z" />
+    <path android:fillColor="@color/metal_silver_edge" android:pathData="M29,79H79Q81,79 81,81Q81,83 79,83H29Q27,83 27,81Q27,79 29,79Z" />
+</vector>

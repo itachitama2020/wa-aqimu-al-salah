@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="status_bar_track">#474A50</color>
+    <color name="status_bar_green">#67CC83</color>
+    <color name="status_bar_yellow">#F2D253</color>
+    <color name="status_bar_orange">#FFAC72</color>
+    <color name="status_bar_red">#FF8690</color>
+</resources>

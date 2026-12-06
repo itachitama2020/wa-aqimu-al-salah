@@ -1,0 +1,34 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.awqat.masjid'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.awqat.masjid'
+        minSdk 26
+        targetSdk 36
+        versionCode 13
+        versionName '1.0.5'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            // Robolectric maps Android file descriptors to the JVM in the APK sharing test.
+            jvmArgs '--add-opens=java.base/java.io=ALL-UNNAMED'
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+}

@@ -1,0 +1,580 @@
+package com.awqat.masjid;
+
+import static com.awqat.masjid.AppSettings.PrayerOption.ADHAN_ENABLED;
+import static com.awqat.masjid.AppSettings.PrayerOption.EARLY_MINUTES;
+import static com.awqat.masjid.AppSettings.PrayerOption.IQAMA_ENABLED;
+import static com.awqat.masjid.AppSettings.PrayerOption.QUIET_AFTER;
+import static com.awqat.masjid.AppSettings.PrayerOption.VOLUME;
+import static com.awqat.masjid.PrayerEngine.Prayer.ASR;
+import static com.awqat.masjid.PrayerEngine.Prayer.FAJR;
+import static com.awqat.masjid.PrayerEngine.Prayer.ISHA;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ListView;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowAlertDialog;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.time.LocalDate;
+import java.util.function.Predicate;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 36, qualifiers = "ar-rIQ")
+public class PrayerSettingsTest {
+    @Test public void sharedAndCustomModesResolveIndependentFields() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.profile(FAJR).overrides.put(EARLY_MINUTES, 25);
+        settings.profile(FAJR).overrides.put(QUIET_AFTER, 40);
+        settings.profile(FAJR).overrides.put(ADHAN_ENABLED, 1);
+        settings.profile(FAJR).tone = AppSettings.Tone.TAKBIR;
+        settings.profile(FAJR).recording = "";
+        settings.adhanUri = "content://example/general";
+        settings.adhanEnabled = false;
+
+        assertEquals(15, settings.earlyMinutesFor(FAJR));
+        assertEquals(AppSettings.Tone.OFF, settings.toneFor(FAJR));
+
+        settings.customPrayerSettings = true;
+        settings.earlyMinutes = 20;
+        settings.quietAfterMinutes = 35;
+        settings.save();
+
+        AppSettings restored = new AppSettings(context);
+        assertEquals(25, restored.earlyMinutesFor(FAJR));
+        assertEquals(20, restored.earlyMinutesFor(ASR));
+        assertEquals(40, restored.optionFor(FAJR, QUIET_AFTER));
+        assertEquals(35, restored.optionFor(ASR, QUIET_AFTER));
+        assertEquals(AppSettings.Tone.TAKBIR, restored.toneFor(FAJR));
+        assertEquals(AppSettings.Tone.OFF, restored.toneFor(ASR));
+        assertEquals("", restored.adhanUriFor(FAJR));
+        assertEquals("content://example/general", restored.adhanUriFor(ASR));
+
+        restored.profile(FAJR).overrides.remove(EARLY_MINUTES);
+        restored.earlyMinutes = 30;
+        assertEquals(30, restored.earlyMinutesFor(FAJR));
+        assertEquals(30, restored.earlyMinutesFor(ASR));
+    }
+
+    @Test public void upgradesKeepExistingPrayerChoices() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
+                .putInt("early_FAJR", 25).putInt("iqama_ASR", -2).putInt("volume_ISHA", 60)
+                .putString("tone_FAJR", "TAKBIR").putBoolean("quietIsha", true).apply();
+
+        AppSettings settings = new AppSettings(context);
+        assertTrue(settings.customPrayerSettings);
+        assertEquals(25, settings.earlyMinutesFor(FAJR));
+        assertFalse(settings.iqamaScheduledForDisplay(ASR));
+        assertEquals(0, settings.optionFor(ASR, IQAMA_ENABLED));
+        assertTrue(settings.quietFor(ISHA));
+        assertEquals(60, settings.optionFor(ISHA, VOLUME));
+        assertEquals(AppSettings.Tone.TAKBIR, settings.toneFor(FAJR));
+        settings.save();
+        assertTrue(new AppSettings(context).quietFor(ISHA));
+    }
+
+    @Test public void generalTimeShiftCombinesWithLocalShiftAndFridayCanFollowOrOverride() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        LocalDate friday = LocalDate.of(2026, 12, 4);
+        var original = settings.prayerTimes(friday);
+        settings.allPrayerOffset = 8;
+        settings.prayerOffsets[FAJR.ordinal()] = -3;
+        settings.quietBeforeMinutes = 10;
+        settings.fridayQuietAfterMinutes = 45;
+        settings.save();
+
+        AppSettings restored = new AppSettings(context);
+        assertEquals(original.get(FAJR).plusMinutes(5), restored.prayerTimes(friday).get(FAJR));
+        assertEquals(original.get(ASR).plusMinutes(8), restored.prayerTimes(friday).get(ASR));
+        assertEquals(10, restored.fridayQuietBefore());
+        assertEquals(45, restored.fridayQuietAfter());
+        restored.quietBeforeMinutes = 20;
+        restored.quietAfterMinutes = 60;
+        assertEquals(20, restored.fridayQuietBefore());
+        assertEquals(45, restored.fridayQuietAfter());
+    }
+
+    @Test public void numericDraftSurvivesActivityRecreation() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            int storedMinutes = new AppSettings(activity).earlyMinutes;
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "كل الصلوات");
+            tapText(activity, "دقائق التنبيه قبل الأذان");
+            View editor = ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView();
+            EditText input = findEditor(editor);
+            assertNotNull(input);
+            input.setText("٢٧");
+            SeekBar slider = (SeekBar) findView(editor, SeekBar.class::isInstance);
+            assertNotNull(slider);
+            assertEquals(27, slider.getProgress());
+            tapText(editor, "+");
+            assertEquals("٢٨", input.getText().toString());
+            assertEquals(28, slider.getProgress());
+            tapText(editor, "−");
+            assertEquals("٢٧", input.getText().toString());
+            controller.recreate();
+
+            var restored = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(restored.isShowing());
+            EditText draft = findEditor(restored.getWindow().getDecorView());
+            assertNotNull(draft);
+            assertEquals("٢٧", draft.getText().toString());
+            restored.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(storedMinutes, new AppSettings(controller.get()).earlyMinutes);
+            assertFixedSave(controller.get());
+            tapText(controller.get(), "حفظ");
+            assertEquals(27, new AppSettings(controller.get()).earlyMinutes);
+        }
+    }
+
+    @Test public void todayOpensSharedPrayerDirectlyAndSavesItsTimeOnlyOnRequest() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.prayerOffsets[ASR.ordinal()] = AppSettings.MAX_PRAYER_OFFSET - 2;
+        settings.prayerOffsets[FAJR.ordinal()] = -AppSettings.MAX_PRAYER_OFFSET + 1;
+        settings.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            var originalAdhan = activity.settings.prayerTimes(activity.today()).get(ASR);
+            tapText(activity, "العصر");
+            assertNull(ShadowAlertDialog.getLatestAlertDialog());
+            assertNull(findText(content(activity), "صلوات اليوم"));
+            assertNoVisibleSave(activity);
+            assertDisabledOption(activity, "نغمة الأذان");
+            assertDisabledOption(activity, "مستوى صوت الأذان");
+            assertDisabledOption(activity, "تنبيه الإقامة");
+            assertDisabledOption(activity, "تفعيل الصامت التلقائي");
+            assertEquals(activity.time(originalAdhan), centeredAdhanTime(activity));
+
+            View plus = findAction(content(activity), "+");
+            View minus = findAction(content(activity), "−");
+            assertNotNull(plus);
+            assertNotNull(minus);
+            assertTrue(plus.performClick());
+            assertSame(plus, findAction(content(activity), "+"));
+            assertInlineSave(activity);
+            assertEquals(activity.time(originalAdhan.plusMinutes(1)), centeredAdhanTime(activity));
+            assertTrue(plus.performClick());
+            assertFalse(plus.isEnabled());
+            assertTrue(minus.isEnabled());
+            assertEquals(AppSettings.MAX_PRAYER_OFFSET - 2, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+
+            controller.recreate();
+            activity = controller.get();
+            assertDisabledOption(activity, "نغمة الأذان");
+            assertFalse(findText(content(activity), "+").isEnabled());
+            assertInlineSave(activity);
+            assertEquals(activity.time(originalAdhan.plusMinutes(2)), centeredAdhanTime(activity));
+            assertEquals(AppSettings.MAX_PRAYER_OFFSET - 2, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            tapText(activity, "حفظ");
+            assertEquals(AppSettings.MAX_PRAYER_OFFSET, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+            assertNoVisibleSave(activity);
+            activity.onBackPressed();
+            assertNotNull(findText(content(activity), "صلوات اليوم"));
+            assertFalse(activity.isFinishing());
+            tapText(activity, "الفجر");
+            tapText(activity, "−");
+            assertFalse(findText(content(activity), "−").isEnabled());
+            assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+            tapText(activity, "حفظ");
+            assertEquals(-AppSettings.MAX_PRAYER_OFFSET, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+        }
+    }
+
+    @Test public void returningToTheOriginalOffsetHidesSaveAndNeedsNoDiscardPrompt() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            tapText(activity, "العصر");
+            assertNoVisibleSave(activity);
+            tapText(activity, "+");
+            assertInlineSave(activity);
+            tapText(activity, "−");
+            assertNoVisibleSave(activity);
+            activity.onBackPressed();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(dialog == null || !dialog.isShowing());
+            assertNotNull(findText(content(activity), "صلوات اليوم"));
+            assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+        }
+    }
+
+    @Test public void todayBackAndTabChangesCanKeepOrDiscardAnOffsetDraft() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            tapText(activity, "العصر");
+            tapText(activity, "+");
+
+            activity.onBackPressed();
+            tapDiscardChoice(activity, R.string.settings_keep_editing);
+            assertInlineSave(activity);
+            assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+
+            tapText(activity, "التقويم");
+            tapDiscardChoice(activity, R.string.settings_discard);
+            assertNotNull(findAction(content(activity), "ميلادي"));
+            assertNoVisibleSave(activity);
+            assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+        }
+    }
+
+    @Test public void customPrayerFromTodayKeepsOtherChangesSeparateFromTheTimeDraft() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.customPrayerSettings = true;
+        settings.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            tapText(activity, "العصر");
+            tapText(activity, "+");
+            tapText(activity, "الأذان عند دخول الوقت");
+            AlertDialog choices = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(choices.isShowing());
+            selectChoice(choices.getListView(), "متوقف لهذه الصلاة");
+            assertEquals(0, new AppSettings(activity).optionFor(ASR, ADHAN_ENABLED));
+            assertEquals(1, new AppSettings(activity).optionFor(FAJR, ADHAN_ENABLED));
+            assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            assertInlineSave(activity);
+            tapText(activity, "حفظ");
+            assertEquals(1, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            assertNoVisibleSave(activity);
+        }
+    }
+
+    @Test public void calendarPrayerKeepsTheSelectedDateAndReturnsToIt() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(1);
+            tapText(activity, "ميلادي");
+            View nextMonth = findView(content(activity), view -> "الشهر التالي".equals(view.getContentDescription()));
+            assertNotNull(nextMonth);
+            assertTrue(nextMonth.performClick());
+            LocalDate selected = activity.today().withDayOfMonth(1).plusMonths(1);
+            String selectedDate = DisplayFormat.gregorianLabel(selected);
+            assertNotNull(findText(content(activity), selectedDate));
+            tapText(activity, "العصر");
+            assertNotNull(findView(content(activity), view -> view instanceof TextView text
+                    && text.getText().toString().startsWith(selectedDate)));
+            tapText(activity, "+");
+            assertInlineSave(activity);
+            assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            activity.onBackPressed();
+            tapDiscardChoice(activity, R.string.settings_discard);
+            assertNotNull(findText(content(activity), selectedDate));
+            assertNotNull(findAction(content(activity), "ميلادي"));
+            assertNull(findText(content(activity), "+"));
+            assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+        }
+    }
+
+    @Test public void settingsIndexOpensEditorAndDiscardsWithoutCommitting() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            assertNotNull(findAction(content(activity), "إعدادات الصلوات"));
+            assertNotNull(findAction(content(activity), "الموقع والحساب"));
+            assertNotNull(findAction(content(activity), "التقويم الهجري"));
+            assertNotNull(findAction(content(activity), "الإشعارات"));
+            assertNotNull(findAction(content(activity), "قفل الإعدادات"));
+            assertNull(findText(content(activity), "كل الصلوات"));
+            assertNull(findText(content(activity), "تنسيق الساعة"));
+            assertNull(findText(content(activity), "حفظ"));
+            assertNull(findView(content(activity), Switch.class::isInstance));
+
+            tapText(activity, "المظهر واللغة");
+            assertFixedSave(activity);
+            tapText(activity, "تنسيق الساعة");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "٢٤ ساعة");
+            assertNotNull(findText(content(activity), "٢٤ ساعة"));
+            assertFalse(new AppSettings(activity).use24Hour);
+            controller.recreate();
+            activity = controller.get();
+            assertNotNull(findText(content(activity), "٢٤ ساعة"));
+            assertFixedSave(activity);
+            activity.onBackPressed();
+            AlertDialog discard = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(discard.isShowing());
+            assertNotNull(findText(discard.getWindow().getDecorView(), "تغييرات غير محفوظة"));
+            tapText(discard.getWindow().getDecorView(), "متابعة التعديل");
+            idle();
+            assertNotNull(findText(content(activity), "٢٤ ساعة"));
+            activity.onBackPressed();
+            discard = ShadowAlertDialog.getLatestAlertDialog();
+            tapText(discard.getWindow().getDecorView(), "تجاهل التغييرات");
+            idle();
+            assertNotNull(findAction(content(activity), "المظهر واللغة"));
+            assertNull(findText(content(activity), "حفظ"));
+            assertFalse(new AppSettings(activity).use24Hour);
+        }
+    }
+
+    @Test public void savingAppearanceKeepsAnIndependentWriterChange() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "المظهر واللغة");
+            tapText(activity, "تنسيق الساعة");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "٢٤ ساعة");
+            var preferences = activity.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+            preferences.edit().putString("city", "مدينة محفوظة من جلسة أخرى").apply();
+
+            tapText(activity, "حفظ");
+            AppSettings persisted = new AppSettings(activity);
+            assertTrue(persisted.use24Hour);
+            assertEquals("مدينة محفوظة من جلسة أخرى", persisted.city);
+
+            activity.openTab(0);
+            tapText(activity, "العصر");
+            tapText(activity, "+");
+            tapText(activity, "حفظ");
+            AppSettings afterPrayerEdit = new AppSettings(activity);
+            assertEquals(1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
+            assertEquals("مدينة محفوظة من جلسة أخرى", afterPrayerEdit.city);
+        }
+    }
+
+    @Test public void appearanceDigitChoiceRequiresSaveAndWorksSeparatelyFromLanguage() {
+        Context context = RuntimeEnvironment.getApplication();
+        var stored = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        try (var first = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = first.get();
+            assertEquals(AppSettings.NumberStyle.SYSTEM, activity.settings.numberStyle);
+            assertEquals("\u2066٨:٠٥\u00a0ص\u2069", activity.clockTime(8, 5));
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.settings_appearance));
+            assertNotNull(findText(content(activity), activity.getString(R.string.number_style_phone)));
+            tapText(activity, activity.getString(R.string.number_style_title));
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(),
+                    activity.getString(R.string.number_style_english));
+            assertEquals(AppSettings.NumberStyle.ENGLISH, activity.settings.numberStyle);
+            assertNull(stored.getString(AppSettings.NUMBER_STYLE_KEY, null));
+            assertFixedSave(activity);
+            tapText(activity, "حفظ");
+            idle();
+            assertEquals("ENGLISH", stored.getString(AppSettings.NUMBER_STYLE_KEY, null));
+        }
+
+        try (var second = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = second.get();
+            assertFalse(activity.settings.english);
+            assertEquals("latn", activity.getResources().getConfiguration().getLocales().get(0).getUnicodeLocaleType("nu"));
+            assertEquals("\u20668:05\u00a0ص\u2069", activity.clockTime(8, 5));
+            assertNotNull(findText(content(activity), activity.time(activity.settings.prayerTimes(activity.today()).get(FAJR))));
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.settings_appearance));
+            tapText(activity, activity.getString(R.string.number_style_title));
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(),
+                    activity.getString(R.string.number_style_arabic));
+            tapText(activity, "اللغة");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "English");
+            tapText(activity, "حفظ");
+            idle();
+        }
+
+        try (var third = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = third.get();
+            assertEquals(AppSettings.NumberStyle.ARABIC, activity.settings.numberStyle);
+            assertTrue(activity.settings.english);
+            assertEquals("arab", activity.getResources().getConfiguration().getLocales().get(0).getUnicodeLocaleType("nu"));
+            assertEquals("٨:٠٥\u00a0AM", activity.clockTime(8, 5));
+            assertNotNull(findText(content(activity), activity.time(activity.settings.prayerTimes(activity.today()).get(FAJR))));
+        }
+    }
+
+    @Test public void discardingVoiceRemovalLeavesTheSavedRecordingAndItsFile() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        File folder = new File(context.getFilesDir(), "prayer_voices");
+        Files.createDirectories(folder.toPath());
+        File recording = new File(folder, VoiceDownloads.Source.ISAAC.file);
+        Files.write(recording.toPath(), new byte[]{1, 2, 3});
+        String path = Uri.fromFile(recording).toString();
+        String name = "تسجيل للاختبار";
+        AppSettings settings = new AppSettings(context);
+        settings.voices.put(path, name);
+        settings.adhanUri = path;
+        settings.save();
+
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "كل الصلوات");
+            tapText(activity, "تسجيل الأذان");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "اختيار تسجيل محفوظ");
+            AlertDialog library = ShadowAlertDialog.getLatestAlertDialog();
+            ListView recordings = (ListView) findView(library.getWindow().getDecorView(), ListView.class::isInstance);
+            selectChoice(recordings, name);
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            idle();
+            assertFalse(activity.settings.voices.containsKey(path));
+            assertTrue(recording.isFile());
+
+            activity.onBackPressed();
+            AlertDialog discard = ShadowAlertDialog.getLatestAlertDialog();
+            tapText(discard.getWindow().getDecorView(), "تجاهل التغييرات");
+            idle();
+            assertEquals(path, new AppSettings(context).adhanUri);
+            assertEquals(name, activity.settings.voices.get(path));
+            assertTrue(recording.isFile());
+        } finally {
+            Files.deleteIfExists(recording.toPath());
+        }
+    }
+
+    @Test public void lockChangesOnlyOnSaveAndStillAllowsPreview() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "قفل الإعدادات");
+            tapText(activity, "قفل الإعدادات");
+            assertFalse(new AppSettings(activity).settingsLocked);
+            assertFixedSave(activity);
+            tapText(activity, "حفظ");
+            assertTrue(new AppSettings(activity).settingsLocked);
+            activity.openTab(0);
+            tapText(activity, "الفجر");
+            assertDisabledOption(activity, "مستوى صوت الأذان");
+            assertNull(findText(content(activity), "+"));
+            assertNull(findText(content(activity), "حفظ"));
+        }
+    }
+
+    private static void tapText(MainActivity activity, String label) {
+        tapText(content(activity), label);
+    }
+
+    private static void tapText(View root, String label) {
+        View action = findAction(root, label);
+        assertNotNull(label, action);
+        assertTrue(label, action.performClick());
+    }
+
+    private static View content(MainActivity activity) {
+        return activity.findViewById(android.R.id.content);
+    }
+
+    private static void idle() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static void assertDisabledOption(MainActivity activity, String label) {
+        TextView title = (TextView) findText(content(activity), label);
+        assertNotNull(label, title);
+        View row = (View) title.getParent().getParent();
+        assertFalse(label, row.isEnabled());
+        assertFalse(label, row.isClickable());
+        assertEquals(label, Ui.SUB, title.getCurrentTextColor());
+    }
+
+    private static void assertFixedSave(MainActivity activity) {
+        View save = findText(content(activity), activity.getString(R.string.settings_save));
+        assertNotNull(save);
+        assertTrue(save.isShown());
+        for (View parent = save; parent != null; parent = parent.getParent() instanceof View view ? view : null) {
+            assertFalse(parent instanceof ScrollView);
+        }
+    }
+
+    private static void assertNoVisibleSave(MainActivity activity) {
+        View save = findText(content(activity), activity.getString(R.string.settings_save));
+        assertTrue(save == null || !save.isShown());
+    }
+
+    private static void assertInlineSave(MainActivity activity) {
+        View save = findText(content(activity), activity.getString(R.string.settings_save));
+        View caption = findText(content(activity), activity.getString(R.string.prayer_adhan_time));
+        assertNotNull(save);
+        assertNotNull(caption);
+        assertSame(caption.getParent(), save.getParent());
+        assertTrue(save.isShown());
+    }
+
+    private static String centeredAdhanTime(MainActivity activity) {
+        View caption = findText(content(activity), activity.getString(R.string.prayer_adhan_time));
+        assertNotNull(caption);
+        ViewGroup card = (ViewGroup) caption.getParent();
+        return ((TextView) card.getChildAt(card.indexOfChild(caption) + 1)).getText().toString();
+    }
+
+    private static void tapDiscardChoice(MainActivity activity, int buttonText) {
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        View content = dialog.getWindow().getDecorView();
+        assertNotNull(findText(content, activity.getString(R.string.settings_unsaved)));
+        tapText(content, activity.getString(buttonText));
+        idle();
+    }
+
+    private static void selectChoice(ListView choices, String label) {
+        assertNotNull(label, choices);
+        for (int index = 0; index < choices.getCount(); index++) {
+            if (label.equals(choices.getItemAtPosition(index))) {
+                assertTrue(label, choices.performItemClick(null, index, choices.getItemIdAtPosition(index)));
+                return;
+            }
+        }
+        throw new AssertionError("Missing choice " + label);
+    }
+
+    private static View findAction(View view, String label) {
+        View text = findView(view, child -> child instanceof TextView candidate
+            && label.contentEquals(candidate.getText()) && clickableParent(candidate) != null);
+        return text != null ? clickableParent(text) : null;
+    }
+
+    private static View clickableParent(View view) {
+        for (View parent = view; parent != null; parent = parent.getParent() instanceof View next ? next : null) {
+            if (parent.isEnabled() && parent.isClickable()) return parent;
+        }
+        return null;
+    }
+
+    private static View findText(View view, String value) {
+        return findView(view, child -> child instanceof TextView text && value.contentEquals(text.getText()));
+    }
+
+    private static View findView(View view, Predicate<View> matcher) {
+        if (matcher.test(view)) return view;
+        if (view instanceof ViewGroup group) {
+            for (int index = 0; index < group.getChildCount(); index++) {
+                View match = findView(group.getChildAt(index), matcher);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private static EditText findEditor(View view) {
+        return (EditText) findView(view, EditText.class::isInstance);
+    }
+}

@@ -1,0 +1,692 @@
+اليوم	Today
+التقويم	Calendar
+التذكيرات	Reminders
+الإعدادات	Settings
+يمكنك اختيار المدينة يدويًا	You can choose a city manually
+مواقيت الصلاة	Prayer times
+الموقع،\s	Location, \s
+صلوات اليوم	Today's prayers
+تتضمن مواقيت هذا اليوم تقديرًا للظروف القطبية.	Today's times include a polar-region estimate.
+القبلة	Qibla
+الأذكار	Remembrance
+متابعة الصلاة	Prayer log
+الهلال والقمر	Moon and crescent
+المناسبات القادمة	Upcoming occasions
+تفعيل إشعارات الصلاة	Enable prayer notifications
+السماح بالتنبيهات في وقتها	Allow exact alarms
+منتصف الليل\s\s	Midnight\s\s
+الثلث الأخير\s\s	Last third\s\s
+بدء الصيام\s\s	Fast begins\s\s
+الإفطار\s\s	Iftar\s\s
+الصلاة القادمة	Next prayer
+الموعد غير متاح	Time unavailable
+موعد الأذان\s\s	Adhan time\s\s
+\s\s•\s\sغدًا	\s\s•\s\sTomorrow
+القادمة	Next
+\n\nالأذان\s\s	\n\nAdhan\s\s
+\nالتنبيه المبكر\s\s	\nEarly alert\s\s
+\nالإقامة\s\s	\nIqama\s\s
+تم	Done
+مشاركة مواقيت الصلاة	Share prayer times
+\sهـ	\sAH
+اللغة	Language
+الموقع والحساب	Location and calculation
+المدينة	City
+طريقة حساب المواقيت	Prayer calculation method
+زوايا الفجر والعشاء والمغرب	Fajr, Isha and Maghrib angles
+حساب صلاة العصر	Asr calculation
+حنفي • ظلّان	Hanafi · Two shadows
+المعتاد • ظلّ واحد	Standard · One shadow
+ظلّ واحد • الجمهور	One shadow · Standard
+ظلّان • الحنفي	Two shadows · Hanafi
+خطوط العرض العالية	High latitudes
+تعديل دقائق المواقيت	Adjust prayer times
+تقديم أو تأخير كل موعد	Move each time earlier or later
+التقويم الهجري	Hijri calendar
+ضبط اليوم الهجري	Adjust Hijri date
+\sيوم	\sday(s)
+يمكنك مطابقة إعلان بداية الشهر بإزاحة حتى ثلاثة أيام.	Shift the date by up to three days to match the start announced locally.
+منتصف الليل والثلث الأخير	Midnight and last third
+المظهر الداكن	Dark appearance
+تنبيهات الصلاة	Prayer alerts
+السماح بالإشعارات	Allow notifications
+مطلوب لإظهار التنبيهات	Required to show alerts
+السماح بالتنبيه الدقيق	Allow exact alarms
+يمكن للنظام تأخير التنبيهات عند غياب هذا الإذن	Android may delay alerts without this permission
+تنبيه قبل الصلاة	Alert before prayer
+التنبيه المبكر الافتراضي	Default early alert
+\sدقيقة قبل الأذان	\smin before adhan
+هذا الوقت يُستخدم عند عدم تخصيص الصلاة.	Used when a prayer has no custom setting.
+الأذان عند دخول الوقت	Alert at prayer time
+نغمة التنبيه الافتراضية	Default alert tone
+مكتبة أصوات الأذان	Adhan sound library
+التسجيل المدمج	Built-in recording
+صوت مخصص	Custom sound
+شاشة الأذان عند قفل الهاتف	Adhan screen on the lock screen
+السماح بعرض شاشة الأذان	Allow the adhan screen
+يعرض Android إشعارًا عند غياب الإذن	Android shows a notification when access is off
+تنبيه الإقامة	Iqama alert
+الإقامة الافتراضية	Default iqama delay
+\sدقيقة بعد الأذان	\smin after adhan
+اضبط المدة لتطابق إقامة مسجدك.	Set the delay to match your mosque.
+تخصيص تنبيهات كل صلاة	Per-prayer alert settings
+النغمة والتنبيه المبكر والإقامة	Tone, early alert and iqama
+تنبيه الشروق	Sunrise alarm
+موعد تنبيه الشروق	Sunrise alarm time
+\sدقيقة قبله	\smin beforehand
+دقائق قبل الشروق	Minutes before sunrise
+ضع ٠ للتنبيه عند الشروق.	Use 0 to alert at sunrise.
+تنبيه السحور	Suhoor alarm
+موعد تنبيه السحور	Suhoor alarm time
+\sدقيقة قبل الفجر	\smin before Fajr
+دقائق قبل الفجر	Minutes before Fajr
+يعمل في رمضان وأيام الصيام المفعّلة.	Works during Ramadan and on enabled fasting days.
+أيام الصيام	Fasting days
+الاثنين والخميس	Mondays and Thursdays
+الأيام البيض	White days
+عرفة وتاسوعاء وعاشوراء	Arafah, Tasua and Ashura
+ساعة التذكير مساء اليوم السابق	Reminder hour the evening before
+اختر الساعة بنظام ٢٤ ساعة.	Enter the hour in 24-hour format.
+الصامت التلقائي	Automatic silence
+صلاحية عدم الإزعاج	Do Not Disturb access
+مسموح	Allowed
+فعّلها ليعمل الصامت تلقائيًا	Enable to silence the phone automatically
+أوقف صوت الأذان عند قلب الهاتف	Silence the adhan by flipping the phone
+الفجر	Fajr
+الشروق	Sunrise
+الظهر	Dhuhr
+العصر	Asr
+المغرب	Maghrib
+العشاء	Isha
+صلاة الجمعة	Friday prayer
+موعد الجمعة	Friday prayer time
+وقت صلاة الظهر	Dhuhr time
+التراويح في رمضان	Tarawih during Ramadan
+بداية التراويح	Start of Tarawih
+\sدقيقة بعد العشاء	\smin after Isha
+يُحسب الموعد من وقت أذان العشاء.	Calculated from the Isha adhan time.
+مدة صامت التراويح	Tarawih silence duration
+\sدقيقة	\smin
+اضبط المدة التقريبية لصلاة مسجدك.	Set the approximate duration at your mosque.
+بدء الصامت قبل الصلاة	Silence starts before prayer
+إذا بدأ الصامت عند الأذان، يبقى الأذان والإقامة مكتومَين أثناءه.	Adhan and iqama are muted while the quiet period is active.
+إنهاء الصامت بعد الأذان	Silence ends after adhan
+تُستعاد حالة الصوت بعد نهاية نوافذ الصامت المتداخلة.	Sound is restored after all overlapping quiet periods end.
+يُستخدم وضع «عدم الإزعاج» أثناء الصلاة. تظل تنبيهات التطبيق مرئية حين يُكتم صوتها.	Do Not Disturb runs during prayer. Prayer alerts stay visible while muted.
+موقع مواقيت الصلاة	Prayer location
+البحث عن مدينة	Find a city
+استخدام موقع الهاتف	Use phone location
+إدخال الإحداثيات يدويًا	Enter coordinates manually
+المدن المحفوظة	Saved places
+حفظ الموقع الحالي	Save current location
+إغلاق	Close
+احفظ موقعًا أولًا ليظهر هنا	Save a location to see it here
+استخدام	Use
+إلغاء	Cancel
+إزالة	Remove
+اسم الموقع المحفوظ	Saved location name
+حفظ	Save
+أدخل اسمًا للموقع	Enter a location name
+تم حفظ الموقع	Location saved
+اختيار المدينة	Choose city
+اختيار التقويم الهجري	Choose Hijri calendar
+بحث	Search
+اسم الموقع	Location name
+خط العرض	Latitude
+خط الطول	Longitude
+المنطقة الزمنية	Time zone
+موقع مخصص	Custom location
+أدخل خط عرض بين −٩٠ و٩٠	Enter a latitude between −90 and 90
+أدخل خط طول بين −١٨٠ و١٨٠	Enter a longitude between −180 and 180
+تحقق من كتابة الإحداثيات	Check the coordinates
+جارٍ تحديد الموقع…	Locating…
+تعذّر تحديد الموقع. جرّب تفعيل GPS أو اختر المدينة يدويًا.	Location unavailable. Turn on GPS or choose a city manually.
+فعّل خدمة الموقع أو اختر مدينتك يدويًا	Turn on location or choose a city manually
+موقع الهاتف	Phone location
+منطقة غير معروفة	Unknown area
+تم تحديد الموقع وفق المنطقة الزمنية للهاتف	Location set using the phone's time zone
+افتح الإعدادات من قائمة النظام	Open Settings from the system menu
+صوت الأذان	Adhan sound
+استماع إلى الصوت المحدد	Preview the current sound
+إيقاف الاستماع	Stop preview
+إضافة ملف صوتي من الهاتف	Add an audio file from the phone
+اختيار تسجيل محفوظ	Choose a saved recording
+تنزيل أصوات	Download sounds
+استخدام التسجيل المدمج	Use the built-in recording
+تعذّر تشغيل الصوت	Unable to play sound
+لا يوجد منتقي ملفات متاح	No file picker is available
+تم اختيار ملف الأذان	Adhan file selected
+تعذّر حفظ صلاحية الملف. جرّب ملفًا محليًا آخر.	Unable to keep access to this file. Try another local file.
+أصوات متاحة للتنزيل	Sounds available to download
+تنزيل واستخدام	Download and use
+المصدر	Source
+جارٍ تجهيز التسجيل…	Preparing recording…
+تم حفظ التسجيل	Recording saved
+تعذّر تنزيل التسجيل. تحقّق من اتصال الإنترنت.	Download failed. Check your internet connection.
+أضف ملفًا صوتيًا أولًا	Add an audio file first
+التسجيلات المحفوظة	Saved recordings
+الصوت المخصص السابق	Previous custom recording
+النغمة الافتراضية	Default tone
+موعد صامت الجمعة	Friday quiet time
+مع وقت صلاة الظهر	At Dhuhr time
+في ساعة ثابتة	At a fixed time
+تعديل وقت\s	Adjust time for \s
+القيمة السالبة تقدّم الموعد. القيمة الموجبة تؤخّره.	A negative value moves the time earlier. A positive value moves it later.
+تنبيهات كل صلاة	Per-prayer alerts
+نغمة الصلاة\s\s•\s\s	Prayer tone\s\s•\s\s
+تنبيه مبكر\s\s•\s\s	Early alert\s\s•\s\s
+الإقامة\s\s•\s\s	Iqama\s\s•\s\s
+دقائق التنبيه قبل الأذان	Minutes before adhan
+دقائق الإقامة بعد الأذان	Minutes from adhan to iqama
+أدخل −١ للمدة الافتراضية أو ٠ لإيقاف التنبيه المبكر لهذه الصلاة.	Use −1 for the default or 0 to turn off this prayer's early alert.
+أدخل −١ للمدة الافتراضية أو −٢ لإيقاف الإقامة لهذه الصلاة.	Use −1 for the default or −2 to turn off this prayer's iqama alert.
+متوقف	Off
+الافتراضي\s(	Default (
+زاوية الفجر	Fajr angle
+زاوية العشاء	Isha angle
+زاوية المغرب	Maghrib angle
+أدخل درجات تحت الأفق. اترك المغرب عند ٠ لاستخدام وقت الغروب.	Enter degrees below the horizon. Use 0 for Maghrib at sunset.
+زوايا الحساب المخصص	Custom calculation angles
+الفجر والعشاء بين ١ و٣٠°، والمغرب أصغر من العشاء	Fajr and Isha must be 1–30°. Maghrib must be less than Isha.
+أدخل عددًا من\s	Enter a number from \s
+\sإلى\s	\sto\s
+الأذان بصوت Adam-synagda والإقامة من تسجيل Aishatu98، بترخيص CC0.	Adhan by Adam-synagda and iqama by Aishatu98, licensed CC0.
+الأحد	Sun
+الاثنين	Mon
+الثلاثاء	Tue
+الأربعاء	Wed
+الخميس	Thu
+الجمعة	Fri
+السبت	Sat
+هجري	Hijri
+ميلادي	Gregorian
+الشهر السابق	Previous month
+الشهر التالي	Next month
+مشاركة الشهر	Share month
+إضافة تذكير لهذا اليوم	Add reminder for this day
+المواقيت	Timetable
+المناسبات	Occasions
+أسبوع	Week
+شهر	Month
+الفترة السابقة	Previous period
+الفترة التالية	Next period
+مشاركة الجدول	Share timetable
+التاريخ	Date
+، اليوم	, today
+إضافة تذكير	Add reminder
+تفعيل إشعارات التذكير	Enable reminder notifications
+لا توجد تذكيرات بعد	No reminders yet
+اختر الموعد والتقويم والتكرار لكل تذكير.	Choose the date, calendar and repetition for each reminder.
+لا يوجد موعد قادم	No upcoming occurrence
+التالي\s\s•\s\s	Next\s\s•\s\s
+تعديل	Edit
+حذف	Delete
+حذف التذكير؟	Delete reminder?
+عنوان التذكير	Reminder title
+تقويم التذكير	Reminder calendar
+تقويم التطبيق\s\s•\s\s	App calendar\s\s•\s\s
+تاريخ البدء	Start date
+رقم اليوم	Day
+السنة	Year
+وقت التذكير\s\s•\s\s	Reminder time\s\s•\s\s
+التكرار	Repeat
+تتخطى التذكيرات الأيام غير الموجودة، مثل ٣١ في شهرٍ أقصر.	Reminders skip dates that do not exist, such as the 31st of a shorter month.
+تعديل التذكير	Edit reminder
+أدخل عنوان التذكير	Enter a reminder title
+اختر سنة بين ١٣٠٠ و١٦٠٠	Choose a year from 1300 to 1600 AH
+اختر سنة بين ١٩٠٠ و٢٢٠٠	Choose a year from 1900 to 2200
+هذا اليوم غير موجود في الشهر المختار	That day does not exist in the selected month
+اختر تاريخًا ووقتًا في المستقبل	Choose a future date and time
+تم حفظ التذكير	Reminder saved
+سيد الاستغفار	Prayer for forgiveness
+الحفظ	Protection
+دعاء الصباح	Morning supplication
+دعاء المساء	Evening supplication
+الاستغفار	Seeking forgiveness
+الدعاء بعد السلام	Supplication after the closing greeting
+خاتمة التسبيح	Closing remembrance
+عند وضع الرأس للنوم	When lying down to sleep
+دعاء الوقاية	Prayer for protection
+التسبيح قبل النوم	Remembrance before sleep
+الصباح	Morning
+المساء	Evening
+بعد الصلاة	After prayer
+قبل النوم	Before sleep
+الأذكار اليومية	Daily remembrance
+عودة	Back
+التكرار\s\s	Repeat\s\s
+أ−	A−
+تصغير خط الأذكار	Decrease remembrance text size
+أ+	A+
+تكبير خط الأذكار	Increase remembrance text size
+إخفاء النطق والمعنى	Hide pronunciation and meaning
+النطق والمعنى بالإنجليزية	Show pronunciation and meaning
+رصد الهلال	Crescent sighting
+الأطوار اليومية	Daily phases
+الجزء المضاء\s\s	Illuminated\s\s
+رصد الهلال في\s	Crescent sighting in \s
+إمكان الرؤية بمعيار عودة	Visibility by the Odeh criterion
+غروب الشمس	Sunset
+غروب القمر	Moonset
+أفضل وقت للرصد	Best viewing time
+الارتفاع والاستطالة	Altitude and elongation
+الاقتران السابق	Previous conjunction
+الاقتران القادم	Next conjunction
+الشفق المسائي	Evening twilight
+نهاية الشفق المدني	End of civil twilight
+نهاية الشفق البحري	End of nautical twilight
+نهاية الشفق الفلكي	End of astronomical twilight
+تقدير فلكي حسب إحداثيات المدينة. تؤثر الأحوال الجوية في الرصد الفعلي.	Astronomical estimate for the city coordinates. Weather affects actual visibility.
+أطوار القمر خلال الشهر	Moon phases this month
+محاق	New moon
+هلال متزايد	Waxing crescent
+التربيع الأول	First quarter
+أحدب متزايد	Waxing gibbous
+بدر	Full moon
+أحدب متناقص	Waning gibbous
+التربيع الأخير	Last quarter
+هلال متناقص	Waning crescent
+رؤية ممكنة بالعين المجردة	Visible to the unaided eye
+ممكنة بالمنظار وقد تُرى بالعين	Optical aid likely, unaided sighting possible
+ممكنة بأداة بصرية	Visible with optical aid
+غير مرجحة حتى بأداة بصرية	Unlikely even with optical aid
+الاقتران لم يحدث عند الغروب	Conjunction had not occurred by sunset
+القمر تحت الأفق عند الغروب	Moon below the horizon at sunset
+هذا اليوم خارج فترة رصد الهلال الجديد	Outside the new crescent viewing window
+لا تتوفر ظروف غروب مناسبة لحساب الرؤية	Sunset conditions do not support an estimate
+الشمال	North
+الشمال الشرقي	Northeast
+الشرق	East
+الجنوب الشرقي	Southeast
+الجنوب	South
+الجنوب الغربي	Southwest
+الغرب	West
+الشمال الغربي	Northwest
+شمال	N
+شرق	E
+جنوب	S
+غرب	W
+رجوع	Back
+اتجاه القبلة	Qibla direction
+يتعذّر تحديد اتجاه واحد للقبلة من هذه الإحداثيات.	A single Qibla bearing cannot be determined for these coordinates.
+اختر مدينتك أو موقعك في الإعدادات لحساب اتجاه القبلة.	Choose a city or location in Settings to calculate the Qibla direction.
+%d° من الشمال الحقيقي	%d° from true north
+جارٍ البحث عن حساس البوصلة…	Looking for compass sensor…
+ضع الهاتف أفقيًا وأبعده عن المعادن. تعتمد زاوية القبلة على الموقع المحدد في التطبيق.	Hold the phone flat and away from metal. The bearing uses the selected location.
+حساس البوصلة غير متاح. الرسم ثابت والشمال في الأعلى.	No compass sensor. The dial is fixed with north at the top.
+ضع الهاتف أفقيًا لقراءة اتجاه القبلة.	Hold the phone flat to read the Qibla direction.
+حرّك الهاتف على شكل رقم ٨ لمعايرة البوصلة.	Move the phone in a figure eight to calibrate the compass.
+أعلى الهاتف يشير إلى القبلة.	The top of the phone is pointing toward the Qibla.
+أدر الهاتف %d° نحو %s.	Turn the phone %d° to the %s.
+اليمين	right
+اليسار	left
+التسبيح	Remembrance counter
+أذكار الصباح والمساء والنوم	Morning, evening and bedtime remembrance
+أذكار بعد الصلاة	Remembrance after prayer
+اضغط على الذكر لإضافة مرة.	Tap a phrase to count it once.
+تمام المائة\nلا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير.	To complete one hundred\nلا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير.
+صحيح مسلم ٥٩٧	Sahih Muslim 597
+صحيح مسلم ٥٩١	Sahih Muslim 591
+صحيح البخاري ٦٣٠٦	Sahih al-Bukhari 6306
+صحيح البخاري ٦٣٢٥	Sahih al-Bukhari 6325
+صحيح البخاري ٥٣٦١	Sahih al-Bukhari 5361
+الترمذي ٣٣٨٨	At-Tirmidhi 3388
+أبو داود ٥٠٦٨	Abu Dawud 5068
+أبو داود ٥٠٤٥	Abu Dawud 5045
+بدء جلسة جديدة	Start a new session
+ستعود عدادات أذكار الصلاة إلى الصفر.	This resets the after-prayer counters.
+عداد حر	Free counter
+زيادة العدد	Count once
+تصفير العداد	Reset counter
+سيعود العداد الحر إلى الصفر.	This sets the free counter back to zero.
+مصدر الذكر	Remembrance source
+صحيح مسلم، كتاب المساجد ومواضع الصلاة، الحديث ٥٩٧.	Sahih Muslim, Book of Mosques and Places of Prayer, hadith 597.
+حسنًا	OK
+تصفير	Reset
+%d من %d	%d of %d
+سجل الصلاة	Prayer log
+السابق	Previous
+اختر يومًا	Choose a date
+التالي	Next
+سجّل الصلوات التي أديتها	Mark your completed prayers
+اختيار	Select
+الظهر / الجمعة	Dhuhr / Friday prayer
+%d من %d صلوات	%d of %d prayers
+معاينة الأذان	Adhan preview
+تشغيل صوت الأذان	Playing adhan
+معاينة صوت الصلاة	Prayer sound preview
+تشغيل صوت التنبيه	Playing alert sound
+الأذان	Adhan
+الإقامة	Iqama
+تشغيل صوت الصلاة	Prayer audio playback
+تنبيهات الصلاة الصامتة	Silent prayer alerts
+التنبيه المبكر	Early alert
+السحور والشروق	Suhoor and sunrise
+شاشة الأذان	Adhan screen
+\sفي\s	\sin\s
+اقترب موعد صلاة\s	Upcoming prayer: \s
+أذان\s	Adhan: \s
+\sالساعة\s	\sat\s
+موعد صلاة\s	Prayer time: \s
+إقامة صلاة\s	Iqama: \s
+الإقامة حسب المدة التي اخترتها، الساعة\s	Iqama based on your settings, at \s
+شروق الشمس الساعة\s	Sunrise at \s
+تذكير بصيام الغد	Fasting reminder for tomorrow
+وقت السحور	Suhoor time
+الفجر الساعة\s	Fajr at \s
+تذكير	Reminder
+\sهـ •\s	\sAH •\s
+إيقاف الصوت	Stop sound
+أوقات الصلاة\s\s•\s\s	Prayer times\s\s•\s\s
+الإقامة القادمة	Next iqama
+ساعة الهاتف	Phone clock
+رأس السنة الهجرية	Islamic New Year
+عاشوراء	Ashura
+بداية رمضان	Start of Ramadan
+عيد الفطر	Eid al-Fitr
+يوم عرفة	Day of Arafah
+عيد الأضحى	Eid al-Adha
+تاسوعاء	Tasua
+عرفة لغير الحاج	Arafah fast for those not performing Hajj
+صيام الاثنين	Monday fasting
+صيام الخميس	Thursday fasting
+مرة واحدة	Once
+كل يوم	Daily
+كل أسبوع	Weekly
+كل شهر	Monthly
+كل عام	Yearly
+إعداد التطبيق	App default
+أذان	Adhan
+تكبير	Takbir
+نغمة النظام	System sound
+إشعار صامت	Silent notification
+إيقاف	Off
+بغداد	Baghdad
+مكة المكرمة	Makkah
+المدينة المنورة	Madinah
+الرياض	Riyadh
+جدة	Jeddah
+دبي	Dubai
+القاهرة	Cairo
+لندن	London
+عمّان	Amman
+إسطنبول	Istanbul
+الكويت	Kuwait
+الدوحة	Doha
+محرم	Muharram
+صفر	Safar
+ربيع الأول	Rabi I
+ربيع الآخر	Rabi II
+جمادى الأولى	Jumada I
+جمادى الآخرة	Jumada II
+رجب	Rajab
+شعبان	Shaban
+رمضان	Ramadan
+شوال	Shawwal
+ذو القعدة	Dhu al-Qidah
+ذو الحجة	Dhu al-Hijjah
+أم القرى · السعودية	Umm al-Qura · Saudi Arabia
+رابطة العالم الإسلامي	Muslim World League
+لجنة تحرّي الهلال العالمية	Moonsighting Committee Worldwide
+تنسيق الساعة	Time format
+١٢ ساعة	12-hour
+٢٤ ساعة	24-hour
+قفل الإعدادات	Lock settings
+فتح قفل الإعدادات	Unlock settings
+فتح القفل	Unlock
+هل تريد السماح بتغيير الإعدادات؟	Allow changes to settings?
+الإعدادات مقفلة. يمكنك معاينتها، وافتح القفل لتغييرها.	Settings are locked. You can view them and unlock them to make changes.
+افتح قفل الإعدادات لتغيير الموقع.	Unlock settings to change the location.
+إعدادات الصلوات	Prayer settings
+كل الصلوات	All prayers
+الإعدادات العامة للمواقيت والتنبيهات والصامت	Shared prayer times, alerts and quiet mode
+إعدادات كل الصلوات	Use shared settings
+تتبع الصلوات الخمس الإعدادات العامة	All five prayers follow the shared settings
+إعدادات مخصصة	Allow custom settings
+مفعّل	Enabled
+مفعّل لهذه الصلاة	Enabled for this prayer
+متوقف لهذه الصلاة	Off for this prayer
+خصص أي خيار لصلاة منفردة أو اربطه بالإعدادات العامة	Customize each prayer or link individual settings to the shared ones
+مخصصة	Custom
+محدد	Selected
+غير محدد	Unselected
+الإعدادات العامة	Shared settings
+رجوع إلى الإعدادات	Back to settings
+تتبع هذه الصلاة الإعدادات العامة. يمكنك تقديم موعدها أو تأخيره.	This prayer follows the shared settings. You can adjust its time.
+اختر الإعدادات العامة لأي خيار تريد أن يتحدّث تلقائيًا.	Choose Shared settings for any option you want to update automatically.
+موعد الصلاة اليوم	Today's prayer time
+وقت الشروق	Sunrise time
+تعديل وقت الشروق	Adjust sunrise time
+تعديل وقت كل الصلوات	Adjust all prayer times
+تقديم أو تأخير الموعد	Adjust prayer time
+قدّم الموعد دقيقة	Move the time one minute earlier
+أخّر الموعد دقيقة	Move the time one minute later
+نغمة الأذان	Adhan tone
+تسجيل الأذان	Adhan recording
+التنبيه المبكر والإقامة	Early alert and iqama
+تفعيل الصامت التلقائي	Enable automatic quiet mode
+تعيين قيمة مخصصة	Set a custom value
+الإشعارات والأذونات	Notifications and permissions
+صامت الصلوات اليومية	Daily prayer quiet mode
+اضبطه من إعدادات كل الصلوات أو من صفحة الصلاة	Set this for all prayers or from an individual prayer page
+بدء الصامت قبل الجمعة	Start quiet mode before Friday prayer
+إنهاء الصامت بعد موعد الجمعة	End quiet mode after Friday prayer time
+بدء الصامت قبل التراويح	Start quiet mode before Tarawih
+اختر المدة بالدقائق.	Choose a duration in minutes.
+إضافة إلى التعديل العام	In addition to the shared adjustment
+الإصدار	Version
+تُحسب المواقيت والتواريخ على جهازك. يعتمد التقويم السعودي على بيانات أم القرى. التقويمات المحلية المحسوبة قد تختلف عن إعلان الرؤية.	Prayer times and dates are calculated on your device. The Saudi calendar uses Umm al-Qura data. Local estimates can differ from official moon-sighting announcements.
+الجمعية الإسلامية لأمريكا الشمالية	Islamic Society of North America
+الهيئة المصرية العامة للمساحة	Egyptian General Authority of Survey
+جامعة العلوم الإسلامية · كراتشي	University of Islamic Sciences · Karachi
+قطر	Qatar
+منطقة الخليج	Gulf region
+دبي · حساب تقريبي	Dubai · Approximate
+الأردن	Jordan
+تركيا · تقريب ديانت	Turkey · Diyanet approximation
+معهد الجيوفيزياء · طهران	Institute of Geophysics · Tehran
+الطريقة الجعفرية · قم	Jafari · Qom
+الجزائر	Algeria
+تونس	Tunisia
+مسلمو فرنسا	Muslims of France
+الإدارة الروحية لمسلمي روسيا	Spiritual Administration of Muslims of Russia
+الجالية الإسلامية · لشبونة	Islamic Community · Lisbon
+ماليزيا · جاكيم	Malaysia · JAKIM
+وزارة الشؤون الدينية · إندونيسيا	Ministry of Religious Affairs · Indonesia
+المجلس الإسلامي · سنغافورة	Islamic Religious Council · Singapore
+زوايا مخصصة	Custom angles
+نصف الليل	Middle of the night
+سبع الليل	One seventh of the night
+النسبة حسب زاوية الشفق	Angle-based portion
+السعودية · أم القرى	Saudi Arabia · Umm al-Qura
+محاكاة فلكية عامة	Astronomical calculation
+الحساب الهجري الجدولي	Tabular Islamic calendar
+تقويم أم القرى المدني المدمج في أندرويد. قد يختلف إعلان ثبوت الهلال.	The civil Umm al-Qura calendar included in Android. Official sightings may differ.
+محاكاة للحركة القمرية دون ربطها ببلد محدد.	Lunar motion calculation without a specific country.
+حساب هجري دوري بالشهور ذات ٢٩ أو ٣٠ يومًا.	A recurring cycle of 29- or 30-day months.
+تقدير لإمكان رؤية الهلال قرب العاصمة. قد يختلف عن إعلان البلد.	An estimate of crescent visibility near the capital. Official dates may differ.
+أذان Aishatu98	Aishatu98 adhan
+أذان Isaacayodele32	Isaacayodele32 adhan
+إشعار الصلاة القادمة	Next prayer status
+إشعار مستمر للصلاة القادمة	Ongoing next-prayer notification
+\nمضى منذ الأذان\s\s	\nSince adhan\s\s
+الأيام البيض في الشهر	White days this month
+صوت التكبير	Takbir audio
+مستوى صوت الأذان	Adhan volume
+تُطبّق هذه النسبة ضمن مستوى صوت التنبيهات الذي اخترته للهاتف.	This scales the phone's alarm volume for the app's audio.
+تصاعد صوت الأذان	Adhan fade-in
+\sثانية	\ssec
+أدخل ٠ لبدء الأذان بالمستوى المحدد.	Use 0 to start at the selected volume.
+اختر −١ للمستوى الافتراضي، أو نسبة من ١ إلى ١٠٠.	Enter −1 for the default or a value from 1 to 100.
+العراق	Iraq
+البصرة	Basra
+الموصل	Mosul
+أربيل	Erbil
+النجف	Najaf
+كربلاء	Karbala
+السليمانية	Sulaymaniyah
+كركوك	Kirkuk
+الرمادي	Ramadi
+الناصرية	Nasiriyah
+الحلة	Hillah
+دهوك	Duhok
+السعودية	Saudi Arabia
+الدمام	Dammam
+تبوك	Tabuk
+أبها	Abha
+جازان	Jazan
+مصر	Egypt
+الإسكندرية	Alexandria
+أسوان	Aswan
+فلسطين	Palestine
+القدس	Jerusalem
+رام الله	Ramallah
+غزة	Gaza
+بيروت	Beirut
+لبنان	Lebanon
+دمشق	Damascus
+سوريا	Syria
+حلب	Aleppo
+البحرين	Bahrain
+المنامة	Manama
+الإمارات	United Arab Emirates
+أبوظبي	Abu Dhabi
+مسقط	Muscat
+عُمان	Oman
+صنعاء	Sanaa
+اليمن	Yemen
+عدن	Aden
+طرابلس	Tripoli
+ليبيا	Libya
+الجزائر العاصمة	Algiers
+وهران	Oran
+الرباط	Rabat
+الدار البيضاء	Casablanca
+نواكشوط	Nouakchott
+موريتانيا	Mauritania
+الخرطوم	Khartoum
+السودان	Sudan
+مقديشو	Mogadishu
+الصومال	Somalia
+جيبوتي	Djibouti
+موروني	Moroni
+جزر القمر	Comoros
+داكار	Dakar
+السنغال	Senegal
+أبوجا	Abuja
+نيجيريا	Nigeria
+كيب تاون	Cape Town
+جنوب أفريقيا	South Africa
+تركيا	Turkey
+أنقرة	Ankara
+طهران	Tehran
+إيران	Iran
+مشهد	Mashhad
+باكو	Baku
+أذربيجان	Azerbaijan
+أستانا	Astana
+كازاخستان	Kazakhstan
+طشقند	Tashkent
+أوزبكستان	Uzbekistan
+كابل	Kabul
+أفغانستان	Afghanistan
+كراتشي	Karachi
+باكستان	Pakistan
+إسلام آباد	Islamabad
+دكا	Dhaka
+بنغلاديش	Bangladesh
+نيودلهي	New Delhi
+الهند	India
+كوالالمبور	Kuala Lumpur
+ماليزيا	Malaysia
+جاكرتا	Jakarta
+إندونيسيا	Indonesia
+سنغافورة	Singapore
+طوكيو	Tokyo
+اليابان	Japan
+المملكة المتحدة	United Kingdom
+مانشستر	Manchester
+باريس	Paris
+فرنسا	France
+برلين	Berlin
+ألمانيا	Germany
+أمستردام	Amsterdam
+هولندا	Netherlands
+بروكسل	Brussels
+بلجيكا	Belgium
+مدريد	Madrid
+إسبانيا	Spain
+روما	Rome
+إيطاليا	Italy
+ستوكهولم	Stockholm
+السويد	Sweden
+أوسلو	Oslo
+النرويج	Norway
+ترومسو	Tromsø
+هلسنكي	Helsinki
+فنلندا	Finland
+سراييفو	Sarajevo
+البوسنة والهرسك	Bosnia and Herzegovina
+تيرانا	Tirana
+ألبانيا	Albania
+موسكو	Moscow
+روسيا	Russia
+نيويورك	New York
+الولايات المتحدة	United States
+شيكاغو	Chicago
+لوس أنجلوس	Los Angeles
+تورونتو	Toronto
+كندا	Canada
+مونتريال	Montreal
+ساو باولو	São Paulo
+البرازيل	Brazil
+سيدني	Sydney
+أستراليا	Australia
+ملبورن	Melbourne
+أوكلاند	Auckland
+نيوزيلندا	New Zealand
+صمت أوقات الصلاة	Prayer-time silence
+العين	Al Ain
+ترينيداد وتوباغو	Trinidad and Tobago
+تونس العاصمة	Tunis
+تركمانستان	Turkmenistan
+قيرغيزستان	Kyrgyzstan
+طاجيكستان	Tajikistan
+المالديف	Maldives
+بروناي	Brunei
+كوسوفو	Kosovo
+مالي	Mali
+النيجر	Niger
+تشاد	Chad
+بوركينا فاسو	Burkina Faso
+غينيا	Guinea
+سيراليون	Sierra Leone
+غامبيا	Gambia
+غينيا بيساو	Guinea-Bissau
+ساحل العاج	Côte d’Ivoire
+بنين	Benin
+توغو	Togo
+الكاميرون	Cameroon
+الغابون	Gabon
+أوغندا	Uganda
+موزمبيق	Mozambique
+غيانا	Guyana
+سورينام	Suriname
+البانيا	Albania
+أوكرانيا	Ukraine
+البرتغال	Portugal
+
+الإشعارات	Notifications
+الصلاة القادمة والأذان والتذكيرات وإعدادات شاشة القفل	Upcoming prayer, adhan, reminders and lock-screen settings
+إشعارات Android	Android notifications
+التنبيه الدقيق	Exact alarms
+عرض الصلاة والعد التنازلي على شاشة القفل	Show the prayer and countdown on the lock screen
+إعدادات قناة إشعار الصلاة القادمة	Upcoming prayer notification channel
+أيقونة الحالة والظهور على شاشة القفل	Status icon and lock-screen visibility
+يحمي Android هذا الإشعار عند مسح الكل. قد يسمح بسحبه والهاتف مفتوح، ويتحكم النظام في تفاصيل شاشة القفل.	Android keeps this notification when you clear all. Swiping may be allowed while unlocked. Android controls lock-screen details.
+تنبيهات الصلاة والتذكيرات	Prayer alerts and reminders
+الأذان والتنبيه المبكر والإقامة	Adhan, early alerts and iqama
+إعدادات كل الصلوات أو إعدادات كل صلاة	Settings for all or individual prayers
+التذكيرات الشخصية	Personal reminders
+إضافة التذكيرات وإدارتها	Add and manage reminders
+تعذّر فتح رابط المصدر	Could not open the source link

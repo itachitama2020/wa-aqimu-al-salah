@@ -1,0 +1,673 @@
+package com.awqat.masjid;
+
+import static com.awqat.masjid.DisplayFormat.*;
+import static com.awqat.masjid.L10n.tr;
+
+import static com.awqat.masjid.Ui.*;
+
+import android.Manifest;
+import android.app.NotificationManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.util.Locale;
+import java.util.Map;
+
+public final class MainActivity extends LocalizedActivity {
+    static final int NOTIFICATIONS = 11;
+    static final int LOCATION = 12;
+    static final int AUDIO = 13;
+    private static final String[] TABS = {"اليوم", "التقويم", "التذكيرات", "الإعدادات"};
+    private static final String[] SYMBOLS = {"home", "calendar", "bell", "settings"};
+
+    Ui ui;
+    AppSettings settings;
+    BackupPage backupPage;
+    private DriveBackups backups;
+    private int seenRestore;
+    private final Runnable backupObserver = this::backupChanged;
+    private SettingsPages preferences;
+    private SchedulePages schedules;
+    private LinearLayout root;
+    private ScrollView scroll;
+    private int tab;
+    private PrayerEngine.Prayer schedulePrayer;
+    private LocalDate schedulePrayerDate;
+    private int scheduleScroll;
+    private TextView countdown;
+    private LocalDate homeDate;
+    private PrayerExtras.Slot next;
+    private boolean canNotify;
+    private boolean canExact;
+    private boolean canQuiet;
+    private boolean openQuietSettings;
+    private boolean initialDark;
+    private boolean initialEnglish;
+    private AppSettings.NumberStyle initialNumberStyle;
+    private String initialNumberingSystem;
+    private OnBackInvokedCallback backCallback;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable clock = new Runnable() {
+        @Override public void run() {
+            if (tab == 0 && countdown != null) {
+                Instant now = Instant.now();
+                if (!today().equals(homeDate) || (next != null && !next.at.toInstant().isAfter(now))) {
+                    render(false);
+                }
+                updateCountdown(now);
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override protected void onCreate(Bundle state) {
+        settings = new AppSettings(this);
+        initialDark = settings.darkTheme;
+        initialEnglish = settings.english;
+        initialNumberStyle = settings.numberStyle;
+        initialNumberingSystem = DisplayFormat.numberingSystemName(initialNumberStyle);
+        if (initialDark) setTheme(R.style.AppTheme_Dark);
+        super.onCreate(state);
+        ui = new Ui(this);
+        backups = DriveBackups.get(this);
+        seenRestore = backups.restoreCount();
+        backupPage = new BackupPage(this, backups);
+        backups.observe(backupObserver);
+        preferences = new SettingsPages(this);
+        schedules = new SchedulePages(this);
+        if (state != null) {
+            tab = state.getInt("tab", 0);
+            String prayer = state.getString("schedulePrayer");
+            if (prayer != null) schedulePrayer = PrayerEngine.Prayer.valueOf(prayer);
+            if (state.containsKey("schedulePrayerDate")) {
+                schedulePrayerDate = LocalDate.ofEpochDay(state.getLong("schedulePrayerDate"));
+            }
+            scheduleScroll = state.getInt("scheduleScroll");
+            schedules.restoreState(state);
+            preferences.restoreState(state);
+        }
+        if (state == null && NotificationManager.ACTION_AUTOMATIC_ZEN_RULE.equals(getIntent().getAction())) {
+            tab = 3;
+            openQuietSettings = true;
+        }
+        render(true);
+        if (state != null) {
+            restoreScroll(state.getInt("scroll", 0));
+            preferences.reopenDraft();
+        }
+        schedules.resumeEditor();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("tab", tab);
+        state.putInt("scroll", scroll == null ? 0 : scroll.getScrollY());
+        if (schedulePrayer != null) {
+            state.putString("schedulePrayer", schedulePrayer.name());
+            if (schedulePrayerDate != null) state.putLong("schedulePrayerDate", schedulePrayerDate.toEpochDay());
+            state.putInt("scheduleScroll", scheduleScroll);
+        }
+        schedules.saveState(state);
+        preferences.saveState(state);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (initialNumberStyle == AppSettings.NumberStyle.SYSTEM &&
+                !initialNumberingSystem.equals(DisplayFormat.numberingSystemName(initialNumberStyle))) {
+            recreate();
+            return;
+        }
+        backups.resume();
+        boolean notification = notificationsAllowed();
+        boolean exact = AlertScheduler.hasExactPermission(this);
+        boolean quiet = AlertScheduler.hasQuietPermission(this);
+        if (canNotify != notification || canExact != exact || canQuiet != quiet) {
+            canNotify = notification;
+            canExact = exact;
+            canQuiet = quiet;
+            render(false);
+        }
+        refreshSchedule();
+        if (openQuietSettings) {
+            openQuietSettings = false;
+            scrollToQuietSection();
+        }
+        handler.removeCallbacks(clock);
+        handler.post(clock);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (NotificationManager.ACTION_AUTOMATIC_ZEN_RULE.equals(intent.getAction())) {
+            preferences.leaveDirectPrayer(() -> {
+                clearSchedulePrayer();
+                openTab(3);
+                scrollToQuietSection();
+            });
+        }
+    }
+
+    private void scrollToQuietSection() {
+        preferences.openNotificationSettings(() -> {
+            ScrollView target = scroll;
+            target.post(() -> target.scrollTo(0, preferences.quietSectionTop()));
+        });
+    }
+
+    @Override protected void onPause() {
+        handler.removeCallbacks(clock);
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (backups != null) backups.removeObserver(backupObserver);
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+        }
+        if (schedules != null) schedules.closeDialogs();
+        if (preferences != null) {
+            preferences.closeDialogs();
+            preferences.cancelLocation();
+        }
+        super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        if (tab == 0 && schedulePrayer == null) super.onBackPressed();
+        else navigateBack();
+    }
+
+    private void navigateBack() {
+        if (schedulePrayer != null) {
+            closeSchedulePrayer();
+            return;
+        }
+        if (tab == 3 && preferences.goBack()) return;
+        openTab(0);
+    }
+
+    private void updateBackNavigation() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        boolean handlesBack = tab != 0 || schedulePrayer != null;
+        if (handlesBack && backCallback == null) {
+            backCallback = this::navigateBack;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+        } else if (!handlesBack && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+            backCallback = null;
+        }
+    }
+
+    boolean notificationsAllowed() {
+        return PrayerNotifications.allowed(this);
+    }
+
+    void requestNotifications() {
+        if (Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            && (!getPreferences(MODE_PRIVATE).getBoolean("asked", false)
+                || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
+            return;
+        }
+        startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(code, permissions, grants);
+        if (code == LOCATION) {
+            preferences.onLocationPermissionResult();
+        } else if (code == NOTIFICATIONS) {
+            canNotify = notificationsAllowed();
+            refreshSchedule();
+            render(false);
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if ((request == BackupPage.CREATE_DOCUMENT || request == BackupPage.OPEN_DOCUMENT)
+                && result == RESULT_OK && data != null) {
+            backupPage.handleResult(request, data);
+            return;
+        }
+        if (request == AUDIO && result == RESULT_OK && data != null && data.getData() != null) {
+            preferences.importAudio(data.getData());
+        }
+    }
+
+    private void backupChanged() {
+        if (isDestroyed() || isFinishing()) return;
+        int restored = backups.restoreCount();
+        if (restored != seenRestore) {
+            seenRestore = restored;
+            preferences.endDraftForRestoredBackup();
+            recreate();
+        } else {
+            backupPage.refresh();
+        }
+    }
+
+    LocalDate today() {
+        return LocalDate.now(settings.zone());
+    }
+
+    void changed() {
+        if (tab == 3 && preferences.hasSettingsDraft()) {
+            preferences.markDraftChanged();
+            render(false);
+            return;
+        }
+        saveAndRefreshSchedule();
+        renderSavedSettings();
+    }
+
+    void applySavedSection() {
+        refreshSchedule();
+        renderSavedSettings();
+    }
+
+    private void renderSavedSettings() {
+        if (settings.darkTheme != initialDark || settings.english != initialEnglish
+                || settings.numberStyle != initialNumberStyle) recreate();
+        else render(false);
+    }
+
+    void saveAndRefreshSchedule() {
+        settings.save();
+        refreshSchedule();
+    }
+
+    void refreshSchedule() {
+        AlertScheduler.reschedule(this);
+        PrayerWidget.refresh(this);
+    }
+
+    void openTab(int target) {
+        if (target != 3 && tab == 3 && preferences.hasOpenSection()) {
+            preferences.leaveSettings(() -> openTab(target));
+            return;
+        }
+        if (schedulePrayer != null) {
+            if (target == tab) closeSchedulePrayer();
+            else preferences.leaveDirectPrayer(() -> {
+                clearSchedulePrayer();
+                openTab(target);
+            });
+            return;
+        }
+        if (target != tab) preferences.cancelLocation();
+        if (target != 3) backupPage.cancelPendingRestore();
+        tab = target;
+        render(true);
+    }
+
+    private void openSchedulePrayer(PrayerEngine.Prayer prayer, LocalDate calendarDate) {
+        scheduleScroll = scroll.getScrollY();
+        schedulePrayer = prayer;
+        schedulePrayerDate = calendarDate;
+        render(true);
+    }
+
+    private void closeSchedulePrayer() {
+        preferences.leaveDirectPrayer(() -> {
+            clearSchedulePrayer();
+            render(true);
+            restoreScroll(scheduleScroll);
+        });
+    }
+
+    private void clearSchedulePrayer() {
+        schedulePrayer = null;
+        schedulePrayerDate = null;
+    }
+
+    void render(boolean resetScroll) {
+        int savedScroll = !resetScroll && scroll != null ? scroll.getScrollY() : 0;
+        backupPage.leave();
+        Ui.applyColors(this, initialDark);
+        countdown = null;
+        root = ui.column();
+        root.setBackgroundColor(BG);
+        Ui.insetPage(getWindow(), root, initialDark);
+        addHeader();
+        scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
+        root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        LinearLayout screen = ui.column();
+        ui.pad(screen, pageInset(20), 4, 20);
+        scroll.addView(screen, new ScrollView.LayoutParams(MATCH, WRAP));
+        if (schedulePrayer != null) {
+            preferences.renderPrayerSettings(screen, schedulePrayer,
+                    schedulePrayerDate == null ? today() : schedulePrayerDate,
+                    getString(tab == 0 ? R.string.prayer_back_today : R.string.prayer_back_calendar),
+                    this::closeSchedulePrayer, true);
+        } else {
+            switch (tab) {
+                case 1: schedules.calendar(screen); break;
+                case 2: schedules.reminders(screen); break;
+                case 3: preferences.render(screen); break;
+                default: home(screen); break;
+            }
+        }
+        if (tab == 3 && preferences.canSaveSection()) addSettingsSave();
+        addNavigation();
+        setContentView(root);
+        root.requestApplyInsets();
+        restoreScroll(savedScroll);
+        updateBackNavigation();
+    }
+
+    private void addSettingsSave() {
+        LinearLayout footer = ui.column();
+        ui.pad(footer, pageInset(20), 6, 8);
+        TextView save = ui.button(getString(R.string.settings_save), true, preferences::saveSection);
+        save.setMinimumWidth(ui.dp(96));
+        save.setElevation(ui.dp(2));
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(WRAP, WRAP);
+        position.gravity = Gravity.LEFT;
+        footer.addView(save, position);
+        root.addView(footer, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private void restoreScroll(int savedScroll) {
+        if (savedScroll <= 0) return;
+        ScrollView currentScroll = scroll;
+        currentScroll.post(() -> currentScroll.scrollTo(0, savedScroll));
+    }
+
+    private int pageInset(int normal) {
+        return normal + Math.max(0, (getResources().getConfiguration().screenWidthDp - 680) / 2);
+    }
+
+    private void addHeader() {
+        LinearLayout header = ui.row();
+        ui.pad(header, pageInset(20), 8, 14);
+        root.addView(header);
+        if (tab == 0) {
+            ImageView logo = new ImageView(this);
+            logo.setImageResource(R.drawable.ic_awqat);
+            LinearLayout.LayoutParams logoSize = new LinearLayout.LayoutParams(ui.dp(45), ui.dp(45));
+            logoSize.setMarginEnd(ui.dp(9));
+            header.addView(logo, logoSize);
+        }
+        LinearLayout heading = ui.column();
+        TextView headingText = ui.text(tab == 0 ? getString(R.string.app_name) : tr(TABS[tab]),
+                tab == 0 ? 23 : 27, INK, true);
+        if (tab == 0) {
+            headingText.setTextDirection(View.TEXT_DIRECTION_RTL);
+            headingText.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        }
+        if (Build.VERSION.SDK_INT >= 28) headingText.setAccessibilityHeading(true);
+        heading.addView(headingText);
+        if (tab == 0) heading.addView(ui.text(tr("مواقيت الصلاة"), 12, SUB, false));
+        ui.weighted(header, heading);
+        if (schedulePrayer != null || tab == 3) return;
+        LinearLayout city = ui.row();
+        ui.pad(city, 10, 6, 6);
+        city.setMinimumHeight(ui.dp(48));
+        city.addView(ui.icon("pin", ACCENT, 17));
+        TextView label = ui.text(L10n.city(settings.city), 13, ACCENT, true);
+        label.setPaddingRelative(ui.dp(5), 0, 0, 0);
+        label.setMaxLines(1);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setMaxWidth(ui.dp(98));
+        city.addView(label);
+        city.setContentDescription(tr("الموقع، ") + L10n.city(settings.city));
+        ui.action(city, SOFT, CONTROL_RADIUS_DP, preferences::locationMenu);
+        header.addView(city);
+    }
+
+    private void addNavigation() {
+        LinearLayout nav = ui.row();
+        ui.pad(nav, pageInset(10), 4, 4);
+        nav.setBackgroundColor(PAPER);
+        View divider = new View(this);
+        divider.setBackgroundColor(LINE);
+        root.addView(divider, new LinearLayout.LayoutParams(MATCH, ui.dp(1)));
+        root.addView(nav);
+        for (int i = 0; i < TABS.length; i++) {
+            int index = i;
+            boolean active = tab == i;
+            LinearLayout item = ui.column();
+            item.setGravity(Gravity.CENTER);
+            ui.pad(item, 0, 3, 4);
+            item.setMinimumHeight(ui.dp(58));
+            View icon = ui.icon(SYMBOLS[i], active ? ACCENT : SUB, 21);
+            icon.setBackground(ui.shape(active ? SOFT : Color.TRANSPARENT, 10));
+            item.addView(icon, new LinearLayout.LayoutParams(ui.dp(43), ui.dp(27)));
+            TextView label = ui.text(tr(TABS[i]), 11, active ? ACCENT : SUB, active);
+            label.setGravity(Gravity.CENTER);
+            item.addView(label);
+            item.setContentDescription(tr(TABS[i]));
+            item.setSelected(active);
+            item.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ui.action(item, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> openTab(index));
+            ui.weighted(nav, item);
+        }
+    }
+
+    private void home(LinearLayout screen) {
+        homeDate = today();
+        Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(homeDate);
+        next = PrayerExtras.next(settings, Instant.now(), false, times);
+        addPrayerHero(screen);
+        ui.gap(screen, 16);
+        LinearLayout bar = ui.row();
+        ui.weighted(bar, ui.text(tr("صلوات اليوم"), 19, INK, true));
+        bar.addView(ui.text(gregorianLabel(homeDate), 11, SUB, false));
+        screen.addView(bar);
+        ui.gap(screen, 7);
+        prayerCard(screen, times, next != null && next.date.equals(homeDate) ? next.prayer : null, null);
+        if (HijriEngine.date(homeDate, settings.calendar, settings.hijriAdjustment).month == 9) {
+            ramadan(screen, times);
+        }
+        if (settings.showNightTimes) nightCard(screen);
+        if (PrayerEngine.usesPolarEstimate(homeDate, settings.latitude, settings.longitude, settings.zone())) {
+            note(screen, tr("تتضمن مواقيت هذا اليوم تقديرًا للظروف القطبية."));
+        }
+        ui.gap(screen, 15);
+        LinearLayout tools = ui.row();
+        screen.addView(tools);
+        tool(tools, "compass", tr("القبلة"), "qibla");
+        tool(tools, "beads", tr("الأذكار"), "dhikr");
+        tool(tools, "check", tr("متابعة الصلاة"), "tracker");
+        ui.gap(screen, 9);
+        LinearLayout additional = ui.row();
+        screen.addView(additional);
+        tool(additional, "moon", tr("الهلال والقمر"), "moon");
+        tool(additional, "calendar", tr("المناسبات القادمة"), "events");
+        ui.gap(screen, 13);
+        if (!notificationsAllowed()) {
+            screen.addView(ui.button(tr("تفعيل إشعارات الصلاة"), false, this::requestNotifications));
+        } else if (!AlertScheduler.hasExactPermission(this)) {
+            screen.addView(ui.button(tr("السماح بالتنبيهات في وقتها"), false, preferences::exactPermission));
+        }
+    }
+
+    private void nightCard(LinearLayout screen) {
+        PrayerExtras.Night night = PrayerExtras.night(settings, homeDate);
+        ui.gap(screen, 11);
+        LinearLayout card = ui.card(screen);
+        ui.pad(card, 12, 8, 8);
+        LinearLayout row = ui.row();
+        card.addView(row);
+        ui.weighted(row, ui.text(tr("منتصف الليل  ") + time(night.middle), 13, ACCENT, true));
+        ui.weighted(row, ui.text(tr("الثلث الأخير  ") + time(night.lastThird), 13, ACCENT, true));
+    }
+
+    private void ramadan(LinearLayout screen, Map<PrayerEngine.Prayer, ZonedDateTime> times) {
+        ZonedDateTime fajr = times.get(PrayerEngine.Prayer.FAJR);
+        ZonedDateTime sunset = times.get(PrayerEngine.Prayer.MAGHRIB);
+        if (fajr == null || sunset == null) return;
+        ui.gap(screen, 11);
+        LinearLayout card = ui.card(screen);
+        ui.pad(card, 13, 8, 8);
+        LinearLayout row = ui.row();
+        card.addView(row);
+        ui.weighted(row, ui.text(tr("بدء الصيام  ") + time(fajr), 13, ACCENT, true));
+        ui.weighted(row, ui.text(tr("الإفطار  ") + time(sunset), 13, ACCENT, true));
+    }
+
+    private void addPrayerHero(LinearLayout screen) {
+        LinearLayout words = ui.column();
+        words.setBackground(new PrayerHeroArtwork(this, ui.dp(24), !L10n.english()));
+        ui.pad(words, 20, 15, 15);
+        screen.addView(words, new LinearLayout.LayoutParams(MATCH, WRAP));
+        words.addView(ui.text(tr("الصلاة القادمة"), 13, GOLD, true));
+        words.addView(ui.text(next == null ? "—" : tr(next.prayer.label), 29, Color.WHITE, true));
+        countdown = ui.number("—", 34, Color.WHITE);
+        countdown.setTypeface(android.graphics.Typeface.create("sans-serif-light", 0));
+        countdown.setFontFeatureSettings("tnum");
+        countdown.setGravity((L10n.english() ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
+        countdown.setIncludeFontPadding(false);
+        ui.gap(words, 6);
+        words.addView(countdown);
+        ui.gap(words, 6);
+        updateCountdown(Instant.now());
+        String at = next == null ? tr("الموعد غير متاح") : tr("موعد الأذان  ") + time(next.at)
+            + (next.date.isAfter(homeDate) ? tr("  •  غدًا") : "");
+        words.addView(ui.text(at, 13, getColor(R.color.panel_silver_text), false));
+        ui.gap(words, 6);
+        HijriEngine.Date hijri = HijriEngine.date(homeDate, settings.calendar, settings.hijriAdjustment);
+        words.addView(ui.text(hijriLabel(hijri), 13, GOLD, true));
+    }
+
+    void prayerCard(LinearLayout target, Map<PrayerEngine.Prayer, ZonedDateTime> times,
+                    PrayerEngine.Prayer highlight, LocalDate calendarDate) {
+        LinearLayout card = ui.card(target);
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            if (prayer.ordinal() != 0) ui.line(card);
+            LinearLayout row = ui.row();
+            ui.pad(row, 13, 5, 5);
+            row.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
+            if (prayer == highlight) row.setBackgroundColor(SOFT);
+            int tint = prayer == highlight ? ACCENT : INK;
+            View icon = ui.icon(prayerIcon(prayer), prayer == highlight ? ACCENT : SUB, 18);
+            LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(ui.dp(32), ui.dp(30));
+            iconSize.setMarginEnd(ui.dp(6));
+            icon.setBackground(ui.shape(prayer == highlight ? LINE : BG, 9));
+            row.addView(icon, iconSize);
+            TextView label = ui.text(tr(prayer.label), 15, tint, true);
+            ui.weighted(row, label);
+            if (prayer == highlight) {
+                TextView active = ui.text(tr("القادمة"), 10, ACCENT, true);
+                active.setMaxLines(1);
+                row.addView(active);
+            }
+            ZonedDateTime at = times.get(prayer);
+            LinearLayout.LayoutParams timeSize = new LinearLayout.LayoutParams(WRAP, WRAP);
+            timeSize.setMarginStart(ui.dp(10));
+            timeSize.setMarginEnd(ui.dp(6));
+            row.addView(ui.number(at == null ? "—" : time(at), 18, tint), timeSize);
+            boolean opensSettings = prayer != PrayerEngine.Prayer.SUNRISE;
+            if (opensSettings) {
+                ui.action(row, prayer == highlight ? SOFT : Color.TRANSPARENT, 8,
+                        () -> openSchedulePrayer(prayer, calendarDate));
+            }
+            View detailsIcon = ui.icon("back", SUB, 16);
+            detailsIcon.setVisibility(opensSettings ? View.VISIBLE : View.INVISIBLE);
+            row.addView(detailsIcon);
+            card.addView(row);
+        }
+    }
+
+    private String prayerIcon(PrayerEngine.Prayer prayer) {
+        switch (prayer) {
+            case FAJR:
+            case SUNRISE: return "sunrise";
+            case DHUHR:
+            case ASR: return "sun";
+            case MAGHRIB: return "sunset";
+            default: return "moon";
+        }
+    }
+
+    private void tool(LinearLayout parent, String symbol, String label, String page) {
+        LinearLayout cell = ui.column();
+        cell.setGravity(Gravity.CENTER);
+        ui.pad(cell, 2, 8, 8);
+        View icon = ui.icon(symbol, ACCENT, 21);
+        icon.setBackground(ui.shape(SOFT, 10));
+        cell.addView(icon, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(33)));
+        TextView caption = ui.text(label, 12, INK, true);
+        caption.setGravity(Gravity.CENTER);
+        cell.addView(caption);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP, 1);
+        if (parent.getChildCount() > 0) params.setMarginStart(ui.dp(7));
+        parent.addView(cell, params);
+        ui.action(cell, PAPER, 14, () -> companion(page));
+    }
+
+    private void companion(String page) {
+        if ("moon".equals(page)) {
+            startActivity(new Intent(this, MoonActivity.class));
+            return;
+        }
+        if ("events".equals(page)) {
+            schedules.openEvents();
+            openTab(1);
+            return;
+        }
+        startActivity(new Intent(this, CompanionActivity.class).putExtra("page", page)
+            .putExtra("latitude", settings.latitude).putExtra("longitude", settings.longitude)
+            .putExtra("locationName", L10n.city(settings.city)).putExtra("zone", settings.zoneId));
+    }
+
+    void note(LinearLayout container, String content) {
+        TextView text = ui.text(content, 13, SUB, false);
+        ui.pad(text, 3, 7, 6);
+        container.addView(text);
+    }
+
+    void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    void share(String content) {
+        Intent intent = new Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, content);
+        startActivity(Intent.createChooser(intent, tr("مشاركة مواقيت الصلاة")));
+    }
+
+    private void updateCountdown(Instant now) {
+        if (next == null || countdown == null) return;
+        long seconds = Math.max(0, Duration.between(now, next.at.toInstant()).getSeconds());
+        countdown.setText(digits(String.format(Locale.ROOT, "%02d:%02d:%02d",
+            seconds / 3600, (seconds / 60) % 60, seconds % 60)));
+    }
+
+    String time(ZonedDateTime value) {
+        return ClockFormat.time(settings, value);
+    }
+
+    String clockTime(int hour, int minute) {
+        return ClockFormat.clock(settings, hour, minute);
+    }
+
+
+}
