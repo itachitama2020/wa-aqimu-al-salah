@@ -62,6 +62,7 @@ public final class GoogleDriveAuthorization implements DriveAuthorization {
         int text = switch (status) {
             case CommonStatusCodes.DEVELOPER_ERROR -> R.string.backup_drive_configuration;
             case CommonStatusCodes.NETWORK_ERROR -> R.string.backup_drive_network;
+            case CommonStatusCodes.CANCELED -> R.string.backup_consent_incomplete;
             default -> R.string.backup_access_required;
         };
         return new Result(null, null, text);

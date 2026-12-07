@@ -7,7 +7,9 @@
     <string name="widget_day_apply_color">Choose color</string>
     <string name="widget_day_hue">Hue</string>
     <string name="widget_day_hex">Six-digit color code</string>
-    <string name="widget_day_transparency" formatted="false">Background transparency (%)</string>
+    <string name="widget_day_opacity" formatted="false">Background opacity (%)</string>
+    <string name="widget_day_opacity_opaque">%1$s%% · Fully opaque</string>
+    <string name="widget_day_opacity_clear">%1$s%% · Fully transparent</string>
     <string name="widget_day_font">Prayer text sizes</string>
     <string name="widget_day_prayer_names_size">Prayer name text size</string>
     <string name="widget_day_prayer_times_size">Clock and number text size</string>

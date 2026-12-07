@@ -23,12 +23,16 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 final class DriveBackups {
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static final int WRITE = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-    private static final long DEBOUNCE_MS = 1_500;
-    private static final long RETRY_MS = 60_000;
+    private static final long BUSY_RECHECK_MS = 60_000;
+    private static final String DIRTY_SINCE = "dirtySince";
+    private static final String AUTOMATIC_ATTEMPT = "automaticAttempt";
+    private static final String AUTOMATIC_PAUSED = "automaticPaused";
+    private static final String LOCAL_SAVE_AT = "localSaveAt";
     private static final long AUTHORIZATION_TIMEOUT_MS = 30_000;
     private static final long TOKEN_TTL_MS = 45 * 60_000L;
     private static DriveBackups instance;
@@ -41,13 +45,15 @@ final class DriveBackups {
     private final Executor worker;
     private final DriveAuthorization authorization;
     private final Function<String, DriveCloudStorage> cloudStorage;
+    private final LongSupplier wallTime;
     private final List<Runnable> observers = new ArrayList<>();
-    private final Runnable autoSave = this::runAutoSave;
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (preferences, key) -> changed();
     private boolean busy;
     private boolean awaitingConsent;
     private boolean applyingRestore;
-    private boolean retried;
+    private Runnable automaticCompletion;
+    private boolean retryAutomatic;
+    private long automaticGeneration;
     private boolean discardInspection;
     private long generation;
     private int restoreCount;
@@ -80,10 +86,16 @@ final class DriveBackups {
 
     DriveBackups(Context app, Executor worker, DriveAuthorization authorization,
                  Function<String, DriveCloudStorage> cloudStorage) {
+        this(app, worker, authorization, cloudStorage, System::currentTimeMillis);
+    }
+
+    DriveBackups(Context app, Executor worker, DriveAuthorization authorization,
+                 Function<String, DriveCloudStorage> cloudStorage, LongSupplier wallTime) {
         this.app = app;
         this.worker = worker;
         this.authorization = authorization;
         this.cloudStorage = cloudStorage;
+        this.wallTime = wallTime;
         files = app.getContentResolver();
         state = app.getSharedPreferences("drive_backup", Context.MODE_PRIVATE);
         if (!state.getBoolean("silentAuthorizationRecovery", false)) {
@@ -112,15 +124,22 @@ final class DriveBackups {
     boolean linked() { return cloudLinked() || legacyLinked(); }
     boolean legacyLinked() { return !state.getString("document", "").isEmpty(); }
     boolean cloudAvailable() { return authorization != null; }
-    boolean cloudLinked() { return !state.getString("cloudAccount", "").isEmpty(); }
+    boolean cloudLinked() { return !documentDriveLinked() && !state.getString("cloudAccount", "").isEmpty(); }
+    boolean documentDriveLinked() { return legacyLinked() && state.getBoolean("driveDocumentSelected", false); }
     boolean accessNeeded() { return state.getBoolean("cloudAccessNeeded", false); }
     boolean busy() { return busy || awaitingConsent; }
     long lastSaved() { return state.getLong("lastSaved", 0L); }
     int restoreCount() { return restoreCount; }
-    int message() { return message == 0 && conflict() ? R.string.backup_changed_elsewhere : message; }
+    int message() {
+        if (message != 0) return message;
+        if (conflict()) return R.string.backup_changed_elsewhere;
+        if (accessNeeded()) return R.string.backup_access_required;
+        return automaticPaused() ? R.string.backup_automatic_paused : 0;
+    }
     Candidate candidate() { return candidate; }
     boolean dirty() { return state.getBoolean("dirty", false); }
     boolean conflict() { return state.getBoolean("conflict", false); }
+    boolean automaticPaused() { return automatic() && dirty() && state.getBoolean(AUTOMATIC_PAUSED, false); }
     String profileName() { return state.getString("cloudProfileName", ""); }
     Bitmap profilePhoto() { return profilePhoto; }
 
@@ -128,9 +147,8 @@ final class DriveBackups {
     void removeObserver(Runnable observer) { observers.remove(observer); }
 
     void resume() {
-        if (automatic() && linked() && dirty() && !conflict() && !accessNeeded()) {
-            schedule(DEBOUNCE_MS);
-        } else if (cloudLinked() && !accessNeeded() && !busy() && !profileRequested
+        reconcileAutomaticSave();
+        if (!automaticSavePending() && !automaticPaused() && cloudLinked() && !accessNeeded() && !busy() && !profileRequested
                 && (!state.getBoolean("cloudProfileKnown", false)
                 || state.getBoolean("cloudProfileHasPhoto", false) && !profilePhotoCache.isFile())) {
             profileRequested = true;
@@ -138,36 +156,86 @@ final class DriveBackups {
         }
     }
 
-    private void runAutoSave() {
-        if (automatic() && dirty() && !busy() && candidate == null && !conflict() && !accessNeeded() && linked()) {
-            if (cloudLinked()) cloud(CloudAction.SAVE, null);
-            else saveNow();
+    boolean automaticSavePending() {
+        return automatic() && dirty() && candidate == null && !conflict() && !accessNeeded()
+                && !automaticPaused() && (cloudLinked() ? cloudAvailable() : legacyLinked());
+    }
+
+    void retryAutomaticSave() {
+        if (!automaticPaused() || busy()) return;
+        state.edit().remove(AUTOMATIC_PAUSED).apply();
+        message = 0;
+        reconcileAutomaticSave();
+        notifyObservers();
+    }
+
+    boolean startAutomaticSave(Runnable finished) {
+        if (!automaticSavePending() || busy() || wallTime.getAsLong() < automaticDueAt()) return false;
+        if (!state.edit().putLong(AUTOMATIC_ATTEMPT, wallTime.getAsLong()).commit()) return false;
+        automaticCompletion = finished;
+        retryAutomatic = false;
+        automaticGeneration = generation;
+        if (cloudLinked()) cloud(CloudAction.SAVE, null);
+        else saveNow();
+        return true;
+    }
+
+    void reconcileAutomaticSave() {
+        if (automaticCompletion != null) return;
+        if (automaticSavePending()) scheduleAutomaticAt(automaticDueAt(), false);
+        else {
+            if (!dirty() && state.contains(DIRTY_SINCE)) {
+                state.edit().remove(DIRTY_SINCE).remove(AUTOMATIC_PAUSED).apply();
+            }
+            DriveBackupJobService.cancel(app);
         }
+    }
+
+    void rescheduleIncompleteAutomaticSave() {
+        if (automaticCompletion == null && automaticSavePending()) {
+            long due = Math.max(automaticDueAt(), wallTime.getAsLong() + BUSY_RECHECK_MS);
+            scheduleAutomaticAt(due, true);
+        }
+    }
+
+    private void scheduleAutomaticAt(long due, boolean replacePending) {
+        DriveBackupJobService.schedule(app, due, due - wallTime.getAsLong(), replacePending);
+    }
+
+    private long automaticDueAt() {
+        long since = state.getLong(DIRTY_SINCE, -1L);
+        if (since < 0) {
+            since = wallTime.getAsLong();
+            state.edit().putLong(DIRTY_SINCE, since).apply();
+        }
+        return Math.max(since, Math.max(state.getLong(LOCAL_SAVE_AT, 0L), state.getLong(AUTOMATIC_ATTEMPT, 0L)))
+                + DriveBackupJobService.INTERVAL_MS;
     }
 
     void setAutomatic(boolean automatic) {
         if (automatic() == automatic) return;
-        state.edit().putBoolean("automatic", automatic).apply();
-        main.removeCallbacks(autoSave);
+        state.edit().putBoolean("automatic", automatic).remove(AUTOMATIC_PAUSED).apply();
         if (automatic) resume();
+        else reconcileAutomaticSave();
         notifyObservers();
     }
 
     private void changed() {
         if (applyingRestore) return;
         generation++;
-        retried = false;
         if (message == R.string.backup_saved) message = 0;
-        if (!dirty()) {
-            state.edit().putBoolean("dirty", true).apply();
+        boolean firstChange = !dirty();
+        boolean retryingAfterChange = state.contains(AUTOMATIC_PAUSED);
+        if (firstChange) {
+            state.edit().putBoolean("dirty", true).putLong(DIRTY_SINCE, wallTime.getAsLong())
+                    .remove(AUTOMATIC_PAUSED).apply();
+            notifyObservers();
+        } else if (retryingAfterChange) {
+            state.edit().remove(AUTOMATIC_PAUSED).apply();
+            message = 0;
             notifyObservers();
         }
-        if (automatic()) schedule(DEBOUNCE_MS);
-    }
-
-    private void schedule(long delay) {
-        main.removeCallbacks(autoSave);
-        main.postDelayed(autoSave, delay);
+        if ((firstChange || retryingAfterChange) && automatic() && linked()) reconcileAutomaticSave();
     }
 
     void saveManually(Consumer<IntentSender> prompt) {
@@ -184,7 +252,7 @@ final class DriveBackups {
 
     void saveNow() {
         if (busy || cloudLinked() || !legacyLinked() || candidate != null) return;
-        startSave(Uri.parse(state.getString("document", "")), false,
+        startSave(Uri.parse(state.getString("document", "")), state.getBoolean("driveDocumentEmpty", false),
                 state.getString("revision", ""), state.getString("pending", ""));
     }
 
@@ -244,13 +312,20 @@ final class DriveBackups {
         awaitingConsent = false;
         DriveAuthorization.Result result = authorization.resolve(data);
         if (result == null || result.token == null) {
-            int status = result == null || result.message == 0 ? R.string.backup_access_required : result.message;
+            int status = result == null || result.message == 0 ? R.string.backup_consent_incomplete : result.message;
             if (status == R.string.backup_access_required) state.edit().putBoolean("cloudAccessNeeded", true).apply();
             finish(status);
             return;
         }
         begin();
         acceptToken(action, result.token, null, true);
+    }
+
+    void incompleteConsent() {
+        if (busy) return;
+        awaitingConsent = false;
+        if (cloudLinked()) state.edit().putBoolean("cloudAccessNeeded", true).apply();
+        finish(R.string.backup_consent_incomplete);
     }
 
     void cancelConsent() {
@@ -352,10 +427,7 @@ final class DriveBackups {
     }
 
     private void scheduleCloudRetry(CloudAction action) {
-        if (action == CloudAction.SAVE && automatic() && dirty() && !retried) {
-            retried = true;
-            schedule(RETRY_MS);
-        }
+        if (action == CloudAction.SAVE) retryAutomatic = true;
     }
 
     private void rememberProfile(DriveProfile profile) {
@@ -398,11 +470,13 @@ final class DriveBackups {
             resume();
             return;
         }
-        boolean firstLink = !cloudLinked();
+        boolean firstLink = state.getString("cloudAccount", "").isEmpty();
         SharedPreferences.Editor link = state.edit().putString("cloudAccount", account).remove("cloudAccessNeeded");
+        link.remove("driveDocumentSelected");
         if (firstLink) {
             link.remove("cloudRevision").remove("cloudFile").remove("cloudPendingId").remove("cloudPendingRevision")
-                    .remove("lastSaved").putBoolean("dirty", true);
+                    .remove("lastSaved").remove(AUTOMATIC_PAUSED).putBoolean("dirty", true)
+                    .putLong(DIRTY_SINCE, wallTime.getAsLong());
         }
         if (record != null) {
             boolean changed = !record.revision.equals(state.getString("cloudRevision", ""));
@@ -455,7 +529,6 @@ final class DriveBackups {
             main.post(() -> {
                 rememberCloud(account, saved, generation != expectedGeneration);
                 finish(R.string.backup_saved);
-                if (dirty() && automatic()) schedule(DEBOUNCE_MS);
             });
         } finally {
             BackupArchive.discard(archive);
@@ -479,8 +552,31 @@ final class DriveBackups {
     private void rememberCloud(String account, DriveAppData.Record record, boolean dirty) {
         state.edit().putString("cloudAccount", account).putString("cloudFile", record.id)
                 .putString("cloudRevision", record.revision).putLong("lastSaved", record.savedAt)
-                .putBoolean("dirty", dirty).remove("cloudAccessNeeded").remove("conflict")
+                .putBoolean("dirty", dirty).remove("cloudAccessNeeded").remove("conflict").remove("driveDocumentSelected")
                 .remove("cloudPendingId").remove("cloudPendingRevision").apply();
+    }
+
+    void linkDriveDocument(Uri uri, int flags) {
+        if (busy() || candidate != null || !isDriveDocument(uri)) return;
+        if ((flags & (READ | WRITE)) != (READ | WRITE)) {
+            finish(R.string.backup_document_permission);
+            return;
+        }
+        try {
+            files.takePersistableUriPermission(uri, READ | WRITE);
+        } catch (SecurityException rejected) {
+            finish(R.string.backup_document_permission);
+            return;
+        }
+        String previous = state.getString("document", "");
+        state.edit().putString("document", uri.toString()).putBoolean("driveDocumentSelected", true)
+                .putBoolean("driveDocumentEmpty", true).putBoolean("dirty", true)
+                .putLong(DIRTY_SINCE, wallTime.getAsLong()).remove(AUTOMATIC_PAUSED)
+                .remove("cloudAccessNeeded").remove("revision").remove("pending").remove("conflict")
+                .remove("lastSaved").apply();
+        if (!previous.isEmpty()) releaseIfUnused(Uri.parse(previous));
+        finish(0);
+        resume();
     }
 
     void createAndSave(Uri uri) {
@@ -490,6 +586,7 @@ final class DriveBackups {
 
     private void startSave(Uri uri, boolean newFile, String previousRevision, String priorAttempt) {
         long expectedGeneration = generation;
+        boolean driveDocument = documentDriveLinked();
         begin();
         worker.execute(() -> {
             BackupArchive.Header saved = null;
@@ -498,17 +595,22 @@ final class DriveBackups {
             try {
                 staged = File.createTempFile("backup-write-", ".zip", app.getCacheDir());
                 BackupArchive.Header header = BackupArchive.write(app, staged);
-                if (newFile) {
+                if (newFile && !driveDocument) {
                     files.takePersistableUriPermission(uri, READ | WRITE);
-                } else {
+                } else if (!newFile) {
                     BackupArchive.Header remote = readHeader(uri);
                     if (!remote.revision.equals(previousRevision) && !remote.revision.equals(priorAttempt)) {
+                        result = R.string.backup_changed_elsewhere;
+                    }
+                } else {
+                    BackupArchive.Header remote = readInitialHeader(uri);
+                    if (remote != null && !remote.revision.equals(priorAttempt)) {
                         result = R.string.backup_changed_elsewhere;
                     }
                 }
 
                 if (result != R.string.backup_changed_elsewhere) {
-                    if (!newFile && !state.edit().putString("pending", header.revision).commit()) {
+                    if ((!newFile || driveDocument) && !state.edit().putString("pending", header.revision).commit()) {
                         throw new IOException("Could not record a pending backup write");
                     }
                     try (InputStream input = Files.newInputStream(staged.toPath());
@@ -516,11 +618,17 @@ final class DriveBackups {
                         if (output == null) throw new IOException("Backup destination is unavailable");
                         BackupArchive.transfer(input, output, BackupArchive.FILE_LIMIT);
                     }
+                    if (driveDocument && !readHeader(uri).revision.equals(header.revision)) {
+                        throw new IOException("Drive document did not confirm the saved content");
+                    }
                     saved = header;
                     result = R.string.backup_saved;
                 }
             } catch (IOException | RuntimeException unavailable) {
-                if (newFile) releaseIfUnused(uri);
+                if (newFile && !driveDocument) releaseIfUnused(uri);
+                if (driveDocument && (unavailable instanceof SecurityException
+                        || unavailable instanceof java.io.FileNotFoundException)) result = R.string.backup_document_permission;
+                else if (unavailable instanceof BackupArchive.RecordingUnavailable) result = R.string.backup_audio_unavailable;
                 android.util.Log.w("DriveBackups", "Backup write failed: " + unavailable.getClass().getSimpleName());
             } finally {
                 if (staged != null) BackupArchive.discard(staged);
@@ -531,17 +639,26 @@ final class DriveBackups {
         });
     }
 
+    private BackupArchive.Header readInitialHeader(Uri uri) throws IOException {
+        try (InputStream source = files.openInputStream(uri)) {
+            if (source == null) throw new IOException("Backup document is unavailable");
+            var buffered = new java.io.BufferedInputStream(source);
+            buffered.mark(1);
+            if (buffered.read() == -1) return null;
+            buffered.reset();
+            return BackupArchive.readHeader(buffered);
+        }
+    }
+
     private void finishSave(Uri uri, long savedGeneration, BackupArchive.Header saved, int status) {
         if (saved != null) {
             replaceLink(uri, saved);
             state.edit().putBoolean("dirty", generation != savedGeneration)
                     .putLong("lastSaved", System.currentTimeMillis()).apply();
-            if (dirty() && automatic()) schedule(DEBOUNCE_MS);
         } else if (status == R.string.backup_changed_elsewhere) {
             state.edit().putBoolean("conflict", true).apply();
-        } else if (automatic() && dirty() && linked() && !retried) {
-            retried = true;
-            schedule(RETRY_MS);
+        } else if (status == R.string.backup_write_failed) {
+            scheduleCloudRetry(CloudAction.SAVE);
         }
         finish(status);
     }
@@ -659,14 +776,18 @@ final class DriveBackups {
 
     private void replaceLink(Uri uri, BackupArchive.Header header) {
         String old = state.getString("document", "");
-        state.edit().putString("document", uri.toString()).putString("revision", header.revision)
-                .putLong("lastSaved", header.savedAt).remove("pending").remove("conflict").apply();
+        var edit = state.edit().putString("document", uri.toString()).putString("revision", header.revision)
+                .putLong("lastSaved", header.savedAt).remove("pending").remove("conflict").remove("driveDocumentEmpty");
+        if (isDriveDocument(uri)) edit.putBoolean("driveDocumentSelected", true);
+        else edit.remove("driveDocumentSelected");
+        edit.apply();
         if (!old.isEmpty()) releaseIfUnused(Uri.parse(old));
     }
 
     private void clearLink() {
         String old = state.getString("document", "");
-        state.edit().remove("document").remove("revision").remove("lastSaved").remove("pending").remove("conflict").apply();
+        state.edit().remove("document").remove("revision").remove("lastSaved").remove("pending").remove("conflict")
+                .remove("driveDocumentSelected").remove("driveDocumentEmpty").apply();
         if (!old.isEmpty()) releaseIfUnused(Uri.parse(old));
     }
 
@@ -687,6 +808,18 @@ final class DriveBackups {
     private void finish(int status) {
         busy = false;
         message = status;
+        if (status == R.string.backup_saved) state.edit().putLong(LOCAL_SAVE_AT, wallTime.getAsLong()).apply();
+        Runnable completed = automaticCompletion;
+        automaticCompletion = null;
+        if (completed != null) {
+            if (status != R.string.backup_saved && status != R.string.backup_drive_network && !retryAutomatic
+                    && automaticGeneration == generation
+                    && automaticSavePending()) {
+                state.edit().putBoolean(AUTOMATIC_PAUSED, true).apply();
+            }
+            completed.run();
+        }
+        reconcileAutomaticSave();
         notifyObservers();
     }
 
@@ -696,6 +829,13 @@ final class DriveBackups {
 
     private static boolean validDocument(Uri uri) {
         return uri != null && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme());
+    }
+
+    static boolean isDriveDocument(Uri uri) {
+        if (!validDocument(uri)) return false;
+        String authority = uri.getAuthority();
+        return "com.google.android.apps.docs.storage".equals(authority)
+                || "com.google.android.apps.docs.storage.legacy".equals(authority);
     }
 
     static final class Candidate {

@@ -117,12 +117,79 @@ public final class DriveBackupTest {
         }
     }
 
+    @Test public void linkingAFileThroughDrivePersistsOnlyTheGrantedDestinationAndWaitsForManualSave() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var file = temp.newFile("drive-document.zip");
+        var uri = Uri.parse("content://com.google.android.apps.docs.storage/document/backup");
+        var local = Uri.parse("content://com.android.providers.downloads.documents/document/12");
+        new TestDocument(context, uri, file);
+        var backups = new DriveBackups(context, Runnable::run, null, DriveAppData::new, android.os.SystemClock::elapsedRealtime);
+        backups.setAutomatic(false);
+        backups.linkDriveDocument(local, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        assertFalse(backups.linked());
+        backups.linkDriveDocument(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        assertEquals(R.string.backup_document_permission, backups.message());
+        assertFalse(backups.linked());
+        backups.linkDriveDocument(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        assertTrue(backups.documentDriveLinked());
+        assertTrue(backups.dirty());
+        assertEquals(0L, file.length());
+        assertEquals(0L, backups.lastSaved());
+
+        var settings = new AppSettings(context);
+        settings.city = "Saved to the selected Google Drive file";
+        settings.save();
+        backups.saveManually(null);
+        idle();
+        assertEquals("Saved to the selected Google Drive file", savedCity(context, file));
+        assertFalse(backups.dirty());
+        assertEquals(R.string.backup_saved, backups.message());
+        assertTrue(backups.lastSaved() > 0L);
+    }
+
+    @Test public void backupPageOffersTheOfficialDocumentPickerAndShowsIncompleteConsent() {
+        var app = RuntimeEnvironment.getApplication();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            View root = activity.findViewById(android.R.id.content);
+            click(root, activity.getString(R.string.backup_settings));
+            root = activity.findViewById(android.R.id.content);
+            click(root, activity.getString(R.string.backup_link_document));
+            var picker = Shadows.shadowOf(activity).getNextStartedActivityForResult();
+            assertEquals(BackupPage.LINK_DRIVE_DOCUMENT, picker.requestCode);
+            assertEquals(Intent.ACTION_CREATE_DOCUMENT, picker.intent.getAction());
+            assertEquals(BackupArchive.FILE_TYPE, picker.intent.getType());
+            assertTrue((picker.intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0);
+            DriveBackups.get(app).incompleteConsent();
+            assertNotNull(find(root, activity.getString(R.string.backup_consent_incomplete)));
+            assertNotNull(find(root, activity.getString(R.string.backup_never)));
+        }
+    }
+
+    @Test public void firstWriteThroughDriveDoesNotOverwriteAFileChangedAfterLinking() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var file = temp.newFile("drive-destination.zip");
+        var uri = Uri.parse("content://com.google.android.apps.docs.storage/document/reserved");
+        new TestDocument(context, uri, file);
+        var backups = new DriveBackups(context, Runnable::run);
+        backups.setAutomatic(false);
+        backups.linkDriveDocument(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        BackupArchive.write(context, file);
+        byte[] original = Files.readAllBytes(file.toPath());
+        backups.saveManually(null);
+        idle();
+        assertEquals(R.string.backup_changed_elsewhere, backups.message());
+        assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+        assertTrue(backups.dirty());
+    }
+
     @Test public void linkedFileReceivesAutomaticChangesAndManualModeWaitsForSaveNow() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         var file = temp.newFile("drive-backup.zip");
         var uri = Uri.parse("content://backup-test/document/test");
         var provider = new TestDocument(context, uri, file);
-        var backups = new DriveBackups(context, Runnable::run);
+        var backups = new DriveBackups(context, Runnable::run, null, DriveAppData::new, android.os.SystemClock::elapsedRealtime);
         var settings = new AppSettings(context);
         settings.city = "Initial city";
         settings.save();
@@ -134,13 +201,16 @@ public final class DriveBackupTest {
 
         settings.city = "Updated automatically";
         settings.save();
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(15));
+        assertTrue(backups.startAutomaticSave(() -> {}));
+        idle();
         assertEquals("Updated automatically", savedCity(context, file));
 
         backups.setAutomatic(false);
         settings.city = "Manual change";
         settings.save();
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertFalse(backups.startAutomaticSave(() -> {}));
         assertEquals("Updated automatically", savedCity(context, file));
         backups.saveNow();
         idle();

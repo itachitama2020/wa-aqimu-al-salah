@@ -32,7 +32,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     private static final String TAP_ACTION = "tap_action";
     private static final DateTimeFormatter NUMERIC_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
     static final int MAX_TITLE_LENGTH = 40;
-    static final int MAX_TRANSPARENCY = 100;
+    static final int MAX_OPACITY = 100;
     static final int MIN_TEXT_SIZE = 1;
     static final int MAX_TEXT_SIZE = 100;
     static final int DEFAULT_TEXT_SIZE = 50;
@@ -108,7 +108,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
 
     PrayerDayWidgetOptions {
         customTitle = normalizeTitle(customTitle);
-        transparency = Math.max(0, Math.min(MAX_TRANSPARENCY, transparency));
+        transparency = Math.max(0, Math.min(MAX_OPACITY, transparency));
         baseColor |= Color.BLACK;
         prayerTimeSize = clampTextSize(prayerTimeSize);
         prayerNameSize = clampTextSize(prayerNameSize);
@@ -241,8 +241,13 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
         return digits + (settings.english ? " AH" : " هـ");
     }
 
+    int backgroundOpacity() {
+        // Existing widget preferences store the complementary transparency percentage.
+        return MAX_OPACITY - transparency;
+    }
+
     int backgroundColor() {
-        int alpha = Math.round(255f * (MAX_TRANSPARENCY - transparency) / MAX_TRANSPARENCY);
+        int alpha = Math.round(255f * backgroundOpacity() / MAX_OPACITY);
         return (alpha << 24) | (baseColor & 0x00FFFFFF);
     }
 

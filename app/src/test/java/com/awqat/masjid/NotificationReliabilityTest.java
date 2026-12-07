@@ -12,6 +12,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,6 +32,7 @@ import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
 import org.robolectric.shadows.ShadowAlarmManager;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowSystemClock;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -94,29 +96,80 @@ public final class NotificationReliabilityTest {
         assertNull(status());
     }
 
-    @Test public void swipeStaysDismissedThroughAdhanAndIqamaUntilTheNextPrayer() throws PendingIntent.CanceledException {
+    @Test public void aSwipeCoalescesForOneSecondThenRepostsTheCurrentPrayer() throws PendingIntent.CanceledException {
         AppSettings settings = new AppSettings(context);
         settings.ongoingPrayer = true;
         settings.iqamaEnabled = false;
-        settings.iqamaMinutes = 15;
+        settings.iqamaMinutes = 0;
         settings.save();
         AlertScheduler.registerChannels(context);
-        ZonedDateTime adhan = settings.prayerTimes(LocalDate.of(2026, 12, 6)).get(PrayerEngine.Prayer.DHUHR);
-        Instant at = adhan.toInstant();
-        PrayerNotifications.updateStatus(context, settings, at.minusSeconds(1));
+        PrayerEngine.Prayer current = PrayerStatusWindow.forTime(settings, Instant.now()).slot.prayer;
+        PrayerEngine.Prayer stale = current == PrayerEngine.Prayer.DHUHR ? PrayerEngine.Prayer.ASR : PrayerEngine.Prayer.DHUHR;
+        ZonedDateTime oldAdhan = settings.prayerTimes(LocalDate.of(2026, 12, 6)).get(stale);
+        PrayerNotifications.updateStatus(context, settings, oldAdhan.toInstant().minusSeconds(1));
+        long swipeTime = SystemClock.elapsedRealtime();
         StatusBarNotification first = status();
         assertNotNull(first);
-        assertEquals(PrayerEngine.Prayer.DHUHR.label, first.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertEquals(stale.label, first.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE));
         notifications.cancel(first.getId());
         first.getNotification().deleteIntent.send();
         ShadowLooper.idleMainLooper();
+        ShadowAlarmManager.ScheduledAlarm pending = statusRepost();
+        assertNotNull(pending);
+        assertEquals(swipeTime + 1_000, pending.getTriggerAtMs());
+        assertEquals(AlarmManager.ELAPSED_REALTIME, pending.type);
         assertNull(status());
 
-        PrayerNotifications.updateStatus(context, settings, at.plusSeconds(1));
+        ShadowSystemClock.advanceBy(Duration.ofMillis(500));
+        first.getNotification().deleteIntent.send();
+        ShadowLooper.idleMainLooper();
+        assertEquals(pending.getTriggerAtMs(), statusRepost().getTriggerAtMs());
+        ShadowSystemClock.advanceBy(Duration.ofMillis(499));
+        PrayerNotifications.updateStatus(context, settings, Instant.now());
         assertNull(status());
-        PrayerNotifications.updateStatus(context, settings, at.plusSeconds(16 * 60));
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1));
+        ShadowLooper.idleMainLooper();
+        current = PrayerStatusWindow.forTime(settings, Instant.now()).slot.prayer;
         assertEquals(first.getId(), status().getId());
-        assertEquals(PrayerEngine.Prayer.ASR.label, status().getNotification().extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertEquals(current.label, status().getNotification().extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertNull(statusRepost());
+
+        first.getNotification().deleteIntent.send();
+        ShadowLooper.idleMainLooper();
+        assertEquals(current.label, status().getNotification().extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertNull(statusRepost());
+    }
+
+    @Test public void turningOffStatusCancelsAQueuedRepost() throws PendingIntent.CanceledException {
+        AppSettings settings = new AppSettings(context);
+        settings.ongoingPrayer = true;
+        settings.save();
+        AlertScheduler.registerChannels(context);
+        PrayerNotifications.updateStatus(context, settings, Instant.now());
+        swipeStatus();
+
+        settings.ongoingPrayer = false;
+        settings.save();
+        PrayerNotifications.updateStatus(context, settings, Instant.now());
+        assertNull(statusRepost());
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+        new AlertReceiver().onReceive(context, new Intent(PrayerNotifications.ACTION_REPOST_STATUS));
+        assertNull(status());
+    }
+
+    @Test public void blockingStatusChannelBeforeRepostPreventsTheNotification() throws PendingIntent.CanceledException {
+        AppSettings settings = new AppSettings(context);
+        settings.ongoingPrayer = true;
+        settings.save();
+        AlertScheduler.registerChannels(context);
+        PrayerNotifications.updateStatus(context, settings, Instant.now());
+        swipeStatus();
+
+        notifications.deleteNotificationChannel(PrayerNotifications.STATUS_CHANNEL);
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+        new AlertReceiver().onReceive(context, new Intent(PrayerNotifications.ACTION_REPOST_STATUS));
+        assertNull(status());
+        assertNull(statusRepost());
     }
 
     @Test public void statusFollowsIqamaEvenWhenItsAudioIsDisabled() {
@@ -342,6 +395,23 @@ public final class NotificationReliabilityTest {
     private boolean isScheduled(long at) {
         return Shadows.shadowOf(context.getSystemService(AlarmManager.class)).getScheduledAlarms().stream()
                 .anyMatch(alarm -> alarm.getTriggerAtMs() == at);
+    }
+
+    private void swipeStatus() throws PendingIntent.CanceledException {
+        StatusBarNotification active = status();
+        assertNotNull(active);
+        notifications.cancel(active.getId());
+        active.getNotification().deleteIntent.send();
+        ShadowLooper.idleMainLooper();
+        assertNotNull(statusRepost());
+        assertNull(status());
+    }
+
+    private ShadowAlarmManager.ScheduledAlarm statusRepost() {
+        return Shadows.shadowOf(context.getSystemService(AlarmManager.class)).getScheduledAlarms().stream()
+                .filter(alarm -> PrayerNotifications.ACTION_REPOST_STATUS.equals(
+                        Shadows.shadowOf(alarm.operation).getSavedIntent().getAction()))
+                .findFirst().orElse(null);
     }
 
     private StatusBarNotification status() {

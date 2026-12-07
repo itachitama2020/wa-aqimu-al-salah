@@ -3,6 +3,8 @@ package com.awqat.masjid;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 
 import java.time.Instant;
 
@@ -12,7 +14,9 @@ public final class AlertReceiver extends BroadcastReceiver {
         if (AlertScheduler.ACTION_ALARM.equals(intent.getAction())) {
             AlertScheduler.deliver(context, intent);
         } else if (PrayerNotifications.ACTION_DISMISS_STATUS.equals(intent.getAction())) {
-            PrayerNotifications.dismissStatus(context, intent);
+            restoreAfterSwipe(context, intent);
+        } else if (PrayerNotifications.ACTION_REPOST_STATUS.equals(intent.getAction())) {
+            PrayerNotifications.repostStatus(context);
         } else if (AlertScheduler.ACTION_STATUS_VISUAL.equals(intent.getAction())) {
             PrayerNotifications.updateStatus(context, new AppSettings(context), Instant.now());
         } else if (AlertScheduler.ACTION_WIDGET_VISUAL.equals(intent.getAction())) {
@@ -25,8 +29,26 @@ public final class AlertReceiver extends BroadcastReceiver {
             if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
                 AutoUpdateJob.ensureScheduled(context);
             }
+            if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
+                    || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+                DriveBackups.get(context).reconcileAutomaticSave();
+            }
             AlertScheduler.reschedule(context);
             PrayerWidget.refresh(context);
         }
+    }
+
+    private void restoreAfterSwipe(Context context, Intent intent) {
+        if (!PrayerNotifications.dismissStatus(context, intent)) return;
+        PendingResult result = goAsync();
+        Context app = context.getApplicationContext();
+        // Use the short broadcast window first. The pending non-wakeup alarm covers process loss.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                PrayerNotifications.repostStatus(app);
+            } finally {
+                if (result != null) result.finish();
+            }
+        }, PrayerNotifications.REPOST_DELAY_MS);
     }
 }

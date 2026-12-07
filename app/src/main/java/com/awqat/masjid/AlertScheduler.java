@@ -213,39 +213,42 @@ public final class AlertScheduler {
     }
 
     static void scheduleStatusVisualUpdate(Context context, Instant when) {
-        scheduleVisualUpdate(context, ACTION_STATUS_VISUAL, when);
+        scheduleVisualUpdate(context, ACTION_STATUS_VISUAL, AlarmManager.RTC, when == null ? 0 : when.toEpochMilli());
+    }
+
+    static void scheduleStatusRepost(Context context, long elapsedWhen) {
+        scheduleVisualUpdate(context, PrayerNotifications.ACTION_REPOST_STATUS, AlarmManager.ELAPSED_REALTIME, elapsedWhen);
     }
 
     static void scheduleWidgetVisualUpdate(Context context, Instant when) {
-        scheduleVisualUpdate(context, ACTION_WIDGET_VISUAL, when);
+        scheduleVisualUpdate(context, ACTION_WIDGET_VISUAL, AlarmManager.RTC, when == null ? 0 : when.toEpochMilli());
     }
 
-    private static void scheduleVisualUpdate(Context context, String action, Instant when) {
+    private static void scheduleVisualUpdate(Context context, String action, int timeBase, long at) {
         AlarmManager manager = context.getSystemService(AlarmManager.class);
         if (manager == null) return;
         Intent intent = new Intent(context, AlertReceiver.class).setAction(action);
-        int flags = when != null ? PendingIntent.FLAG_UPDATE_CURRENT : PendingIntent.FLAG_NO_CREATE;
+        int flags = at > 0 ? PendingIntent.FLAG_UPDATE_CURRENT : PendingIntent.FLAG_NO_CREATE;
         try {
             PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent, flags | PendingIntent.FLAG_IMMUTABLE);
             if (pending == null) return;
-            if (when == null) {
+            if (at <= 0) {
                 manager.cancel(pending);
                 pending.cancel();
                 return;
             }
-            long at = when.toEpochMilli();
             // Prayer boundaries use the main schedule. Changes to color and length never wake the device.
             if (hasExactPermission(context)) {
                 try {
-                    manager.setExact(AlarmManager.RTC, at, pending);
+                    manager.setExact(timeBase, at, pending);
                     return;
                 } catch (SecurityException permissionChanged) {
                     // Exact alarm access can change between checking it and registering.
                 }
             }
-            manager.set(AlarmManager.RTC, at, pending);
+            manager.set(timeBase, at, pending);
         } catch (SecurityException | IllegalStateException | IllegalArgumentException restricted) {
-            Log.w("PrayerAlerts", "Android did not accept a prayer progress update", restricted);
+            Log.w("PrayerAlerts", "Android did not accept a prayer status or progress update", restricted);
         }
     }
 

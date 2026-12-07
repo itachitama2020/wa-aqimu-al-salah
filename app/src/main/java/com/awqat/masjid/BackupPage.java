@@ -5,6 +5,7 @@ import static com.awqat.masjid.Ui.*;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -17,6 +18,9 @@ import java.time.ZonedDateTime;
 final class BackupPage {
     static final int OPEN_DOCUMENT = 32;
     static final int AUTHORIZE_DRIVE = 33;
+    static final int LINK_DRIVE_DOCUMENT = 34;
+    private static final int DOCUMENT_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
 
     private final MainActivity activity;
     private final DriveBackups backups;
@@ -63,6 +67,12 @@ final class BackupPage {
         ui.pad(last, 8, 4, 7);
         last.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         modes.addView(last);
+        if (backups.message() != 0 && backups.message() != R.string.backup_saved && !waitingForDrive) {
+            TextView problem = ui.text(activity.getString(backups.message()), 13, SUB, false);
+            ui.pad(problem, 8, 0, 7);
+            problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            modes.addView(problem);
+        }
         ui.line(modes);
         choice(modes, R.string.backup_manual, R.string.backup_manual_body, false, editable);
 
@@ -86,16 +96,26 @@ final class BackupPage {
                     () -> backups.saveManually(sender -> requestConsent(DriveBackups.CloudAction.SAVE, sender)));
         }
         int status = backups.message();
-        String caption = activity.getString(waitingForDrive ? R.string.backup_working : status != 0 ? status
-                : backupStatus(manualSave));
+        String caption = activity.getString(waitingForDrive ? R.string.backup_working : backupStatus(manualSave));
         TextView state = ui.text(caption, 13, SUB, false);
         ui.pad(state, 2, 0, 7);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         actions.addView(state);
-        if (backups.cloudAvailable() && (!backups.cloudLinked() || backups.accessNeeded())
+        if (backups.cloudAvailable() && !backups.documentDriveLinked() && (!backups.cloudLinked() || backups.accessNeeded())
                 && (!manualSave || backups.legacyLinked() && !backups.cloudLinked())) {
             action(actions, R.string.backup_connect, !manualSave, editable,
                     () -> cloud(DriveBackups.CloudAction.LINK));
+        }
+        if (backups.automaticPaused()) {
+            action(actions, R.string.backup_resume_automatic, false, editable, backups::retryAutomaticSave);
+        }
+        if ((!backups.cloudLinked() && !backups.documentDriveLinked())
+                || status == R.string.backup_access_required || status == R.string.backup_drive_configuration
+                || status == R.string.backup_drive_bad_response || status == R.string.backup_consent_incomplete
+                || status == R.string.backup_document_permission
+                || backups.automaticPaused()
+                || backups.documentDriveLinked() && (status == R.string.backup_read_failed || status == R.string.backup_write_failed)) {
+            action(actions, R.string.backup_link_document, false, editable, this::pickDriveDestination);
         }
         action(actions, R.string.backup_restore_my_data, false, editable, this::findBackup);
     }
@@ -108,6 +128,7 @@ final class BackupPage {
     }
 
     private int backupStatus(boolean manualSave) {
+        if (backups.documentDriveLinked() && !backups.dirty()) return R.string.backup_document_linked;
         if (backups.cloudAvailable() && manualSave &&
                 (!backups.linked() || backups.cloudLinked() && backups.accessNeeded())) {
             return R.string.backup_save_to_link;
@@ -135,7 +156,8 @@ final class BackupPage {
             ui.action(row, selected ? SOFT : android.graphics.Color.TRANSPARENT, CONTROL_RADIUS_DP,
                     () -> {
                         backups.setAutomatic(automatic);
-                        if (automatic && backups.cloudAvailable() && (!backups.cloudLinked() || backups.accessNeeded())) {
+                        if (automatic && backups.cloudAvailable() && !backups.documentDriveLinked()
+                                && (!backups.cloudLinked() || backups.accessNeeded())) {
                             cloud(DriveBackups.CloudAction.LINK);
                         }
                     });
@@ -175,14 +197,20 @@ final class BackupPage {
     }
 
     private void findBackup() {
-        if (backups.message() == R.string.backup_not_found) {
+        int status = backups.message();
+        if (backups.documentDriveLinked() && (status == R.string.backup_read_failed || status == R.string.backup_document_permission)) {
+            pickOldBackup();
+        } else if (status == R.string.backup_not_found) {
             if (backups.legacyLinked()) backups.inspectLinked();
             else pickOldBackup();
         } else if (backups.cloudLinked()) {
             cloud(DriveBackups.CloudAction.LOOK_UP);
         } else if (backups.legacyLinked()) {
             backups.inspectLinked();
-        } else if (backups.cloudAvailable() && backups.message() != R.string.backup_access_required) {
+        } else if (backups.cloudAvailable() && status != R.string.backup_access_required
+                && status != R.string.backup_consent_incomplete
+                && status != R.string.backup_drive_configuration
+                && status != R.string.backup_drive_bad_response) {
             cloud(DriveBackups.CloudAction.LOOK_UP);
         } else {
             pickOldBackup();
@@ -213,14 +241,33 @@ final class BackupPage {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                .addFlags(DOCUMENT_FLAGS);
         pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{BackupArchive.FILE_TYPE, "application/octet-stream"});
         try {
             activity.startActivityForResult(pick, OPEN_DOCUMENT);
         } catch (ActivityNotFoundException unavailable) {
             activity.toast(activity.getString(R.string.backup_picker_unavailable));
         }
+    }
+
+    private void pickDriveDestination() {
+        Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(BackupArchive.FILE_TYPE)
+                .addFlags(DOCUMENT_FLAGS)
+                .putExtra(Intent.EXTRA_TITLE, "wa-aqimu-al-salah-backup.zip");
+        activity.toast(activity.getString(R.string.backup_choose_drive_folder));
+        try {
+            activity.startActivityForResult(pick, LINK_DRIVE_DOCUMENT);
+        } catch (ActivityNotFoundException unavailable) {
+            activity.toast(activity.getString(R.string.backup_picker_unavailable));
+        }
+    }
+
+    private boolean googleDriveDocument(Uri uri) {
+        if (!DriveBackups.isDriveDocument(uri)) return false;
+        var provider = activity.getPackageManager().resolveContentProvider(uri.getAuthority(), 0);
+        return provider != null && "com.google.android.apps.docs".equals(provider.packageName);
     }
 
     void saveState(Bundle state) {
@@ -240,8 +287,15 @@ final class BackupPage {
             if (data != null) {
                 backups.finishConsent(action, data);
             } else {
-                backups.cancelConsent();
+                backups.incompleteConsent();
                 refresh();
+            }
+        } else if (request == LINK_DRIVE_DOCUMENT && data != null) {
+            Uri document = data.getData();
+            if (!googleDriveDocument(document)) {
+                activity.toast(activity.getString(R.string.backup_choose_drive_folder));
+            } else {
+                backups.linkDriveDocument(document, data.getFlags());
             }
         } else if (data != null && data.getData() != null && content != null) {
             backups.inspect(data.getData(), data.getFlags());

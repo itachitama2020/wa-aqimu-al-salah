@@ -27,11 +27,14 @@ import java.util.Locale;
 final class PrayerNotifications {
     static final String ACTION_DISMISS_STATUS = "com.awqat.masjid.DISMISS_PRAYER_STATUS";
     static final String ACTION_RESTORE_PRAYER_STATUS = "com.awqat.masjid.RESTORE_PRAYER_STATUS";
+    static final String ACTION_REPOST_STATUS = "com.awqat.masjid.REPOST_PRAYER_STATUS";
     static final String STATUS_CHANNEL = "next_prayer_status";
     private static final int STATUS_ID = 702;
     private static final String STORE = "prayer_status";
     private static final String PRAYER_KEY = "com.awqat.masjid.STATUS_PRAYER";
-    private static final String DISMISSED = "dismissed_prayer";
+    private static final String LEGACY_DISMISSED = "dismissed_prayer";
+    private static final String REPOST_AT = "repost_at";
+    static final long REPOST_DELAY_MS = 1_000;
     private static final String STATUS_GROUP = "awqat.prayer.status";
 
     private PrayerNotifications() {}
@@ -60,22 +63,43 @@ final class PrayerNotifications {
         return "awqat.event/" + key;
     }
 
-    static void dismissStatus(Context context, Intent intent) {
-        String prayer = intent.getStringExtra(PRAYER_KEY);
-        if (prayer == null) return;
+    static boolean dismissStatus(Context context, Intent intent) {
+        if (intent.getStringExtra(PRAYER_KEY) == null) return false;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return false;
+        try {
+            SharedPreferences store = statusStore(context);
+            if (!statusAllowed(context, manager, new AppSettings(context))) {
+                clearRepost(context, store);
+                return false;
+            }
+            // If a prayer boundary already posted a status, a late delete callback cannot remove it.
+            if (hasStatus(manager) || waitingForRepost(store.getLong(REPOST_AT, 0))) return false;
+            long at = SystemClock.elapsedRealtime() + REPOST_DELAY_MS;
+            store.edit().putLong(REPOST_AT, at).apply();
+            AlertScheduler.scheduleStatusRepost(context, at);
+            return true;
+        } catch (SecurityException | IllegalStateException restricted) {
+            Log.w("PrayerAlerts", "Android did not accept the prayer-status dismissal", restricted);
+            return false;
+        }
+    }
+
+    static void repostStatus(Context context) {
+        SharedPreferences store = statusStore(context);
+        long at = store.getLong(REPOST_AT, 0);
+        if (at == 0 || waitingForRepost(at)) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
         try {
-            for (StatusBarNotification active : manager.getActiveNotifications()) {
-                if (active.getId() != STATUS_ID || active.getTag() != null) continue;
-                if (!prayer.equals(active.getNotification().extras.getString(PRAYER_KEY))) return;
-                // A visual update may have reached Android just before the swipe callback.
-                manager.cancel(STATUS_ID);
+            if (hasStatus(manager)) {
+                clearRepost(context, store);
+                return;
             }
-            context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().putString(DISMISSED, prayer).apply();
-            AlertScheduler.scheduleStatusVisualUpdate(context, null);
+            updateStatus(context, new AppSettings(context), Instant.now());
         } catch (SecurityException | IllegalStateException restricted) {
-            Log.w("PrayerAlerts", "Android did not accept the prayer-status dismissal", restricted);
+            clearRepost(context, store);
+            Log.w("PrayerAlerts", "Android did not accept the prayer-status reappearance", restricted);
         }
     }
 
@@ -83,19 +107,14 @@ final class PrayerNotifications {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return false;
         try {
-            SharedPreferences store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
-            if (!settings.ongoingPrayer && store.contains(DISMISSED)) store.edit().remove(DISMISSED).apply();
-            if (!settings.ongoingPrayer || !allowed(context)) {
-                return cancelStatus(context, manager);
-            }
-            NotificationChannel channel = manager.getNotificationChannel(STATUS_CHANNEL);
-            if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
-                return cancelStatus(context, manager);
-            }
+            SharedPreferences store = statusStore(context);
+            if (store.contains(LEGACY_DISMISSED)) store.edit().remove(LEGACY_DISMISSED).apply();
+            if (!statusAllowed(context, manager, settings)) return cancelStatus(context, manager, store);
+            if (waitingForRepost(store.getLong(REPOST_AT, 0))) return true;
+            clearRepost(context, store);
             PrayerStatusWindow window = PrayerStatusWindow.forTime(settings, now);
-            if (window == null) return cancelStatus(context, manager);
+            if (window == null) return cancelStatus(context, manager, store);
             String prayer = window.dismissalKey();
-            if (prayer.equals(store.getString(DISMISSED, null))) return true;
 
             Intent dismissed = new Intent(context, AlertReceiver.class).setAction(ACTION_DISMISS_STATUS)
                     .setData(new Uri.Builder().scheme("awqat-status").authority(context.getPackageName()).appendPath(prayer).build())
@@ -130,8 +149,37 @@ final class PrayerNotifications {
         }
     }
 
-    private static boolean cancelStatus(Context context, NotificationManager manager) {
+    private static SharedPreferences statusStore(Context context) {
+        return context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+    }
+
+    private static boolean statusAllowed(Context context, NotificationManager manager, AppSettings settings) {
+        if (!settings.ongoingPrayer || !allowed(context)) return false;
+        NotificationChannel channel = manager.getNotificationChannel(STATUS_CHANNEL);
+        return channel != null && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    private static boolean waitingForRepost(long at) {
+        long remaining = at - SystemClock.elapsedRealtime();
+        return remaining > 0 && remaining <= REPOST_DELAY_MS;
+    }
+
+    private static boolean hasStatus(NotificationManager manager) {
+        for (StatusBarNotification active : manager.getActiveNotifications()) {
+            if (active.getId() == STATUS_ID && active.getTag() == null) return true;
+        }
+        return false;
+    }
+
+    private static void clearRepost(Context context, SharedPreferences store) {
+        if (!store.contains(REPOST_AT)) return;
+        store.edit().remove(REPOST_AT).apply();
+        AlertScheduler.scheduleStatusRepost(context, 0);
+    }
+
+    private static boolean cancelStatus(Context context, NotificationManager manager, SharedPreferences store) {
         manager.cancel(STATUS_ID);
+        clearRepost(context, store);
         AlertScheduler.scheduleStatusVisualUpdate(context, null);
         return false;
     }

@@ -84,9 +84,10 @@ public final class PrayerDayWidget extends PrayerWidget {
         boolean legacy = options.usesLegacyColors();
         String quietOn = labels.getString(R.string.prayer_quiet_shortcut_on);
         String quietOff = labels.getString(R.string.prayer_quiet_shortcut_off);
-        int opacity = 12 + 12 * options.transparency() / 100;
-        int activeTint = (Math.round(opacity * 2.55f) << 24) | (palette.accent() & 0xFFFFFF);
-        int activeBackground = PrayerDayWidgetOptions.blend(palette.background(), palette.accent(), opacity);
+        float backdropOpacity = options.backgroundOpacity() / (float) PrayerDayWidgetOptions.MAX_OPACITY;
+        int activeTint = (Math.round(31 * backdropOpacity) << 24) | (palette.accent() & 0xFFFFFF);
+        int activeBackground = PrayerDayWidgetOptions.blend(palette.background(), palette.accent(),
+                Math.round(12 * backdropOpacity));
         Bitmap quiet = silenceIcon(context, ui, true, light, palette.background(), activeBackground);
         Bitmap audible = silenceIcon(context, ui, false, light, palette.background(), activeBackground);
         int activeText = legacy ? palette.accent() : PrayerDayWidgetOptions.accessibleText(activeBackground, palette.accent());
@@ -96,7 +97,7 @@ public final class PrayerDayWidget extends PrayerWidget {
             boolean active = window != null && window.slot.prayer == row.prayer;
             String name = hours.names[index];
             String clock = hours.times[index];
-            int foreground = active && options.transparency() < 50 ? activeText : palette.text();
+            int foreground = active && backdropOpacity > .5f ? activeText : palette.text();
             views.setInt(row.view, "setBackgroundColor", active ? activeTint : Color.TRANSPARENT);
             views.setViewVisibility(row.icon, showPrayerGlyphs ? View.VISIBLE : View.GONE);
             if (showPrayerGlyphs) views.setImageViewBitmap(row.icon, icon(ui, row.glyph, active ? activeText : palette.secondary()));

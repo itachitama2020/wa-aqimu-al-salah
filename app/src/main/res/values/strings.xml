@@ -47,7 +47,7 @@
     <string name="backup_back">الرجوع إلى الإعدادات</string>
     <string name="backup_description">احفظ إعداداتك وتذكيراتك والتسجيلات المضافة.</string>
     <string name="backup_auto">تلقائي</string>
-    <string name="backup_auto_body">احفظ نسخة بعد إجراء التعديلات.</string>
+    <string name="backup_auto_body">يحفظ التغييرات في الخلفية كل ١٥ دقيقة تقريبًا عند توفر الاتصال. يتخطّى الحفظ إذا لم يتغير شيء.</string>
     <string name="backup_manual">يدوي</string>
     <string name="backup_manual_body">تُحدّث النسخة فقط عندما تضغط «حفظ».</string>
     <string name="backup_last">آخر حفظ ناجح · %1$s</string>
@@ -55,9 +55,14 @@
     <string name="backup_selected">محدد</string>
     <string name="backup_not_selected">غير محدد</string>
     <string name="backup_connect">ربط Google Drive</string>
+    <string name="backup_link_document">الربط عبر تطبيق Google Drive</string>
+    <string name="backup_choose_drive_folder">اختر Google Drive من قائمة الأماكن، ثم احفظ الملف في الحساب الذي تريد استخدامه.</string>
+    <string name="backup_document_linked">ملف النسخة مرتبط بتطبيق Google Drive. يتولى Drive مزامنته بعد التحديث.</string>
+    <string name="backup_document_permission">لم يعد ملف Drive قابلًا للقراءة والكتابة. اربط ملف النسخة عبر تطبيق Google Drive.</string>
+    <string name="backup_consent_incomplete">لم يصل إذن Google Drive بعد اختيار الحساب. حاول الربط مرة أخرى أو استخدم «الربط عبر تطبيق Google Drive».</string>
     <string name="backup_drive_permission">وافق مرة واحدة على وصول التطبيق إلى ملف النسخ الاحتياطي في Drive.</string>
     <string name="backup_save_to_link">اضغط «حفظ» لربط Google Drive ومتابعة النسخ الاحتياطي.</string>
-    <string name="backup_drive_unavailable">ربط حساب Drive غير متاح في هذا البناء. يمكنك استعادة ملف نسخة محفوظ من قبل.</string>
+    <string name="backup_drive_unavailable">الربط المباشر بحساب Drive غير متاح في هذا الإصدار. يمكنك الربط عبر تطبيق Google Drive أو استعادة نسخة محفوظة.</string>
     <string name="backup_save_unavailable">تعذّر الحفظ إلى Google Drive في هذا الإصدار. بياناتك ما زالت محفوظة على الهاتف.</string>
     <string name="backup_access_required">تعذّر الوصول إلى Google Drive. تحقّق من الربط أو حاول مرة أخرى.</string>
     <string name="backup_drive_configuration">تعذّر ربط Google Drive. يحتاج إصدار التطبيق إلى تهيئة التفويض لدى Google.</string>
@@ -74,6 +79,8 @@
     <string name="backup_working">جارٍ الاتصال بالنسخ الاحتياطي…</string>
     <string name="backup_linked">النسخ الاحتياطي مرتبط.</string>
     <string name="backup_pending">لديك تغييرات تنتظر الحفظ.</string>
+    <string name="backup_automatic_paused">توقّف الحفظ التلقائي بعد تعذّر كتابة النسخة. بياناتك محفوظة على الهاتف.</string>
+    <string name="backup_resume_automatic">إعادة محاولة الحفظ التلقائي</string>
     <string name="backup_saved">حُفظت النسخة.</string>
     <string name="backup_restored">استُعيدت بياناتك. راجع أذونات الإشعارات والصامت على هذا الجهاز.</string>
     <string name="backup_read_failed">تعذّرت قراءة النسخة. تحقّق من اتصالك وصلاحية الوصول ثم حاول مرة أخرى.</string>

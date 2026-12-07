@@ -7,10 +7,13 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import org.junit.Before;
 import org.junit.Rule;
@@ -27,6 +30,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -50,7 +54,11 @@ public final class CloudDriveBackupTest {
         context.getSharedPreferences("drive_backup", Context.MODE_PRIVATE).edit().clear().apply();
         drive = new FakeDrive(temp.newFile("remote.zip"));
         authorized = true;
-        backups = new DriveBackups(context, Runnable::run, new DriveAuthorization() {
+        backups = newBackupController();
+    }
+
+    private DriveBackups newBackupController() {
+        return new DriveBackups(context, Runnable::run, new DriveAuthorization() {
             @Override public void request(Consumer<Result> callback) {
                 authorizationRequests++;
                 if (holdAuthorization) {
@@ -68,7 +76,7 @@ public final class CloudDriveBackupTest {
                 drive.findFailure = null;
                 finished.run();
             }
-        }, token -> drive);
+        }, token -> drive, SystemClock::elapsedRealtime);
     }
 
     @Test public void automaticCreatesOneFileAndManualWaitsForExplicitSave() throws Exception {
@@ -76,25 +84,55 @@ public final class CloudDriveBackupTest {
         action(DriveBackups.CloudAction.LINK);
         assertTrue(backups.cloudLinked());
         assertNull(drive.record);
-        passDebounce();
+        passBackupInterval();
         assertEquals("First", storedCity());
         String id = drive.record.id;
         city("Automatic update");
-        passDebounce();
+        passBackupInterval();
         assertEquals(id, drive.record.id);
         assertEquals(1, drive.creates);
         assertEquals("Automatic update", storedCity());
 
         backups.setAutomatic(false);
         city("Manual update");
-        passDebounce();
+        passBackupInterval();
         assertTrue(backups.dirty());
         assertEquals("Automatic update", storedCity());
         action(DriveBackups.CloudAction.SAVE);
         assertEquals(id, drive.record.id);
         assertEquals("Manual update", storedCity());
         assertFalse(backups.dirty());
-        assertEquals(1, authorizationRequests);
+        assertEquals(2, authorizationRequests);
+    }
+
+    @Test public void automaticJobPersistsCoalescesAndDoesNotWriteBeforeFifteenMinutes() throws Exception {
+        action(DriveBackups.CloudAction.LINK);
+        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        JobInfo initial = scheduler.getPendingJob(DriveBackupJobService.JOB_ID);
+        assertNotNull(initial);
+        assertTrue(initial.isPersisted());
+        assertFalse(initial.isPeriodic());
+        assertEquals(JobInfo.NETWORK_TYPE_ANY, initial.getNetworkType());
+        assertEquals(DriveBackupJobService.INTERVAL_MS, initial.getMinLatencyMillis(), 100);
+
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5));
+        city("Last change before backup");
+        assertEquals(initial.getMinLatencyMillis(), scheduler.getPendingJob(DriveBackupJobService.JOB_ID).getMinLatencyMillis());
+        backups = newBackupController();
+        backups.reconcileAutomaticSave();
+
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(9).plusSeconds(59));
+        AtomicInteger completions = new AtomicInteger();
+        assertFalse(backups.startAutomaticSave(completions::incrementAndGet));
+        assertNull(drive.record);
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertTrue(backups.startAutomaticSave(completions::incrementAndGet));
+        assertFalse(backups.startAutomaticSave(completions::incrementAndGet));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, completions.get());
+        assertEquals("Last change before backup", storedCity());
+        assertNull(scheduler.getPendingJob(DriveBackupJobService.JOB_ID));
+        assertFalse(backups.startAutomaticSave(completions::incrementAndGet));
     }
 
     @Test public void failedLookupDoesNotBindAProfileAndTransientSaveRetriesWithoutRelinking() throws Exception {
@@ -108,14 +146,39 @@ public final class CloudDriveBackupTest {
         action(DriveBackups.CloudAction.LINK);
         assertEquals("Drive User", backups.profileName());
         drive.findFailure = new DriveAppData.HttpException(403, "userRateLimitExceeded");
-        passDebounce();
+        passBackupInterval();
         assertFalse(backups.accessNeeded());
         assertTrue(backups.dirty());
         assertNull(drive.record);
         drive.findFailure = null;
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(62));
+        assertFalse(backups.startAutomaticSave(() -> {}));
+        assertNull(drive.record);
+        passBackupInterval();
         assertNotNull(drive.record);
         assertTrue(backups.lastSaved() > 0L);
+        assertFalse(backups.dirty());
+    }
+
+    @Test public void aPausedAutomaticBackupCanBeRetriedAfterProcessRestartWithoutSkippingTheInterval() {
+        action(DriveBackups.CloudAction.LINK);
+        drive.findFailure = new DriveAppData.HttpException(403, "storageQuotaExceeded");
+        passBackupInterval();
+        assertTrue(backups.automaticPaused());
+        assertEquals(R.string.backup_drive_quota, backups.message());
+        assertTrue(backups.dirty());
+        assertNull(context.getSystemService(JobScheduler.class).getPendingJob(DriveBackupJobService.JOB_ID));
+
+        backups = newBackupController();
+        assertEquals(R.string.backup_automatic_paused, backups.message());
+        backups.resume();
+        assertTrue(backups.automaticPaused());
+        backups.retryAutomaticSave();
+        assertFalse(backups.automaticPaused());
+        assertFalse(backups.startAutomaticSave(() -> {}));
+        drive.findFailure = null;
+        passBackupInterval();
+        assertNotNull(drive.record);
         assertFalse(backups.dirty());
     }
 
@@ -127,10 +190,10 @@ public final class CloudDriveBackupTest {
 
         action(DriveBackups.CloudAction.LINK);
         assertNotNull(backups.candidate());
-        passDebounce();
+        passBackupInterval();
         assertEquals(0, drive.writes);
         backups.cancelRestore();
-        passDebounce();
+        passBackupInterval();
         assertEquals(0, drive.writes);
         assertEquals("Local settings", new AppSettings(context).city);
 
@@ -139,7 +202,7 @@ public final class CloudDriveBackupTest {
         assertEquals("Saved on another phone", new AppSettings(context).city);
         assertFalse(backups.dirty());
         city("Next save");
-        passDebounce();
+        passBackupInterval();
         assertEquals("existing", drive.record.id);
         assertEquals("Next save", storedCity());
     }
@@ -148,7 +211,7 @@ public final class CloudDriveBackupTest {
         backups.setAutomatic(false);
         city("Local settings");
         assertFalse(backups.cloudLinked());
-        passDebounce();
+        passBackupInterval();
         assertEquals(0, drive.writes);
 
         manualSave();
@@ -202,7 +265,7 @@ public final class CloudDriveBackupTest {
     @Test public void manualSaveCanRetryAfterAccessIsRestored() throws Exception {
         city("Original settings");
         action(DriveBackups.CloudAction.LINK);
-        passDebounce();
+        passBackupInterval();
         backups.setAutomatic(false);
         city("Local changes");
         authorized = false;
@@ -223,11 +286,11 @@ public final class CloudDriveBackupTest {
     @Test public void expiredTokenIsClearedAndRenewedSilentlyWithoutAnotherConsent() throws Exception {
         city("First");
         action(DriveBackups.CloudAction.LINK);
-        passDebounce();
+        passBackupInterval();
         assertEquals(1, authorizationRequests);
         drive.findFailure = new DriveAppData.HttpException(401);
         city("Saved after silent renewal");
-        passDebounce();
+        passBackupInterval();
         assertEquals(1, tokensCleared);
         assertEquals(2, authorizationRequests);
         assertFalse(backups.accessNeeded());
@@ -258,11 +321,11 @@ public final class CloudDriveBackupTest {
     @Test public void switchingTheAuthorizedAccountDoesNotUploadOrReplaceLocalData() throws Exception {
         city("Current settings");
         action(DriveBackups.CloudAction.LINK);
-        passDebounce();
+        passBackupInterval();
         long lastSaved = backups.lastSaved();
         drive.account = "different";
         city("Pending change");
-        passDebounce();
+        passBackupInterval();
         assertTrue(backups.accessNeeded());
         assertEquals(R.string.backup_account_mismatch, backups.message());
         assertEquals(lastSaved, backups.lastSaved());
@@ -283,7 +346,7 @@ public final class CloudDriveBackupTest {
         assertNull(backups.candidate());
         assertEquals(0, backups.restoreCount());
         assertEquals("Local settings", new AppSettings(context).city);
-        passDebounce();
+        passBackupInterval();
         assertEquals(0, drive.writes);
     }
 
@@ -307,8 +370,10 @@ public final class CloudDriveBackupTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
 
-    private static void passDebounce() {
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+    private void passBackupInterval() {
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(15));
+        backups.startAutomaticSave(() -> {});
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
 
     private static final class FakeDrive implements DriveCloudStorage {

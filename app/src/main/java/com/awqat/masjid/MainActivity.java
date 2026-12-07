@@ -286,7 +286,11 @@ public final class MainActivity extends LocalizedActivity {
             PresetReminderPages.onSoundResult(this, result, data);
             return;
         }
-        if (request == BackupPage.AUTHORIZE_DRIVE || request == BackupPage.OPEN_DOCUMENT) {
+        if (request == BackupPage.AUTHORIZE_DRIVE) {
+            backupPage.handleResult(request, data);
+            return;
+        }
+        if (request == BackupPage.OPEN_DOCUMENT || request == BackupPage.LINK_DRIVE_DOCUMENT) {
             backupPage.handleResult(request, result == RESULT_OK ? data : null);
             return;
         }
