@@ -82,7 +82,7 @@ public final class PrayerDayWidget extends PrayerWidget {
                 window != null, iqama, stackedIqama);
         float density = context.getResources().getDisplayMetrics().density;
         int dateHeight = Math.round(Math.min(14, heightDp / 12f) * density);
-        int rowHeight = Math.round(Math.min(18, heightDp / 10f) * density);
+        int rowHeight = Math.round(Math.max(0, heightDp - 32) * density / 7.5f);
         setText(views, R.id.widget_day_hijri, hijri, palette.title(), sizes.lunar);
         setText(views, R.id.widget_day_gregorian, gregorian, palette.secondary(), sizes.solar);
         views.setInt(R.id.widget_day_hijri, "setMinHeight", dateHeight);

@@ -263,7 +263,8 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             this.labels = labels;
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             surface = ui.column();
-            ui.pad(surface, 14, 11, 11);
+            int inset = getResources().getDimensionPixelSize(R.dimen.text_field_inset);
+            surface.setPaddingRelative(ui.dp(14), inset, ui.dp(14), inset);
             addView(surface, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
             hijriDate = header("", true);
             hijriDate.setId(R.id.widget_day_preview_hijri);
@@ -271,7 +272,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             gregorianDate.setId(R.id.widget_day_preview_gregorian);
             title = header("", true);
             LinearLayout times = ui.row();
-            ui.pad(times, 1, 4, 1);
+            times.setPadding(inset, inset, inset, inset);
             times.setGravity(Gravity.CENTER_VERTICAL);
             prayer = ui.text(labels.prayer(), 14, Ui.INK, true);
             prayer.setId(R.id.widget_day_preview_prayer);
@@ -292,6 +293,9 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         private TextView header(String label, boolean bold) {
             TextView text = ui.text(label, 13, Ui.INK, bold);
             text.setGravity(Gravity.CENTER);
+            text.setIncludeFontPadding(false);
+            int inset = getResources().getDimensionPixelSize(R.dimen.text_field_inset);
+            text.setPadding(inset, inset, inset, inset);
             text.setMaxLines(1);
             text.setEllipsize(TextUtils.TruncateAt.END);
             surface.addView(text, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
