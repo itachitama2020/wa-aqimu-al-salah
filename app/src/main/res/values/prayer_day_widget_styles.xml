@@ -8,7 +8,7 @@
 
     <style name="AwqatDayWidgetRow">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
         <item name="android:orientation">horizontal</item>
         <item name="android:gravity">center_vertical</item>
@@ -19,7 +19,7 @@
 
     <style name="AwqatDayWidgetIcon">
         <item name="android:layout_width">14dp</item>
-        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_height">11dp</item>
         <item name="android:layout_marginEnd">4dp</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:importantForAccessibility">no</item>
@@ -40,12 +40,19 @@
         <item name="android:textStyle">bold</item>
     </style>
 
-    <style name="AwqatDayWidgetProgress">
+    <style name="AwqatDayWidgetRail">
         <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">4dp</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
         <item name="android:layout_marginStart">2dp</item>
         <item name="android:layout_marginEnd">2dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="AwqatDayWidgetProgress">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">4dp</item>
         <item name="android:scaleType">fitXY</item>
         <item name="android:visibility">invisible</item>
         <item name="android:importantForAccessibility">no</item>
@@ -54,6 +61,16 @@
     <style name="AwqatDayWidgetStatusLabel" parent="AwqatDayWidgetText">
         <item name="android:importantForAccessibility">yes</item>
         <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="AwqatDayWidgetIqama" parent="AwqatDayWidgetStatusLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:textDirection">firstStrong</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:countDown">true</item>
+        <item name="android:visibility">gone</item>
     </style>
 
     <style name="AwqatDayWidgetTime" parent="AwqatDayWidgetText">

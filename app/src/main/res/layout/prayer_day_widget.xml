@@ -30,7 +30,10 @@
                 <ImageView android:id="@+id/widget_day_fajr_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_fajr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_fajr_label" style="@style/AwqatDayWidgetName" />
-                <ImageView android:id="@+id/widget_day_fajr_progress" style="@style/AwqatDayWidgetProgress" />
+                <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <ImageView android:id="@+id/widget_day_fajr_progress" style="@style/AwqatDayWidgetProgress" />
+                    <Chronometer android:id="@+id/widget_day_fajr_iqama" style="@style/AwqatDayWidgetIqama" />
+                </LinearLayout>
                 <TextView android:id="@+id/widget_day_fajr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_sunrise" style="@style/AwqatDayWidgetRow">
@@ -38,35 +41,49 @@
                     android:visibility="invisible" />
                 <ImageView android:id="@+id/widget_day_sunrise_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_sunrise_label" style="@style/AwqatDayWidgetName" />
-                <ImageView android:id="@+id/widget_day_sunrise_progress" style="@style/AwqatDayWidgetProgress" />
+                <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <ImageView android:id="@+id/widget_day_sunrise_progress" style="@style/AwqatDayWidgetProgress" />
+                </LinearLayout>
                 <TextView android:id="@+id/widget_day_sunrise_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_dhuhr" style="@style/AwqatDayWidgetRow">
                 <ImageView android:id="@+id/widget_day_dhuhr_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_dhuhr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_dhuhr_label" style="@style/AwqatDayWidgetName" />
-                <ImageView android:id="@+id/widget_day_dhuhr_progress" style="@style/AwqatDayWidgetProgress" />
+                <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <ImageView android:id="@+id/widget_day_dhuhr_progress" style="@style/AwqatDayWidgetProgress" />
+                    <Chronometer android:id="@+id/widget_day_dhuhr_iqama" style="@style/AwqatDayWidgetIqama" />
+                </LinearLayout>
                 <TextView android:id="@+id/widget_day_dhuhr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_asr" style="@style/AwqatDayWidgetRow">
                 <ImageView android:id="@+id/widget_day_asr_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_asr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_asr_label" style="@style/AwqatDayWidgetName" />
-                <ImageView android:id="@+id/widget_day_asr_progress" style="@style/AwqatDayWidgetProgress" />
+                <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <ImageView android:id="@+id/widget_day_asr_progress" style="@style/AwqatDayWidgetProgress" />
+                    <Chronometer android:id="@+id/widget_day_asr_iqama" style="@style/AwqatDayWidgetIqama" />
+                </LinearLayout>
                 <TextView android:id="@+id/widget_day_asr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_maghrib" style="@style/AwqatDayWidgetRow">
                 <ImageView android:id="@+id/widget_day_maghrib_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_maghrib_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_maghrib_label" style="@style/AwqatDayWidgetName" />
-                <ImageView android:id="@+id/widget_day_maghrib_progress" style="@style/AwqatDayWidgetProgress" />
+                <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <ImageView android:id="@+id/widget_day_maghrib_progress" style="@style/AwqatDayWidgetProgress" />
+                    <Chronometer android:id="@+id/widget_day_maghrib_iqama" style="@style/AwqatDayWidgetIqama" />
+                </LinearLayout>
                 <TextView android:id="@+id/widget_day_maghrib_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_isha" style="@style/AwqatDayWidgetRow">
                 <ImageView android:id="@+id/widget_day_isha_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_isha_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_isha_label" style="@style/AwqatDayWidgetName" />
-                <ImageView android:id="@+id/widget_day_isha_progress" style="@style/AwqatDayWidgetProgress" />
+                <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <ImageView android:id="@+id/widget_day_isha_progress" style="@style/AwqatDayWidgetProgress" />
+                    <Chronometer android:id="@+id/widget_day_isha_iqama" style="@style/AwqatDayWidgetIqama" />
+                </LinearLayout>
                 <TextView android:id="@+id/widget_day_isha_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
         </LinearLayout>
@@ -77,8 +94,6 @@
             <LinearLayout
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="1dp" android:orientation="horizontal" android:gravity="center">
-                <TextView android:id="@+id/widget_day_phase" style="@style/AwqatDayWidgetStatusLabel"
-                    android:layout_marginEnd="5dp" android:visibility="gone" />
                 <Chronometer android:id="@+id/widget_day_countdown" style="@style/AwqatDayWidgetStatusLabel"
                     android:textDirection="ltr" android:fontFeatureSettings="tnum" android:countDown="true" />
             </LinearLayout>
