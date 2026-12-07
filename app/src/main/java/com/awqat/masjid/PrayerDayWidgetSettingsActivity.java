@@ -19,6 +19,7 @@ import android.view.WindowManager;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -31,6 +32,7 @@ import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 
 import static com.awqat.masjid.PrayerDayWidgetOptions.CalendarDisplay;
+
 import static com.awqat.masjid.PrayerDayWidgetOptions.FontWeights;
 import static com.awqat.masjid.PrayerDayWidgetOptions.MonthFormat;
 import static com.awqat.masjid.PrayerDayWidgetOptions.TapAction;
@@ -152,6 +154,9 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         LinearLayout header = ui.column();
         ui.pad(header, inset, 5, 0);
         preview = new WidgetPreview();
+        preview.setContentDescription(getString(R.string.widget_day_expand_preview));
+        preview.setOnClickListener(view -> openExpandedPreview());
+        preview.setFocusable(true);
         header.addView(preview, new LinearLayout.LayoutParams(Ui.MATCH, ui.dp(preview.heightDp)));
         root.addView(header, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         scroll = new ScrollView(this);
@@ -178,11 +183,13 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         LinearLayout dates = ui.card(page);
         hijri = new DateControls(dates, R.string.widget_day_hijri_visible,
                 R.string.widget_day_hijri_size, R.string.widget_day_hijri_month, draftBase.hijri(),
-                draftBase.hijriMonthFormat(), draftBase.fontWeights().hijri(), childState(savedState, HIJRI));
+                draftBase.hijriMonthFormat(), draftBase.fontWeights().hijri(),
+                childState(savedState, HIJRI));
         ui.line(dates);
         gregorian = new DateControls(dates, R.string.widget_day_gregorian_visible,
                 R.string.widget_day_gregorian_size, R.string.widget_day_gregorian_month, draftBase.gregorian(),
-                draftBase.gregorianMonthFormat(), draftBase.fontWeights().gregorian(), childState(savedState, GREGORIAN));
+                draftBase.gregorianMonthFormat(), draftBase.fontWeights().gregorian(),
+                childState(savedState, GREGORIAN));
         ui.gap(page, 18);
 
         ui.title(page, getString(R.string.widget_day_font));
@@ -196,6 +203,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         TextView fitNote = ui.text(getString(R.string.widget_day_text_fit), 13, Ui.SUB, false);
         ui.pad(fitNote, 1, 6, 0);
         fonts.addView(fitNote);
+        fonts.addView(ui.quietButton(getString(R.string.widget_day_expand_preview), this::openExpandedPreview));
         ui.gap(page, 18);
 
         ui.title(page, getString(R.string.widget_day_touch));
@@ -237,8 +245,26 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         setContentView(root);
     }
 
+    private void openExpandedPreview() {
+        PrayerDayWidgetOptions options = selectedOptions(baseColor);
+        int viewportWidth = Math.max(124, getResources().getConfiguration().screenWidthDp - 56);
+        var size = PrayerDayWidget.expandedPreviewSize(this, previewSettings, options, Instant.now(), viewportWidth);
+        WidgetPreview full = new WidgetPreview(size.getHeight(), size.getWidth());
+        HorizontalScrollView across = new HorizontalScrollView(this);
+        across.addView(full, new FrameLayout.LayoutParams(ui.dp(size.getWidth()), ui.dp(size.getHeight())));
+        ScrollView down = new ScrollView(this);
+        down.addView(across, new ScrollView.LayoutParams(Ui.MATCH, Ui.WRAP));
+        full.render(options);
+        ui.showDialog(new AlertDialog.Builder(this)
+                .setTitle(R.string.widget_day_preview)
+                .setView(down)
+                .setPositiveButton(android.R.string.ok, null)
+                .create());
+    }
+
     private final class WidgetPreview extends FrameLayout {
         private final int heightDp;
+        private final int contentWidthDp;
         private PrayerDayWidgetOptions options;
         private View widget;
         private int renderedWidth;
@@ -251,20 +277,29 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         };
 
         WidgetPreview() {
+            this(Math.max(106, Math.min(220,
+                    PrayerDayWidgetSettingsActivity.this.getResources().getConfiguration().screenHeightDp / 3)), 0);
+        }
+
+        WidgetPreview(int heightDp, int contentWidthDp) {
             super(PrayerDayWidgetSettingsActivity.this);
-            int screenHeight = getResources().getConfiguration().screenHeightDp;
-            heightDp = Math.max(106, Math.min(156, screenHeight / 4));
+            this.heightDp = heightDp;
+            this.contentWidthDp = contentWidthDp;
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             setContentDescription(getString(R.string.widget_day_preview));
         }
 
         void render(PrayerDayWidgetOptions options) {
             this.options = options;
-            int width = getWidth() == 0 ? getResources().getConfiguration().screenWidthDp - 40 : widthDp(getWidth());
+            int width = contentWidthDp > 0 ? contentWidthDp : getWidth() == 0
+                    ? getResources().getConfiguration().screenWidthDp - 40 : widthDp(getWidth());
             renderAtWidth(width);
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            if (contentWidthDp > 0) {
+                widthSpec = MeasureSpec.makeMeasureSpec(ui.dp(contentWidthDp), MeasureSpec.EXACTLY);
+            }
             if (options != null) renderAtWidth(widthDp(MeasureSpec.getSize(widthSpec)));
             super.onMeasure(widthSpec, heightSpec);
         }
@@ -297,7 +332,9 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             views.setOnClickPendingIntent(R.id.widget_day_root, null);
             if (widget == null) {
                 widget = views.apply(getContext(), this);
-                widget.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                if (contentWidthDp == 0) {
+                    widget.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                }
                 addView(widget, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
             } else {
                 views.reapply(getContext(), widget);

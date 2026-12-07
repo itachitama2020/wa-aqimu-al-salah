@@ -98,6 +98,7 @@
     <string name="share_app_unavailable">ملف تثبيت كامل غير متاح لهذه النسخة من التطبيق.</string>
     <string name="share_app_no_receiver">تعذّر فتح قائمة مشاركة ملف التثبيت.</string>
     <string name="update_check">تحديث</string>
+    <string name="update_logo_action">التحقق من وجود تحديث</string>
     <string name="update_title">تحديث التطبيق</string>
     <string name="update_checking">جارٍ التحقق من أحدث إصدار على GitHub…</string>
     <string name="update_available">يتوفر الإصدار %1$s. سيُثبّت فوق نسختك الحالية.</string>

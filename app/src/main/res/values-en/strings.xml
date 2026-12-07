@@ -96,6 +96,7 @@
     <string name="share_app_unavailable">A standalone installer is unavailable for this installation.</string>
     <string name="share_app_no_receiver">Could not open the installer sharing menu.</string>
     <string name="update_check">Update</string>
+    <string name="update_logo_action">Check for an update</string>
     <string name="update_title">App update</string>
     <string name="update_checking">Checking the latest release on GitHub…</string>
     <string name="update_available">Version %1$s is available. It will install over your current version.</string>

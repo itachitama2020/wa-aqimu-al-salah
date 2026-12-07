@@ -2,7 +2,7 @@
 <resources>
     <style name="AwqatDayWidgetHeaderDate" parent="AwqatWidgetHeaderDate">
         <item name="android:maxLines">1</item>
-        <item name="android:ellipsize">end</item>
+        <item name="android:scrollHorizontally">true</item>
         <item name="android:textDirection">firstStrong</item>
         <item name="android:paddingTop">@dimen/text_field_inset</item>
         <item name="android:paddingBottom">@dimen/text_field_inset</item>
@@ -40,7 +40,7 @@
     </style>
 
     <style name="AwqatDayWidgetName" parent="AwqatDayWidgetText">
-        <item name="android:ellipsize">end</item>
+        <item name="android:scrollHorizontally">true</item>
     </style>
 
     <style name="AwqatDayWidgetRail">
@@ -82,6 +82,7 @@
     </style>
 
     <style name="AwqatDayWidgetTime" parent="AwqatDayWidgetText">
+        <item name="android:scrollHorizontally">true</item>
         <item name="android:textAlignment">viewEnd</item>
         <item name="android:textDirection">ltr</item>
         <item name="android:fontFamily">sans-serif-medium</item>

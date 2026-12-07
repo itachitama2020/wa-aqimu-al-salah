@@ -482,8 +482,12 @@ public final class MainActivity extends LocalizedActivity {
         if (tab == 0) {
             ImageView logo = new ImageView(this);
             logo.setImageResource(R.drawable.ic_awqat);
-            LinearLayout.LayoutParams logoSize = new LinearLayout.LayoutParams(ui.dp(45), ui.dp(45));
+            LinearLayout.LayoutParams logoSize = new LinearLayout.LayoutParams(ui.dp(TOUCH_TARGET_DP), ui.dp(TOUCH_TARGET_DP));
             logoSize.setMarginEnd(ui.dp(9));
+            if (todayView) {
+                logo.setContentDescription(getString(R.string.update_logo_action));
+                ui.action(logo, BG, CONTROL_RADIUS_DP, preferences::checkForUpdates);
+            }
             header.addView(logo, logoSize);
         }
         LinearLayout heading = ui.column();

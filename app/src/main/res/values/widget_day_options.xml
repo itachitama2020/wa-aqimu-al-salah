@@ -6,6 +6,7 @@
     <item name="widget_color_open" type="id" />
     <string name="widget_day_settings">تخصيص أداة صلوات اليوم</string>
     <string name="widget_day_preview">معاينة أداة صلوات اليوم</string>
+    <string name="widget_day_expand_preview">تكبير معاينة الأداة</string>
     <string name="widget_day_reset">استعادة الإعدادات الافتراضية</string>
     <string name="widget_day_reset_draft">اضغط «حفظ» لتطبيق الإعدادات الافتراضية.</string>
     <string name="widget_day_bold">سميك</string>
@@ -22,7 +23,7 @@
     <string name="widget_day_font">خط المواقيت</string>
     <string name="widget_day_prayer_names_size">حجم خط أسماء الصلوات</string>
     <string name="widget_day_prayer_times_size">حجم خط المواقيت</string>
-    <string name="widget_day_text_fit">تُقاس الأحجام بوحدة خط Android (sp). كبّر الأداة على الشاشة الرئيسية لعرض خط أكبر.</string>
+    <string name="widget_day_text_fit">الأحجام بوحدة خط Android (sp). عند التكبير قد يمتد النص خارج حدود الأداة.</string>
     <string name="widget_day_font_small">صغير</string>
     <string name="widget_day_font_default">متوسط</string>
     <string name="widget_day_font_large">كبير</string>

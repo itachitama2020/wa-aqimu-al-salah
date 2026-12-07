@@ -2075,7 +2075,7 @@ final class SettingsPages {
         LinearLayout updates = settingsGroup(body, R.string.settings_group_updates);
         LinearLayout.LayoutParams updateSize = new LinearLayout.LayoutParams(MATCH, WRAP);
         updateSize.setMargins(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(6));
-        updates.addView(ui.updateButton(activity.getString(R.string.update_check), releaseActions::checkUpdate), updateSize);
+        updates.addView(ui.updateButton(activity.getString(R.string.update_check), this::checkForUpdates), updateSize);
         addToggle(updates, activity.getString(R.string.update_auto_toggle), AutoUpdateJob.enabled(activity),
                 releaseActions::setAutomatic);
         TextView updateDetail = ui.text(activity.getString(R.string.update_auto_detail), 12, SUB, false);
@@ -2090,6 +2090,7 @@ final class SettingsPages {
         activity.note(body, tr("الأذان بصوت Adam-synagda والإقامة من تسجيل Aishatu98، بترخيص CC0."));
     }
 
+    void checkForUpdates() { releaseActions.checkUpdate(); }
     void resumeUpdates() { releaseActions.resumeInstall(); }
     void pauseUpdates() { releaseActions.pauseInstall(); }
 

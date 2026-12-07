@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.view.View;
+import android.widget.ImageView;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -23,6 +24,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 import org.robolectric.shadows.ShadowAlertDialog;
 
 import java.io.FileNotFoundException;
@@ -33,6 +35,30 @@ import java.util.ArrayList;
 @Config(sdk = 36)
 public final class InstalledApkShareTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
+
+    @Test public void todayLogoOpensTheSameUpdateCheckAsTheAboutButton() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            SettingsPages settings = ReflectionHelpers.getField(activity, "preferences");
+            ReleaseActions updates = ReflectionHelpers.getField(settings, "releaseActions");
+            ReflectionHelpers.setField(updates, "checkingInBackground", true);
+            var matches = new ArrayList<View>();
+            activity.getWindow().getDecorView().findViewsWithText(matches, activity.getString(R.string.update_logo_action),
+                    View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            View logo = matches.stream().filter(ImageView.class::isInstance).findFirst().orElseThrow();
+            assertTrue(logo.performClick());
+            var fromLogo = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(fromLogo.isShowing());
+            assertEquals(activity.getString(R.string.update_title), Shadows.shadowOf(fromLogo).getTitle().toString());
+            fromLogo.dismiss();
+            activity.openTab(3);
+            clickText(activity, R.string.about_app);
+            clickText(activity, R.string.update_check);
+            var fromAbout = ShadowAlertDialog.getLatestAlertDialog();
+            assertEquals(Shadows.shadowOf(fromLogo).getMessage().toString(), Shadows.shadowOf(fromAbout).getMessage().toString());
+            fromAbout.dismiss();
+        }
+    }
 
     @Test public void sharesTheInstalledBytesAndGrantsReadOnlyForTheCurrentVersion() throws Exception {
         var app = RuntimeEnvironment.getApplication();

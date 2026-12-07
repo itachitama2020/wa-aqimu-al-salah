@@ -30,6 +30,7 @@ import android.widget.SeekBar;
 import android.widget.CheckBox;
 import android.widget.ScrollView;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -49,6 +50,51 @@ import org.robolectric.shadows.ShadowAlertDialog;
 public class PrayerDayWidgetSettingsTest {
     private static final int WIDGET = 51;
     private static final int SECOND_WIDGET = 52;
+
+    @Test public void widgetPreviewAndLauncherUseTheExactFontSizesInBothDirections() {
+        Context app = RuntimeEnvironment.getApplication();
+        bindWidget(app, WIDGET);
+        int[] groups = {R.string.widget_day_prayer_names_size, R.string.widget_day_prayer_times_size,
+                R.string.widget_day_hijri_size, R.string.widget_day_gregorian_size};
+        int[] ids = {R.id.widget_day_fajr_label, R.id.widget_day_fajr_time, R.id.widget_day_hijri,
+                R.id.widget_day_gregorian};
+        try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, open(app, WIDGET)).setup()) {
+            var activity = controller.get();
+            for (int index = 0; index < groups.length; index++) {
+                EditText field = textSize(activity, groups[index]);
+                for (int size : new int[]{13, 12, 19, 100, 48}) {
+                    field.setText(Integer.toString(size));
+                    TextView text = activity.findViewById(ids[index]);
+                    assertEquals(PrayerDayWidget.sp(text.getContext(), size), text.getTextSize(), .1f);
+                }
+            }
+            EditText names = textSize(activity, R.string.widget_day_prayer_names_size);
+            names.setText("100");
+            control(activity, R.string.widget_day_expand_preview).performClick();
+            var expanded = ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(expanded.isShowing());
+            TextView expandedName = expanded.findViewById(R.id.widget_day_isha_label);
+            assertNotNull(expandedName);
+            assertEquals(PrayerDayWidget.sp(expandedName.getContext(), 100), expandedName.getTextSize(), .1f);
+            var viewport = (HorizontalScrollView) find(expanded.getWindow().getDecorView(), HorizontalScrollView.class::isInstance);
+            assertNotNull(viewport);
+            int width = Math.round(240 * activity.getResources().getDisplayMetrics().density);
+            int height = Math.round(360 * activity.getResources().getDisplayMetrics().density);
+            viewport.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            viewport.layout(0, 0, width, height);
+            assertTrue(viewport.getChildAt(0).getMeasuredWidth() > width);
+            expanded.dismiss();
+            names.setText("48");
+            control(activity, R.string.settings_save).performClick();
+        }
+        View widget = PrayerDayWidget.render(app, new AppSettings(app), java.time.Instant.now(), 124, 120, WIDGET)
+                .apply(app, null);
+        for (int id : ids) {
+            TextView text = widget.findViewById(id);
+            assertEquals(PrayerDayWidget.sp(text.getContext(), 48), text.getTextSize(), .1f);
+        }
+    }
 
     @Test public void fullPreviewStaysPinnedAndEachBoldChoiceSurvivesSaveAndRestore() {
         Context app = RuntimeEnvironment.getApplication();
