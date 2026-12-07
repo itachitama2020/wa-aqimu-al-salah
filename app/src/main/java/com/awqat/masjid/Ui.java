@@ -355,7 +355,8 @@ final class Ui {
                     } else {
                         float width = paint.getStrokeWidth();
                         paint.setStrokeWidth(2.1f);
-                        path(c, 4, 21, 21, 4);
+                        path(c, 15.5f, 9, 21.5f, 15);
+                        path(c, 21.5f, 9, 15.5f, 15);
                         paint.setStrokeWidth(width);
                     }
                     break;
