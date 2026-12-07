@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="prayer_lock_action">Lock this prayer’s settings</string>
-    <string name="prayer_unlock_action">Unlock this prayer’s settings</string>
+    <string name="prayer_lock_action">Lock all prayer settings</string>
+    <string name="prayer_unlock_action">Unlock all prayer settings</string>
     <string name="prayer_state_locked">Locked</string>
     <string name="prayer_state_unlocked">Unlocked</string>
-    <string name="prayer_lock_read_only">Unlock to edit this prayer’s settings.</string>
-    <string name="prayer_lock_save_first_title">Save your changes first</string>
-    <string name="prayer_lock_save_first_body">Select Save to apply your changes. Then lock the prayer’s settings.</string>
-    <string name="prayer_lock_recording_in_use">This recording is used for %1$s. Unlock that prayer before removing the recording.</string>
+    <string name="prayer_lock_read_only">To edit prayer settings, unlock the control next to Today’s prayers.</string>
+    <string name="prayer_quiet_shortcut">Automatic silence for %1$s</string>
+    <string name="prayer_quiet_shortcut_on">Automatic silence on</string>
+    <string name="prayer_quiet_shortcut_off">Automatic silence off</string>
+    <string name="prayer_quiet_shortcut_pending">Automatic silence on, waiting for Do Not Disturb access</string>
+    <string name="prayer_quiet_permission_title">Do Not Disturb access</string>
+    <string name="prayer_quiet_permission_needed">Your choice is saved. Allow the app to control Do Not Disturb so it can silence your phone at prayer time.</string>
+    <string name="prayer_quiet_permission_open">Open phone settings</string>
+    <string name="prayer_settings_general_mode">Prayers follow the general settings. You can set automatic silence for each prayer from Today.</string>
     <string name="prayer_settings_mode_heading">How settings apply</string>
     <string name="prayer_settings_individual_heading">The five prayers</string>
     <string name="prayer_settings_general_summary">Manage options shared by all prayers.</string>

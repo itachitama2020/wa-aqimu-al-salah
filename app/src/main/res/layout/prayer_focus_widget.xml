@@ -1,18 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:layoutDirection="rtl" android:gravity="center_vertical"
-    android:padding="12dp" android:background="@drawable/widget_background">
-    <TextView android:id="@+id/widget_focus_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/accent_dark" android:textSize="12sp" android:textStyle="bold" />
-    <TextView android:id="@+id/widget_focus_value" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" />
-    <Chronometer android:id="@+id/widget_countdown" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFFFF" android:textSize="23sp" android:textDirection="ltr"
-        android:visibility="gone" android:fontFamily="sans-serif-medium" />
-    <TextClock android:id="@+id/widget_clock" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFFFF" android:textSize="23sp" android:textDirection="ltr" android:visibility="gone"
-        android:format12Hour="h:mm a" android:format24Hour="HH:mm" />
-    <TextView android:id="@+id/widget_focus_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:maxLines="1" android:ellipsize="end" android:textColor="@color/panel_silver_text" android:textSize="12sp" />
+    android:id="@+id/widget_root" style="@style/AwqatWidgetContainer"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:paddingStart="6dp" android:paddingEnd="6dp"
+    android:paddingTop="3dp" android:paddingBottom="3dp">
+
+    <include layout="@layout/prayer_widget_dates" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:layout_marginTop="3dp"
+        android:paddingTop="2dp" android:background="@drawable/widget_divider">
+        <TextView android:id="@+id/widget_focus_title" style="@style/AwqatWidgetHeaderDate"
+            android:textColor="@color/accent_dark" android:textSize="11sp" android:visibility="gone" />
+        <TextView android:id="@+id/widget_focus_value" style="@style/AwqatWidgetHeaderDate"
+            android:textColor="@color/accent_dark" android:textSize="14sp" android:textStyle="bold"
+            android:visibility="gone" />
+        <Chronometer android:id="@+id/widget_countdown" style="@style/AwqatWidgetLiveTime"
+            android:visibility="gone" />
+        <TextClock android:id="@+id/widget_clock" style="@style/AwqatWidgetLiveTime"
+            android:visibility="gone" android:format12Hour="h:mm a" android:format24Hour="HH:mm" />
+        <TextView android:id="@+id/widget_focus_detail" style="@style/AwqatWidgetHeaderDate"
+            android:textColor="@color/panel_silver_text" android:textSize="11sp" />
+    </LinearLayout>
 </LinearLayout>

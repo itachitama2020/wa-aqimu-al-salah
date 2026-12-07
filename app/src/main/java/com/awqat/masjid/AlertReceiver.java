@@ -20,6 +20,9 @@ public final class AlertReceiver extends BroadcastReceiver {
         } else if (AlertScheduler.ACTION_RETRY.equals(intent.getAction())) {
             AlertScheduler.retrySchedule(context);
         } else {
+            if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+                AutoUpdateJob.ensureScheduled(context);
+            }
             AlertScheduler.reschedule(context);
             PrayerWidget.refresh(context);
         }

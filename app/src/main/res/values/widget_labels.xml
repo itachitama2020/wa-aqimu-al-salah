@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_qibla">اختصار القبلة</string>
+    <string name="widget_qibla_bearing">القبلة %1$s</string>
+    <string name="widget_qibla_bearing_a11y">اتجاه القبلة %1$s من الشمال الحقيقي. اضغط الأداة لفتح البوصلة.</string>
+</resources>

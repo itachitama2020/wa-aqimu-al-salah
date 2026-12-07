@@ -48,4 +48,8 @@ final class QiblaHeading {
         if (!Double.isFinite(oldHeading)) return newHeading;
         return QiblaBearing.normalize(oldHeading + SMOOTHING * QiblaBearing.difference(newHeading, oldHeading));
     }
+
+    static double arrowAngle(double bearing, double heading) {
+        return QiblaBearing.difference(bearing, Double.isFinite(heading) ? heading : 0);
+    }
 }

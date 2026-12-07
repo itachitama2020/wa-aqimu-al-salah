@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_widget_gregorian_date">التاريخ الميلادي في التطبيقات المصغّرة</string>
+    <string name="settings_widget_month_number">رقم الشهر</string>
+    <string name="settings_widget_month_name">اسم الشهر</string>
     <string name="settings_group_prayer_calendar">الصلاة والتقويم</string>
     <string name="settings_group_preferences_data">التطبيق وبياناتك</string>
     <string name="settings_entry_prayers">الأذان والإقامة والصامت لكل صلاة</string>

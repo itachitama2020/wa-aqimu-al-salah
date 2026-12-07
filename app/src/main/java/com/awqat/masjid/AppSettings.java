@@ -206,8 +206,9 @@ public final class AppSettings {
     public HijriEngine.Calendar calendar;
     public int hijriAdjustment;
     public final int[] prayerOffsets = new int[PrayerEngine.Prayer.values().length];
-    private final java.util.EnumSet<PrayerEngine.Prayer> lockedPrayers =
-            java.util.EnumSet.noneOf(PrayerEngine.Prayer.class);
+    static final String PRAYERS_LOCKED_KEY = "prayersLocked";
+    private boolean prayersLocked;
+    private final Map<PrayerEngine.Prayer, Boolean> quickQuiet = new EnumMap<>(PrayerEngine.Prayer.class);
     boolean customPrayerSettings;
     int allPrayerOffset;
     boolean quietEnabled;
@@ -225,6 +226,7 @@ public final class AppSettings {
     public final List<SavedPlace> places = new ArrayList<>();
     public boolean showNightTimes;
     boolean remindersGrid;
+    boolean widgetGregorianMonthName;
     public boolean popupAdhan;
     public boolean ongoingPrayer;
     public boolean ongoingOnLockScreen;
@@ -321,10 +323,15 @@ public final class AppSettings {
         quietEnabled = values.getBoolean("quietEnabled", false);
         customPrayerSettings = values.getBoolean("customPrayerSettings", false);
         prayerProfiles.clear();
-        lockedPrayers.clear();
+        boolean oldLock = false;
+        quickQuiet.clear();
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             prayerOffsets[prayer.ordinal()] = values.getInt(offsetKey(prayer), 0);
-            if (canLockPrayer(prayer) && values.getBoolean(lockKey(prayer), false)) lockedPrayers.add(prayer);
+            if (canLockPrayer(prayer)) {
+                oldLock |= values.getBoolean(lockKey(prayer), false);
+                Object quiet = values.get(quickQuietKey(prayer));
+                if (quiet instanceof Boolean enabled) quickQuiet.put(prayer, enabled);
+            }
             PrayerProfile profile = new PrayerProfile();
             prayerProfiles.put(prayer, profile);
             if (!legacyProfileMode) {
@@ -340,6 +347,7 @@ public final class AppSettings {
                 customPrayerSettings |= profile.customized();
             }
         }
+        prayersLocked = values.getBoolean(PRAYERS_LOCKED_KEY, oldLock);
         earlyEnabled = values.getBoolean("earlyEnabled", false);
         adhanEnabled = values.getBoolean("adhanEnabled", true);
         iqamaEnabled = values.getBoolean("iqamaEnabled", false);
@@ -351,6 +359,7 @@ public final class AppSettings {
         fadeSeconds = values.getInt("fadeSeconds", 0);
         showNightTimes = values.getBoolean("showNightTimes", false);
         remindersGrid = values.getBoolean("remindersGrid", true);
+        widgetGregorianMonthName = values.getBoolean("widgetGregorianMonthName", false);
         popupAdhan = values.getBoolean("popupAdhan", false);
         ongoingPrayer = values.getBoolean("ongoingPrayer", true);
         ongoingOnLockScreen = values.getBoolean("ongoingOnLockScreen", true);
@@ -429,6 +438,7 @@ public final class AppSettings {
         values.putString("maghribAngle", Double.toString(angles.maghrib));
         values.putBoolean("showNightTimes", showNightTimes);
         values.putBoolean("remindersGrid", remindersGrid);
+        values.putBoolean("widgetGregorianMonthName", widgetGregorianMonthName);
         values.putBoolean("popupAdhan", popupAdhan);
         values.putBoolean("ongoingPrayer", ongoingPrayer);
         values.putBoolean("ongoingOnLockScreen", ongoingOnLockScreen);
@@ -448,6 +458,7 @@ public final class AppSettings {
         values.putBoolean("use24Hour", use24Hour);
         values.putString(NUMBER_STYLE_KEY, numberStyle.name());
         values.putBoolean("customPrayerSettings", customPrayerSettings);
+        values.putBoolean(PRAYERS_LOCKED_KEY, prayersLocked);
         values.putInt("allPrayerOffset", allPrayerOffset);
         values.putBoolean("quietEnabled", quietEnabled);
         values.putBoolean("quietFriday", quietFriday);
@@ -464,7 +475,11 @@ public final class AppSettings {
         values.putString("reminders", SettingsCollections.writeReminders(reminders));
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             values.putInt(offsetKey(prayer), prayerOffsets[prayer.ordinal()]);
-            if (canLockPrayer(prayer)) values.putBoolean(lockKey(prayer), prayerLocked(prayer));
+            if (canLockPrayer(prayer)) {
+                Boolean quiet = quickQuiet.get(prayer);
+                if (quiet == null) values.putString(quickQuietKey(prayer), null);
+                else values.putBoolean(quickQuietKey(prayer), quiet);
+            }
             writeProfile(values, prayer, profile(prayer));
         }
         return values;
@@ -564,7 +579,7 @@ public final class AppSettings {
     }
 
     boolean adjustPrayerOffset(PrayerEngine.Prayer prayer, int step) {
-        if (prayerLocked(prayer)) return false;
+        if (prayersLocked) return false;
         int original = prayerOffset(prayer);
         int adjusted = steppedPrayerOffset(original, step);
         if (original == adjusted) return false;
@@ -574,7 +589,7 @@ public final class AppSettings {
     }
 
     void savePrayerOffset(PrayerEngine.Prayer prayer, int offset) {
-        if (prayer == null || prayerLocked(prayer) || offset == prayerOffset(prayer)) return;
+        if (prayer == null || prayersLocked || offset == prayerOffset(prayer)) return;
         int minutes = steppedPrayerOffset(offset, 0);
         prayerOffsets[prayer.ordinal()] = minutes;
         preferences.edit().putInt(offsetKey(prayer), minutes).apply();
@@ -584,15 +599,30 @@ public final class AppSettings {
         return prayer != null && prayer != PrayerEngine.Prayer.SUNRISE;
     }
 
-    boolean prayerLocked(PrayerEngine.Prayer prayer) {
-        return lockedPrayers.contains(prayer);
+    boolean prayersLocked() {
+        return prayersLocked;
     }
 
-    void savePrayerLock(PrayerEngine.Prayer prayer, boolean locked) {
-        if (!canLockPrayer(prayer) || locked == prayerLocked(prayer)) return;
-        if (locked) lockedPrayers.add(prayer);
-        else lockedPrayers.remove(prayer);
-        preferences.edit().putBoolean(lockKey(prayer), locked).apply();
+    void savePrayersLocked(boolean locked) {
+        if (locked == prayersLocked) return;
+        prayersLocked = locked;
+        preferences.edit().putBoolean(PRAYERS_LOCKED_KEY, locked).apply();
+    }
+
+    boolean toggleQuickQuiet(PrayerEngine.Prayer prayer) {
+        if (prayersLocked || !canLockPrayer(prayer)) return false;
+        boolean enabled = !quietFor(prayer);
+        quickQuiet.remove(prayer);
+        if (enabled != quietFor(prayer)) quickQuiet.put(prayer, enabled);
+        return true;
+    }
+
+    void clearQuickQuiet(PrayerEngine.Prayer prayer) {
+        quickQuiet.remove(prayer);
+    }
+
+    boolean hasQuickQuietOverride(PrayerEngine.Prayer prayer) {
+        return quickQuiet.containsKey(prayer);
     }
 
     public int earlyMinutesFor(PrayerEngine.Prayer prayer) {
@@ -678,8 +708,15 @@ public final class AppSettings {
     }
 
     int optionFor(PrayerEngine.Prayer prayer, PrayerOption option) {
-        Integer override = customPrayerSettings && prayer != null ? profile(prayer).overrides.get(option) : null;
+        Integer override = prayerOverride(prayer, option);
         return override == null ? generalOption(option) : override;
+    }
+
+    Integer prayerOverride(PrayerEngine.Prayer prayer, PrayerOption option) {
+        if (option == PrayerOption.QUIET_ENABLED && quickQuiet.containsKey(prayer)) {
+            return Boolean.TRUE.equals(quickQuiet.get(prayer)) ? 1 : 0;
+        }
+        return customPrayerSettings && prayer != null ? profile(prayer).overrides.get(option) : null;
     }
 
     int generalOption(PrayerOption option) {
@@ -728,6 +765,10 @@ public final class AppSettings {
 
     static String lockKey(PrayerEngine.Prayer prayer) {
         return "prayerLocked_" + prayer.name();
+    }
+
+    static String quickQuietKey(PrayerEngine.Prayer prayer) {
+        return "quickQuiet_" + prayer.name();
     }
 
     static <E extends Enum<E>> E readEnum(E fallback, String name) {

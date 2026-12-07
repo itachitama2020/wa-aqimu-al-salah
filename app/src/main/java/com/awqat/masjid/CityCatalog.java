@@ -31,6 +31,7 @@ public final class CityCatalog {
     public static final List<City> CITIES = Collections.unmodifiableList(Arrays.asList(
             DEFAULT,
             city("البصرة", "العراق", 30.5085, 47.7804, "Asia/Baghdad"),
+            city("أم قصر", "العراق", 30.03620, 47.91951, "Asia/Baghdad"),
             city("الموصل", "العراق", 36.3489, 43.1577, "Asia/Baghdad"),
             city("أربيل", "العراق", 36.1911, 44.0092, "Asia/Baghdad"),
             city("النجف", "العراق", 32.0003, 44.3359, "Asia/Baghdad"),

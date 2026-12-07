@@ -454,6 +454,27 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void widgetGregorianMonthNamesAreOptInAndRestoredFromBackup() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            assertFalse(activity.settings.widgetGregorianMonthName);
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.settings_appearance));
+            tapText(activity, activity.getString(R.string.settings_widget_gregorian_date));
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(),
+                    activity.getString(R.string.settings_widget_month_name));
+            assertTrue(activity.settings.widgetGregorianMonthName);
+            assertFalse(new AppSettings(activity).widgetGregorianMonthName);
+            tapText(activity, activity.getString(R.string.settings_save));
+            var snapshot = BackupData.decode(BackupData.capture(activity).encode());
+            AppSettings persisted = new AppSettings(activity);
+            persisted.widgetGregorianMonthName = false;
+            persisted.save();
+            snapshot.restore(activity);
+            assertTrue(new AppSettings(activity).widgetGregorianMonthName);
+        }
+    }
+
     @Test public void saveFooterReflectsOnlyRealSettingsChanges() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
@@ -673,23 +694,27 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void onePrayerLockNeedsSavedChangesAndAppliesInBothEntryPoints() {
+    @Test public void todayLockDisablesPrayerEditsAndQuietShortcutsUntilUnlocked() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings initial = new AppSettings(context);
+        initial.customPrayerSettings = true;
+        initial.quietFriday = true;
+        initial.quietTarawih = true;
+        initial.save();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
-            activity.openTab(3);
-            tapText(activity, "إعدادات الصلوات");
-            tapText(activity, "الفجر");
-            tapText(activity, "+");
+            View mute = quietShortcut(activity, FAJR);
+            assertTrue(mute.performClick());
+            assertTrue(new AppSettings(activity).quietFor(FAJR));
+            if (!AlertScheduler.hasQuietPermission(activity)) {
+                ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            }
             tapDescription(activity, R.string.prayer_lock_action);
-            assertFalse(new AppSettings(activity).prayerLocked(FAJR));
-            ShadowAlertDialog.getLatestAlertDialog().dismiss();
-            assertFixedSave(activity);
-            tapText(activity, activity.getString(R.string.settings_save));
-            tapDescription(activity, R.string.prayer_lock_action);
-            assertTrue(new AppSettings(activity).prayerLocked(FAJR));
-            assertFalse(new AppSettings(activity).prayerLocked(ASR));
+            assertTrue(new AppSettings(activity).prayersLocked());
+            assertFalse(quietShortcut(activity, FAJR).isEnabled());
+            assertFalse(quietShortcut(activity, ASR).isEnabled());
+            assertTrue(quietShortcut(activity, FAJR).isSelected());
             assertNoVisibleSave(activity);
-            activity.openTab(0);
             tapText(activity, "الفجر");
             tapText(activity, "الأذان");
             assertDisabledOption(activity, "مستوى صوت الأذان");
@@ -698,8 +723,26 @@ public class PrayerSettingsTest {
             controller.recreate();
             activity = controller.get();
             assertDisabledOption(activity, "مستوى صوت الأذان");
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            assertDisabledOption(activity, "إعدادات كل الصلوات");
+            tapText(activity, "كل الصلوات");
+            assertDisabledOption(activity, "وقت الشروق");
+            tapText(activity, "الصامت التلقائي");
+            assertDisabledOption(activity, "تفعيل الصامت التلقائي");
+            tapSelectedSettingsTab(activity);
+            tapText(activity, "الإشعارات");
+            tapText(activity, activity.getString(R.string.settings_panel_quiet));
+            assertDisabledOption(activity, "صلاة الجمعة");
+            assertDisabledOption(activity, "مدة صامت التراويح");
+            tapSelectedSettingsTab(activity);
+            tapText(activity, "الموقع والحساب");
+            assertDisabledOption(activity, "طريقة حساب المواقيت");
+            activity.openTab(0);
             tapDescription(activity, R.string.prayer_unlock_action);
-            assertFalse(new AppSettings(activity).prayerLocked(FAJR));
+            assertFalse(new AppSettings(activity).prayersLocked());
+            assertTrue(quietShortcut(activity, ASR).isEnabled());
+            tapText(activity, "الفجر");
             assertNotNull(findAction(content(activity), "+"));
             activity.onBackPressed();
             tapText(activity, "العصر");
@@ -707,28 +750,64 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void prayerLockBacksUpIndividuallyAndIgnoresTheOldGlobalFlag() throws Exception {
+    @Test public void sharedPrayerLockMigratesAndBacksUpWithoutChangingPrayerValues() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         var prefs = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
         prefs.edit().putBoolean("settingsLocked", true).putInt("offset_FAJR", 8).apply();
         AppSettings settings = new AppSettings(context);
-        assertFalse(settings.prayerLocked(FAJR));
-        settings.savePrayerLock(FAJR, true);
+        assertFalse(settings.prayersLocked());
+        prefs.edit().putBoolean(AppSettings.lockKey(FAJR), true).apply();
+        settings.reload();
+        assertTrue(settings.prayersLocked());
         assertFalse(settings.adjustPrayerOffset(FAJR, 1));
         settings.savePrayerOffset(FAJR, 11);
         assertEquals(8, settings.prayerOffset(FAJR));
-        assertTrue(settings.adjustPrayerOffset(ASR, 1));
-        assertTrue(settings.adjustPrayerOffset(null, 1));
+        assertFalse(settings.adjustPrayerOffset(ASR, 1));
+        assertFalse(settings.adjustPrayerOffset(null, 1));
+        assertFalse(settings.toggleQuickQuiet(ASR));
+        settings.save();
         var backup = BackupData.capture(context).encode();
         backup.getJSONObject(AppSettings.STORE).put("settingsLocked", true);
-        settings.savePrayerLock(FAJR, false);
-        settings.savePrayerLock(ASR, true);
+        settings.savePrayersLocked(false);
+        settings.reload();
+        assertFalse(settings.prayersLocked());
         BackupData.decode(backup).restore(context);
         settings.reload();
-        assertTrue(settings.prayerLocked(FAJR));
-        assertFalse(settings.prayerLocked(ASR));
+        assertTrue(settings.prayersLocked());
         assertFalse(prefs.contains("settingsLocked"));
         assertEquals(8, settings.prayerOffset(FAJR));
+    }
+
+    @Test public void quickQuietOnlyOverridesThatPrayersQuietSwitchAndCanReturnToInheritance() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.quietEnabled = true;
+        settings.adhanEnabled = true;
+        settings.profile(FAJR).overrides.put(AppSettings.PrayerOption.ADHAN_ENABLED, 0);
+        assertTrue(settings.toggleQuickQuiet(FAJR));
+        settings.save();
+        var backup = BackupData.capture(context).encode();
+        settings.reload();
+        assertFalse(settings.quietFor(FAJR));
+        assertTrue(settings.quietFor(ASR));
+        assertFalse(settings.customPrayerSettings);
+        assertEquals(1, settings.optionFor(FAJR, AppSettings.PrayerOption.ADHAN_ENABLED));
+        assertTrue(settings.toggleQuickQuiet(FAJR));
+        settings.quietEnabled = false;
+        settings.save();
+        assertFalse(new AppSettings(context).quietFor(FAJR));
+        BackupData.decode(backup).restore(context);
+        settings.reload();
+        assertFalse(settings.quietFor(FAJR));
+        assertTrue(settings.quietFor(ASR));
+    }
+
+    private static View quietShortcut(MainActivity activity, PrayerEngine.Prayer prayer) {
+        String label = activity.getString(R.string.prayer_quiet_shortcut, L10n.tr(prayer.label));
+        View control = findView(content(activity), view -> view.getContentDescription() != null
+                && view.getContentDescription().toString().startsWith(label));
+        assertNotNull(label, control);
+        return control;
     }
 
     private static void tapText(MainActivity activity, String label) {

@@ -8,25 +8,45 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Map;
 
 public class PrayerWidget extends AppWidgetProvider {
-    private enum Style { DAILY, COUNTDOWN, CLOCK, IQAMA, DATE }
+    private enum Style { DAILY, COUNTDOWN, CLOCK, IQAMA, DATE, QIBLA }
     public static final class Countdown extends PrayerWidget {}
     public static final class Clock extends PrayerWidget {}
     public static final class Iqama extends PrayerWidget {}
     public static final class Date extends PrayerWidget {}
+    public static final class Qibla extends PrayerWidget {}
 
     private static final Class<?>[] PROVIDERS = {
-        PrayerWidget.class, Countdown.class, Clock.class, Iqama.class, Date.class
+        PrayerWidget.class, Countdown.class, Clock.class, Iqama.class, Date.class, Qibla.class
+    };
+    private static final int DEFAULT_HEIGHT_DP = 130;
+    private static final int SHOW_TITLE_HEIGHT_DP = 134;
+    private static final DateTimeFormatter NUMERIC_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
+    private static final PrayerEngine.Prayer[] DAILY_PRAYERS = {
+        PrayerEngine.Prayer.FAJR, PrayerEngine.Prayer.DHUHR, PrayerEngine.Prayer.ASR,
+        PrayerEngine.Prayer.MAGHRIB, PrayerEngine.Prayer.ISHA
+    };
+    private static final int[] LABELS = {
+        R.id.widget_fajr_label, R.id.widget_dhuhr_label, R.id.widget_asr_label,
+        R.id.widget_maghrib_label, R.id.widget_isha_label
+    };
+    private static final int[] TIMES = {
+        R.id.widget_fajr_time, R.id.widget_dhuhr_time, R.id.widget_asr_time,
+        R.id.widget_maghrib_time, R.id.widget_isha_time
     };
 
     @Override public void onEnabled(Context context) {
@@ -39,23 +59,41 @@ public class PrayerWidget extends AppWidgetProvider {
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         if (ids.length == 0) return;
-        manager.updateAppWidget(ids, views(context, styleOf(getClass()), new AppSettings(context)));
+        update(context, manager, ids, getClass(), new AppSettings(context), Instant.now());
+    }
+
+    @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
+        manager.updateAppWidget(id, views(context, getClass(), new AppSettings(context), Instant.now(), height(options)));
     }
 
     static void refresh(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
         AppSettings settings = null;
+        Instant now = Instant.now();
         for (Class<?> provider : PROVIDERS) {
             int[] ids = widgetIds(context, manager, provider);
             if (ids.length == 0) continue;
             if (settings == null) settings = new AppSettings(context);
             try {
-                manager.updateAppWidget(ids, views(context, styleOf(provider), settings));
+                update(context, manager, ids, provider, settings, now);
             } catch (SecurityException | IllegalStateException restricted) {
                 Log.w("PrayerWidget", "Android did not accept the widget update", restricted);
             }
         }
+    }
+
+    private static void update(Context context, AppWidgetManager manager, int[] ids, Class<?> provider,
+                               AppSettings settings, Instant now) {
+        for (int id : ids) {
+            Bundle options = manager.getAppWidgetOptions(id);
+            manager.updateAppWidget(id, views(context, provider, settings, now, height(options)));
+        }
+    }
+
+    private static int height(Bundle options) {
+        int minHeight = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+        return minHeight > 0 ? minHeight : DEFAULT_HEIGHT_DP;
     }
 
     static boolean hasChangingWidgets(Context context) {
@@ -81,74 +119,114 @@ public class PrayerWidget extends AppWidgetProvider {
         if (provider == Clock.class) return Style.CLOCK;
         if (provider == Iqama.class) return Style.IQAMA;
         if (provider == Date.class) return Style.DATE;
+        if (provider == Qibla.class) return Style.QIBLA;
         return Style.DAILY;
     }
 
-    private static RemoteViews views(Context context, Style style, AppSettings settings) {
-        LocalDate date = LocalDate.now(settings.zone());
+    static RemoteViews views(Context context, Class<?> provider, AppSettings settings, Instant now) {
+        return views(context, provider, settings, now, DEFAULT_HEIGHT_DP);
+    }
+
+    static RemoteViews views(Context context, Class<?> provider, AppSettings settings, Instant now, int heightDp) {
+        Style style = styleOf(provider);
+        LocalDate date = now.atZone(settings.zone()).toLocalDate();
         HijriEngine.Date hijri = HijriEngine.date(date, settings.calendar, settings.hijriAdjustment);
-        RemoteViews views;
-        if (style == Style.DAILY) {
-            Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(date);
-            views = new RemoteViews(context.getPackageName(), R.layout.prayer_widget);
-            views.setTextViewText(R.id.widget_header, tr("أوقات الصلاة  •  ") + L10n.city(settings.city));
-            views.setTextViewText(R.id.widget_date, DisplayFormat.hijriLabel(hijri));
-            views.setTextViewText(R.id.widget_morning, line(settings, times,
-                PrayerEngine.Prayer.FAJR, PrayerEngine.Prayer.DHUHR, PrayerEngine.Prayer.ASR));
-            views.setTextViewText(R.id.widget_evening, line(settings, times,
-                PrayerEngine.Prayer.MAGHRIB, PrayerEngine.Prayer.ISHA));
-        } else {
-            views = focusViews(context, settings, style, date, hijri);
+        float fontScale = context.getResources().getConfiguration().fontScale;
+        boolean shortWithLargeText = fontScale >= 1.3f && heightDp < 155;
+        boolean compactFocus = style != Style.DAILY && (heightDp < SHOW_TITLE_HEIGHT_DP || shortWithLargeText);
+        boolean veryShort = heightDp < 105;
+        boolean showTitle = heightDp >= SHOW_TITLE_HEIGHT_DP && !shortWithLargeText;
+        RemoteViews views = style == Style.DAILY
+                ? dailyViews(context, settings, date, heightDp >= 120 && !shortWithLargeText)
+                : focusViews(context, settings, style, now, showTitle);
+        int hijriSize = shortWithLargeText ? 13 : 14;
+        int gregorianSize = shortWithLargeText ? 11 : 12;
+        if (compactFocus) {
+            hijriSize = veryShort ? 10 : 11;
+            gregorianSize = veryShort ? 9 : 10;
+            float clockSize = veryShort ? 13 : 15;
+            views.setTextViewTextSize(R.id.widget_focus_value, TypedValue.COMPLEX_UNIT_SP, 11);
+            views.setTextViewTextSize(R.id.widget_countdown, TypedValue.COMPLEX_UNIT_SP, clockSize);
+            views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, clockSize);
+            views.setTextViewTextSize(R.id.widget_focus_detail, TypedValue.COMPLEX_UNIT_SP, veryShort ? 9 : 10);
         }
+        views.setTextViewTextSize(R.id.widget_hijri_date, TypedValue.COMPLEX_UNIT_SP, hijriSize);
+        views.setTextViewTextSize(R.id.widget_gregorian_date, TypedValue.COMPLEX_UNIT_SP, gregorianSize);
+        views.setTextViewText(R.id.widget_hijri_date, DisplayFormat.hijriLabel(hijri));
+        views.setTextViewText(R.id.widget_gregorian_date, gregorianDate(settings, date));
         views.setInt(R.id.widget_root, "setLayoutDirection", L10n.layout());
-        PendingIntent open = PendingIntent.getActivity(context, 3,
-            new Intent(context, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent destination = style == Style.QIBLA
+                ? new Intent(context, CompanionActivity.class).putExtra("page", "qibla")
+                    .putExtra("latitude", settings.latitude).putExtra("longitude", settings.longitude)
+                    .putExtra("locationName", L10n.city(settings.city)).putExtra("zone", settings.zoneId)
+                : new Intent(context, MainActivity.class);
+        PendingIntent open = PendingIntent.getActivity(context, 3, destination,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         views.setOnClickPendingIntent(R.id.widget_root, open);
         return views;
     }
 
-    private static RemoteViews focusViews(Context context, AppSettings settings, Style style,
-                                         LocalDate date, HijriEngine.Date hijri) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.prayer_focus_widget);
-        if (style == Style.DATE) {
-            views.setTextViewText(R.id.widget_focus_title, tr("التقويم الهجري"));
-            views.setTextViewText(R.id.widget_focus_value, DisplayFormat.hijriLabel(hijri));
-            views.setTextViewText(R.id.widget_focus_detail, DisplayFormat.gregorianLabel(date));
-            return views;
-        }
-        Instant now = Instant.now();
-        boolean iqama = style == Style.IQAMA;
-        PrayerExtras.Slot next = PrayerExtras.next(settings, now, iqama, null);
-        views.setTextViewText(R.id.widget_focus_title, iqama ? tr("الإقامة القادمة") :
-            style == Style.CLOCK ? tr("ساعة الهاتف") : tr("الصلاة القادمة"));
-        views.setTextViewText(R.id.widget_focus_detail, next == null ? "—"
-            : tr(next.prayer.label) + "  ·  " + ClockFormat.time(settings, next.at) + "  ·  " + L10n.city(settings.city));
-        if (style == Style.CLOCK) {
-            views.setViewVisibility(R.id.widget_focus_value, View.GONE);
-            views.setViewVisibility(R.id.widget_clock, View.VISIBLE);
-            String pattern = settings.use24Hour ? "HH:mm" : "h:mm\u00a0a";
-            views.setCharSequence(R.id.widget_clock, "setFormat12Hour", pattern);
-            views.setCharSequence(R.id.widget_clock, "setFormat24Hour", pattern);
-        } else if (next != null) {
-            long millis = next.at.toInstant().toEpochMilli() - now.toEpochMilli();
-            views.setViewVisibility(R.id.widget_focus_value, View.GONE);
-            views.setViewVisibility(R.id.widget_countdown, View.VISIBLE);
-            views.setChronometerCountDown(R.id.widget_countdown, true);
-            views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + millis, null, true);
-        } else {
-            views.setTextViewText(R.id.widget_focus_value, "—");
+    private static String gregorianDate(AppSettings settings, LocalDate date) {
+        DateTimeFormatter format = settings.widgetGregorianMonthName
+                ? DateTimeFormatter.ofPattern("d MMMM uuuu", L10n.locale()) : NUMERIC_DATE;
+        String label = DisplayFormat.digits(date.format(format), settings.numberStyle);
+        return !settings.english && !settings.widgetGregorianMonthName ? "\u2066" + label + "\u2069" : label;
+    }
+
+    private static RemoteViews dailyViews(Context context, AppSettings settings, LocalDate date, boolean showCity) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.prayer_widget);
+        views.setTextViewText(R.id.widget_city, L10n.city(settings.city));
+        views.setViewVisibility(R.id.widget_city, showCity ? View.VISIBLE : View.GONE);
+        Map<PrayerEngine.Prayer, ZonedDateTime> today = settings.prayerTimes(date);
+        for (int index = 0; index < DAILY_PRAYERS.length; index++) {
+            PrayerEngine.Prayer prayer = DAILY_PRAYERS[index];
+            String label = tr(prayer.label);
+            ZonedDateTime time = today.get(prayer);
+            String clock = time == null ? "—" : ClockFormat.time(settings, time);
+            views.setTextViewText(LABELS[index], label);
+            views.setTextViewText(TIMES[index], clock.replace('\u00a0', ' '));
+            views.setContentDescription(TIMES[index], label + " " + clock);
         }
         return views;
     }
 
-    private static String line(AppSettings settings, Map<PrayerEngine.Prayer, ZonedDateTime> times,
-                               PrayerEngine.Prayer... prayers) {
-        StringBuilder result = new StringBuilder();
-        for (PrayerEngine.Prayer prayer : prayers) {
-            if (result.length() != 0) result.append("  ·  ");
-            ZonedDateTime time = times.get(prayer);
-            result.append(tr(prayer.label)).append(' ').append(time == null ? "—" : ClockFormat.time(settings, time));
+    private static RemoteViews focusViews(Context context, AppSettings settings, Style style,
+                                         Instant now, boolean showTitle) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.prayer_focus_widget);
+        if (style == Style.QIBLA) {
+            Context labels = L10n.localized(context);
+            double direction = QiblaBearing.from(settings.latitude, settings.longitude);
+            String bearing = Double.isFinite(direction)
+                    ? DisplayFormat.digits(Long.toString(Math.round(direction) % 360), settings.numberStyle) + "°" : "—";
+            views.setTextViewText(R.id.widget_focus_value, labels.getString(R.string.widget_qibla_bearing, bearing));
+            views.setViewVisibility(R.id.widget_focus_value, View.VISIBLE);
+            views.setTextViewText(R.id.widget_focus_detail, L10n.city(settings.city));
+            views.setContentDescription(R.id.widget_focus_value, labels.getString(R.string.widget_qibla_bearing_a11y, bearing));
+            return views;
         }
-        return result.toString();
+        boolean iqama = style == Style.IQAMA;
+        PrayerExtras.Slot next = PrayerExtras.next(settings, now, iqama, null);
+        String label = iqama ? tr("الإقامة القادمة") : tr("الصلاة القادمة");
+        views.setTextViewText(R.id.widget_focus_title, style == Style.CLOCK ? tr("ساعة الهاتف") : label);
+        views.setViewVisibility(R.id.widget_focus_title, showTitle ? View.VISIBLE : View.GONE);
+        String detail = next == null ? "—" : tr(next.prayer.label) + "  ·  " + ClockFormat.time(settings, next.at);
+        views.setTextViewText(R.id.widget_focus_detail, detail);
+        views.setContentDescription(R.id.widget_focus_detail, label + "  " + detail);
+        boolean showCountdown = (style == Style.COUNTDOWN || style == Style.IQAMA) && next != null;
+        views.setViewVisibility(R.id.widget_clock, style == Style.CLOCK ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_countdown, showCountdown ? View.VISIBLE : View.GONE);
+        if (style == Style.DATE) return views;
+        if (style == Style.CLOCK) {
+            String pattern = settings.use24Hour ? "HH:mm" : "h:mm\u00a0a";
+            views.setCharSequence(R.id.widget_clock, "setFormat12Hour", pattern);
+            views.setCharSequence(R.id.widget_clock, "setFormat24Hour", pattern);
+        } else if (showCountdown) {
+            long millis = next.at.toInstant().toEpochMilli() - now.toEpochMilli();
+            views.setChronometerCountDown(R.id.widget_countdown, true);
+            views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + millis, null, true);
+        } else {
+            views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime(), null, false);
+        }
+        return views;
     }
 }

@@ -15,8 +15,8 @@ import java.util.concurrent.TimeUnit;
 
 public final class AutoUpdateJob extends JobService {
     private static final int JOB_ID = 0x41575154;
-    private static final long INTERVAL_MS = TimeUnit.HOURS.toMillis(1);
-    private static final long FLEX_MS = TimeUnit.MINUTES.toMillis(5);
+    private static final long INTERVAL_MS = TimeUnit.DAYS.toMillis(1);
+    private static final long FLEX_MS = TimeUnit.HOURS.toMillis(2);
     private static final String ENABLED = "enabled";
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -39,7 +39,8 @@ public final class AutoUpdateJob extends JobService {
         if (!enabled(context)) return false;
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler == null) return false;
-        if (scheduler.getPendingJob(JOB_ID) != null) return true;
+        JobInfo pending = scheduler.getPendingJob(JOB_ID);
+        if (pending != null && pending.getIntervalMillis() == INTERVAL_MS && pending.getFlexMillis() == FLEX_MS) return true;
 
         JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(context, AutoUpdateJob.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)

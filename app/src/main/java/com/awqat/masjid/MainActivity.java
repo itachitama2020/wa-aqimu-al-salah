@@ -6,6 +6,7 @@ import static com.awqat.masjid.L10n.tr;
 import static com.awqat.masjid.Ui.*;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -402,7 +403,7 @@ public final class MainActivity extends LocalizedActivity {
         scroll.setFillViewport(true);
         root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
         LinearLayout screen = ui.column();
-        ui.pad(screen, pageInset(20), 4, 20);
+        ui.pad(screen, pageInset(20), 4, tab == 0 && schedulePrayer == null ? 8 : 20);
         scroll.addView(screen, new ScrollView.LayoutParams(MATCH, WRAP));
         if (schedulePrayer != null) {
             preferences.renderPrayerSettings(screen, schedulePrayer,
@@ -458,7 +459,8 @@ public final class MainActivity extends LocalizedActivity {
 
     private void addHeader() {
         LinearLayout header = ui.row();
-        ui.pad(header, pageInset(20), 8, 14);
+        boolean todayView = tab == 0 && schedulePrayer == null;
+        ui.pad(header, pageInset(20), todayView ? 5 : 8, todayView ? 6 : 14);
         root.addView(header);
         if (tab == 0) {
             ImageView logo = new ImageView(this);
@@ -536,12 +538,26 @@ public final class MainActivity extends LocalizedActivity {
         Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(homeDate);
         next = PrayerExtras.next(settings, Instant.now(), false, times);
         addPrayerHero(screen);
-        ui.gap(screen, 16);
+        ui.gap(screen, 4);
         LinearLayout bar = ui.row();
-        ui.weighted(bar, ui.text(tr("صلوات اليوم"), 19, INK, true));
-        bar.addView(ui.text(gregorianLabel(homeDate), 11, SUB, false));
+        LinearLayout heading = ui.row();
+        TextView title = ui.text(tr("صلوات اليوم"), 19, INK, true);
+        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        TextView date = ui.text(gregorianLabel(homeDate), 11, SUB, false);
+        boolean wide = wideHome();
+        if (wide) {
+            heading.addView(title);
+            heading.addView(preferences.prayerLockControl());
+            ui.weighted(bar, heading);
+            bar.addView(date);
+        } else {
+            screen.addView(title);
+            bar.addView(preferences.prayerLockControl());
+            date.setPaddingRelative(ui.dp(7), 0, 0, 0);
+            ui.weighted(bar, date);
+        }
         screen.addView(bar);
-        ui.gap(screen, 7);
+        ui.gap(screen, 3);
         prayerCard(screen, times, next != null && next.date.equals(homeDate) ? next.prayer : null, null);
         if (HijriEngine.date(homeDate, settings.calendar, settings.hijriAdjustment).month == 9) {
             ramadan(screen, times);
@@ -550,64 +566,68 @@ public final class MainActivity extends LocalizedActivity {
         if (PrayerEngine.usesPolarEstimate(homeDate, settings.latitude, settings.longitude, settings.zone())) {
             note(screen, tr("تتضمن مواقيت هذا اليوم تقديرًا للظروف القطبية."));
         }
-        ui.gap(screen, 15);
+        ui.gap(screen, 6);
         LinearLayout tools = ui.row();
         screen.addView(tools);
         tool(tools, "compass", tr("القبلة"), "qibla");
-        tool(tools, "beads", tr("الأذكار"), "dhikr");
-        ui.gap(screen, 9);
-        LinearLayout additional = ui.row();
-        screen.addView(additional);
-        tool(additional, "moon", tr("الهلال والقمر"), "moon");
-        tool(additional, "calendar", tr("المناسبات القادمة"), "events");
-        ui.gap(screen, 13);
+        tool(tools, "prayer-hands", tr("الأذكار"), "dhikr");
+        tool(tools, "moon", tr("الهلال والقمر"), "moon");
+        tool(tools, "calendar", tr("المناسبات القادمة"), "events");
         if (!notificationsAllowed()) {
+            ui.gap(screen, 6);
             screen.addView(ui.button(tr("تفعيل إشعارات الصلاة"), false, this::requestNotifications));
         } else if (!AlertScheduler.hasExactPermission(this)) {
+            ui.gap(screen, 6);
             screen.addView(ui.button(tr("السماح بالتنبيهات في وقتها"), false, preferences::exactPermission));
         }
     }
 
+    private boolean wideHome() {
+        android.content.res.Configuration display = getResources().getConfiguration();
+        return display.screenWidthDp / display.fontScale >= 320;
+    }
+
     private void nightCard(LinearLayout screen, ZonedDateTime dawnToday) {
         PrayerExtras.Night night = PrayerExtras.nightForDisplay(settings, ZonedDateTime.now(settings.zone()), dawnToday);
-        ui.gap(screen, 11);
+        ui.gap(screen, 6);
         LinearLayout card = ui.card(screen);
-        ui.pad(card, 12, 8, 8);
-        ui.title(card, getString(R.string.night_times_title));
-        String midpoint = getString(R.string.night_times_midpoint);
-        String lastThird = getString(R.string.night_times_last_third);
-        TextView midpointLabel = ui.text(midpoint, 13, SUB, false);
-        TextView lastThirdLabel = ui.text(lastThird, 13, SUB, false);
-        midpointLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        lastThirdLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        addNightRow(card, midpointLabel, lastThirdLabel);
-        addNightRow(card, nightTime(midpoint, night.middle), nightTime(lastThird, night.lastThird));
-    }
-
-    private TextView nightTime(String label, ZonedDateTime value) {
-        String time = time(value);
-        TextView view = ui.text(time, 16, ACCENT, true);
-        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        view.setContentDescription(label + ". " + time);
-        return view;
-    }
-
-    private void addNightRow(LinearLayout card, TextView first, TextView second) {
+        ui.pad(card, 12, 4, 4);
+        TextView title = ui.text(getString(R.string.night_times_title), 14, INK, true);
+        title.setIncludeFontPadding(false);
+        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         LinearLayout row = ui.row();
-        row.setGravity(Gravity.TOP);
+        if (wideHome()) {
+            title.setPaddingRelative(0, 0, ui.dp(6), 0);
+            ui.weighted(row, title);
+        } else card.addView(title);
+        ui.weighted(row, nightTime(getString(R.string.night_times_midpoint), night.middle));
+        ui.weighted(row, nightTime(getString(R.string.night_times_last_third), night.lastThird));
         card.addView(row);
-        ui.weighted(row, first);
-        row.addView(new View(this), new LinearLayout.LayoutParams(ui.dp(10), 1));
-        ui.weighted(row, second);
+    }
+
+    private View nightTime(String label, ZonedDateTime value) {
+        LinearLayout slot = ui.column();
+        ui.pad(slot, 4, 0, 0);
+        TextView name = ui.text(label, 12, SUB, false);
+        String clock = time(value);
+        TextView time = ui.text(clock, 16, ACCENT, true);
+        for (TextView text : new TextView[]{name, time}) {
+            text.setIncludeFontPadding(false);
+            text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            slot.addView(text);
+        }
+        slot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        slot.setContentDescription(label + ". " + clock);
+        return slot;
     }
 
     private void ramadan(LinearLayout screen, Map<PrayerEngine.Prayer, ZonedDateTime> times) {
         ZonedDateTime fajr = times.get(PrayerEngine.Prayer.FAJR);
         ZonedDateTime sunset = times.get(PrayerEngine.Prayer.MAGHRIB);
         if (fajr == null || sunset == null) return;
-        ui.gap(screen, 11);
+        ui.gap(screen, 6);
         LinearLayout card = ui.card(screen);
-        ui.pad(card, 13, 8, 8);
+        ui.pad(card, 13, 5, 5);
         LinearLayout row = ui.row();
         card.addView(row);
         ui.weighted(row, ui.text(tr("بدء الصيام  ") + time(fajr), 13, ACCENT, true));
@@ -617,54 +637,81 @@ public final class MainActivity extends LocalizedActivity {
     private void addPrayerHero(LinearLayout screen) {
         LinearLayout words = ui.column();
         words.setBackground(new PrayerHeroArtwork(this, ui.dp(24), !L10n.english()));
-        ui.pad(words, 20, 15, 15);
+        ui.pad(words, 16, 8, 8);
         screen.addView(words, new LinearLayout.LayoutParams(MATCH, WRAP));
-        words.addView(ui.text(tr("الصلاة القادمة"), 13, GOLD, true));
-        words.addView(ui.text(next == null ? "—" : tr(next.prayer.label), 29, Color.WHITE, true));
-        countdown = ui.number("—", 34, Color.WHITE);
+        TextView caption = ui.text(tr("الصلاة القادمة"), 13, GOLD, true);
+        caption.setIncludeFontPadding(false);
+        words.addView(caption);
+        TextView prayer = ui.text(next == null ? "—" : tr(next.prayer.label), 26, Color.WHITE, true);
+        prayer.setIncludeFontPadding(false);
+        countdown = ui.number("—", 32, Color.WHITE);
         countdown.setTypeface(android.graphics.Typeface.create("sans-serif-light", 0));
         countdown.setFontFeatureSettings("tnum");
         countdown.setGravity((L10n.english() ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
         countdown.setIncludeFontPadding(false);
-        ui.gap(words, 6);
-        words.addView(countdown);
-        ui.gap(words, 6);
+        if (wideHome()) {
+            LinearLayout remaining = ui.row();
+            ui.weighted(remaining, prayer);
+            remaining.addView(countdown, new LinearLayout.LayoutParams(WRAP, WRAP));
+            words.addView(remaining);
+        } else {
+            words.addView(prayer);
+            words.addView(countdown);
+        }
         updateCountdown(Instant.now());
         String at = next == null ? tr("الموعد غير متاح") : tr("موعد الأذان  ") + time(next.at)
             + (next.date.isAfter(homeDate) ? tr("  •  غدًا") : "");
-        words.addView(ui.text(at, 13, getColor(R.color.panel_silver_text), false));
-        ui.gap(words, 6);
+        TextView adhan = ui.text(at, 13, getColor(R.color.panel_silver_text), false);
+        adhan.setIncludeFontPadding(false);
+        words.addView(adhan);
+        ui.gap(words, 2);
         HijriEngine.Date hijri = HijriEngine.date(homeDate, settings.calendar, settings.hijriAdjustment);
-        words.addView(ui.text(hijriLabel(hijri), 13, GOLD, true));
+        TextView day = ui.text(hijriLabel(hijri), 13, GOLD, true);
+        day.setIncludeFontPadding(false);
+        words.addView(day);
     }
 
     void prayerCard(LinearLayout target, Map<PrayerEngine.Prayer, ZonedDateTime> times,
                     PrayerEngine.Prayer highlight, LocalDate calendarDate) {
         LinearLayout card = ui.card(target);
+        boolean todayView = calendarDate == null;
+        boolean stacked = todayView && !wideHome();
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             if (prayer.ordinal() != 0) ui.line(card);
             LinearLayout row = ui.row();
-            ui.pad(row, 13, 5, 5);
+            if (todayView) row.setPaddingRelative(ui.dp(1), 0, ui.dp(9), 0);
+            else ui.pad(row, 13, 5, 5);
             row.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
             if (prayer == highlight) row.setBackgroundColor(SOFT);
             int tint = prayer == highlight ? ACCENT : INK;
+            if (todayView) {
+                row.addView(prayer == PrayerEngine.Prayer.SUNRISE ? new View(this) : quickQuietControl(prayer),
+                        new LinearLayout.LayoutParams(ui.dp(TOUCH_TARGET_DP), ui.dp(TOUCH_TARGET_DP)));
+            }
             View icon = ui.icon(prayerIcon(prayer), prayer == highlight ? ACCENT : SUB, 18);
             LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(ui.dp(32), ui.dp(30));
             iconSize.setMarginEnd(ui.dp(6));
             icon.setBackground(ui.shape(prayer == highlight ? LINE : BG, 9));
             row.addView(icon, iconSize);
             TextView label = ui.text(tr(prayer.label), 15, tint, true);
-            ui.weighted(row, label);
-            if (prayer == highlight) {
-                TextView active = ui.text(tr("القادمة"), 10, ACCENT, true);
-                active.setMaxLines(1);
-                row.addView(active);
-            }
+            TextView active = prayer == highlight ? ui.text(tr("القادمة"), 10, ACCENT, true) : null;
             ZonedDateTime at = times.get(prayer);
-            LinearLayout.LayoutParams timeSize = new LinearLayout.LayoutParams(WRAP, WRAP);
-            timeSize.setMarginStart(ui.dp(10));
-            timeSize.setMarginEnd(ui.dp(6));
-            row.addView(ui.number(at == null ? "—" : time(at), 18, tint), timeSize);
+            TextView timeLabel = ui.number(at == null ? "—" : time(at), 18, tint);
+            if (stacked) {
+                LinearLayout details = ui.column();
+                details.setPaddingRelative(0, ui.dp(3), ui.dp(4), ui.dp(3));
+                details.addView(label);
+                details.addView(timeLabel);
+                if (active != null) details.addView(active);
+                ui.weighted(row, details);
+            } else {
+                ui.weighted(row, label);
+                if (active != null) row.addView(active);
+                LinearLayout.LayoutParams timeSize = new LinearLayout.LayoutParams(WRAP, WRAP);
+                timeSize.setMarginStart(ui.dp(10));
+                timeSize.setMarginEnd(ui.dp(6));
+                row.addView(timeLabel, timeSize);
+            }
             boolean opensSettings = prayer != PrayerEngine.Prayer.SUNRISE;
             if (opensSettings) {
                 ui.action(row, prayer == highlight ? SOFT : Color.TRANSPARENT, 8,
@@ -675,6 +722,37 @@ public final class MainActivity extends LocalizedActivity {
             row.addView(detailsIcon);
             card.addView(row);
         }
+    }
+
+    private View quickQuietControl(PrayerEngine.Prayer prayer) {
+        boolean on = settings.quietFor(prayer);
+        boolean locked = settings.prayersLocked();
+        LinearLayout control = ui.row();
+        control.setGravity(Gravity.CENTER);
+        int quietColor = getColor(initialDark ? R.color.prayer_quiet_icon_dark : R.color.prayer_quiet_icon_light);
+        View icon = ui.icon(on ? "speaker-muted" : "speaker", on ? quietColor : ACCENT, 26);
+        control.addView(icon, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(32)));
+        String title = getString(R.string.prayer_quiet_shortcut, tr(prayer.label));
+        int stateLabel = !on ? R.string.prayer_quiet_shortcut_off : AlertScheduler.hasQuietPermission(this)
+                ? R.string.prayer_quiet_shortcut_on : R.string.prayer_quiet_shortcut_pending;
+        String state = getString(stateLabel);
+        String status = locked ? state + " · " + getString(R.string.prayer_state_locked) : state;
+        control.setEnabled(!locked);
+        control.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        control.setContentDescription(Build.VERSION.SDK_INT >= 30 ? title : title + " · " + status);
+        control.setSelected(on);
+        if (Build.VERSION.SDK_INT >= 30) control.setStateDescription(status);
+        if (!locked) ui.action(control, Color.TRANSPARENT, 9, () -> {
+            if (!settings.toggleQuickQuiet(prayer)) return;
+            changed();
+            if (settings.quietFor(prayer) && !AlertScheduler.hasQuietPermission(this)) {
+                new AlertDialog.Builder(this).setTitle(R.string.prayer_quiet_permission_title)
+                        .setMessage(R.string.prayer_quiet_permission_needed)
+                        .setPositiveButton(R.string.prayer_quiet_permission_open, (dialog, which) -> preferences.quietPermission())
+                        .setNegativeButton(android.R.string.cancel, null).show();
+            }
+        });
+        return control;
     }
 
     private String prayerIcon(PrayerEngine.Prayer prayer) {
@@ -690,18 +768,22 @@ public final class MainActivity extends LocalizedActivity {
 
     private void tool(LinearLayout parent, String symbol, String label, String page) {
         LinearLayout cell = ui.column();
-        cell.setGravity(Gravity.CENTER);
-        ui.pad(cell, 2, 8, 8);
-        View icon = ui.icon(symbol, ACCENT, 21);
-        icon.setBackground(ui.shape(SOFT, 10));
-        cell.addView(icon, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(33)));
-        TextView caption = ui.text(label, 12, INK, true);
+        cell.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        cell.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
+        ui.pad(cell, 2, 2, 2);
+        View icon = ui.icon(symbol, ACCENT, 23);
+        icon.setBackground(ui.shape(SOFT, 8));
+        int tileSize = ui.dp(36);
+        cell.addView(icon, new LinearLayout.LayoutParams(tileSize, tileSize));
+        TextView caption = ui.text(label, 11, INK, true);
         caption.setGravity(Gravity.CENTER);
+        caption.setIncludeFontPadding(false);
+        caption.setPadding(0, ui.dp(2), 0, 0);
         cell.addView(caption);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP, 1);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, MATCH, 1);
         if (parent.getChildCount() > 0) params.setMarginStart(ui.dp(7));
         parent.addView(cell, params);
-        ui.action(cell, PAPER, 14, () -> companion(page));
+        ui.action(cell, Color.TRANSPARENT, 8, () -> companion(page));
     }
 
     private void companion(String page) {

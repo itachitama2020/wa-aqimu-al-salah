@@ -11,6 +11,7 @@ import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 
 import org.junit.Before;
@@ -40,7 +41,7 @@ public class AutoUpdateJobTest {
         assertTrue(scheduler.getAllPendingJobs().isEmpty());
     }
 
-    @Test public void optInSchedulesOnePersistedHourlyJobRequiringNetwork() throws Exception {
+    @Test public void optInSchedulesOnePersistedDailyJobRequiringNetwork() throws Exception {
         assertTrue(AutoUpdateJob.setEnabled(context, true));
         assertTrue(AutoUpdateJob.enabled(context));
         assertTrue(AutoUpdateJob.ensureScheduled(context));
@@ -53,8 +54,8 @@ public class AutoUpdateJobTest {
         assertEquals(service, job.getService());
         assertTrue(job.isPeriodic());
         assertTrue(job.isPersisted());
-        assertEquals(TimeUnit.HOURS.toMillis(1), job.getIntervalMillis());
-        assertEquals(TimeUnit.MINUTES.toMillis(5), job.getFlexMillis());
+        assertEquals(TimeUnit.DAYS.toMillis(1), job.getIntervalMillis());
+        assertEquals(TimeUnit.HOURS.toMillis(2), job.getFlexMillis());
         assertEquals(JobInfo.NETWORK_TYPE_ANY, job.getNetworkType());
         assertNotNull(job.getRequiredNetwork());
         var packageInfo = context.getPackageManager()
@@ -64,6 +65,23 @@ public class AutoUpdateJobTest {
         var info = context.getPackageManager().getServiceInfo(service, 0);
         assertEquals("android.permission.BIND_JOB_SERVICE", info.permission);
         assertFalse(info.exported);
+    }
+
+    @Test public void packageUpgradeReplacesThePreviousHourlyJobWithoutResettingOptIn() {
+        assertTrue(AutoUpdateJob.setEnabled(context, true));
+        JobInfo current = scheduler.getAllPendingJobs().get(0);
+        JobInfo hourly = new JobInfo.Builder(current.getId(), current.getService())
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(TimeUnit.HOURS.toMillis(1), TimeUnit.MINUTES.toMillis(5))
+                .setPersisted(true)
+                .build();
+        assertEquals(JobScheduler.RESULT_SUCCESS, scheduler.schedule(hourly));
+
+        new AlertReceiver().onReceive(context, new Intent(Intent.ACTION_MY_PACKAGE_REPLACED));
+
+        assertTrue(AutoUpdateJob.enabled(context));
+        assertEquals(1, scheduler.getAllPendingJobs().size());
+        assertEquals(TimeUnit.DAYS.toMillis(1), scheduler.getPendingJob(current.getId()).getIntervalMillis());
     }
 
     @Test public void foregroundRecoversADeletedJobAndOptOutClearsIt() {

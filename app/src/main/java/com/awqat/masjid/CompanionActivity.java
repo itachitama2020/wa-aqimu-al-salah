@@ -279,7 +279,7 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
         compassDial.postInvalidateOnAnimation();
         compassDial.removeCallbacks(expireCompass);
         compassDial.postDelayed(expireCompass, COMPASS_STALE_MS);
-        double offset = QiblaBearing.difference(bearing, heading);
+        double offset = QiblaHeading.arrowAngle(bearing, heading);
         if (Math.abs(offset) <= 4) {
             updateCompassStatus(getString(R.string.qibla_aligned));
         } else if (Math.abs(offset) >= 175) {
@@ -368,7 +368,7 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
 
             canvas.save();
             canvas.translate(centerX, centerY);
-            canvas.rotate((float) (bearing - deviceHeading));
+            canvas.rotate((float) QiblaHeading.arrowAngle(bearing, heading));
             paint.setColor(panelMuted);
             canvas.drawRoundRect(-dp(2), -radius * .51f, dp(2), radius * .32f, dp(2), dp(2), paint);
             paint.setColor(live ? panelGold : panelText);

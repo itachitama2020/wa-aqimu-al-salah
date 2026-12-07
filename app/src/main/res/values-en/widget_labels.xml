@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_qibla">Qibla shortcut</string>
+    <string name="widget_qibla_bearing">Qibla %1$s</string>
+    <string name="widget_qibla_bearing_a11y">Qibla bearing %1$s from true north. Tap the widget to open the compass.</string>
+</resources>

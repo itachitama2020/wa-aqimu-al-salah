@@ -1,5 +1,7 @@
 package com.awqat.masjid;
 
+import android.location.Location;
+
 final class QiblaBearing {
     private static final double KAABA_LATITUDE = 21.4225;
     private static final double KAABA_LONGITUDE = 39.8262;
@@ -18,10 +20,19 @@ final class QiblaBearing {
         double east = Math.sin(longitudeDelta) * Math.cos(destination);
         double north = Math.cos(origin) * Math.sin(destination)
                 - Math.sin(origin) * Math.cos(destination) * Math.cos(longitudeDelta);
-        if (Math.hypot(east, north) < 1e-10) {
-            return Double.NaN;
+        double orientation = Math.hypot(east, north);
+        if (orientation < 1e-10) return Double.NaN;
+
+        double cosineOfArc = Math.sin(origin) * Math.sin(destination)
+                + Math.cos(origin) * Math.cos(destination) * Math.cos(longitudeDelta);
+        // The iterative ellipsoidal inverse can fail to converge very close to the antipode.
+        // Preserve the spherical reference there rather than using an unconverged bearing.
+        if (cosineOfArc < 0 && orientation < Math.sin(Math.toRadians(0.75))) {
+            return normalize(Math.toDegrees(Math.atan2(east, north)));
         }
-        return normalize(Math.toDegrees(Math.atan2(east, north)));
+        float[] distanceAndBearing = new float[2];
+        Location.distanceBetween(latitude, longitude, KAABA_LATITUDE, KAABA_LONGITUDE, distanceAndBearing);
+        return normalize(distanceAndBearing[1]);
     }
 
     static double normalize(double degrees) {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical">
+    <TextView android:id="@+id/widget_hijri_date" style="@style/AwqatWidgetHeaderDate"
+        android:textColor="@color/accent_dark" android:textSize="14sp" android:textStyle="bold" />
+    <TextView android:id="@+id/widget_gregorian_date" style="@style/AwqatWidgetHeaderDate"
+        android:layout_marginTop="2dp" android:textColor="@color/panel_silver_text"
+        android:textDirection="firstStrong" android:textSize="12sp" />
+</LinearLayout>

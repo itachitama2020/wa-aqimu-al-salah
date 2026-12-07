@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AwqatWidgetContainer">
+        <item name="android:orientation">vertical</item>
+        <item name="android:layoutDirection">rtl</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/widget_background</item>
+    </style>
+    <style name="AwqatWidgetHeaderDate">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fallbackLineSpacing">false</item>
+        <item name="android:maxLines">2</item>
+    </style>
+    <style name="AwqatWidgetPrayerColumn">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="AwqatWidgetPrayerLabel" parent="AwqatWidgetHeaderDate">
+        <item name="android:textColor">@color/panel_silver_text</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="AwqatWidgetPrayerTime" parent="AwqatWidgetHeaderDate">
+        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textDirection">ltr</item>
+    </style>
+    <style name="AwqatWidgetLiveTime" parent="AwqatWidgetHeaderDate">
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textDirection">ltr</item>
+    </style>
+</resources>

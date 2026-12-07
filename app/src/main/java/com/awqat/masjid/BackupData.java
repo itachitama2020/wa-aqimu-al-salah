@@ -31,7 +31,8 @@ final class BackupData {
             "customPrayerSettings", "earlyEnabled", "adhanEnabled", "iqamaEnabled", "showNightTimes", "popupAdhan",
             "ongoingPrayer", "ongoingOnLockScreen", "flipToSilence", "sunriseAlarm", "suhoorAlarm", "fastingWeekdays",
             "fastingWhiteDays", "fastingOccasions", "darkTheme", "english", "use24Hour", "quietFriday", "quietTarawih",
-            "quietFajr", "quietDhuhr", "quietAsr", "quietMaghrib", "quietIsha", "remindersGrid");
+            "quietFajr", "quietDhuhr", "quietAsr", "quietMaghrib", "quietIsha", "remindersGrid", "widgetGregorianMonthName",
+            AppSettings.PRAYERS_LOCKED_KEY);
     private static final Set<String> INTEGERS = names("hijriAdjustment", "allPrayerOffset", "earlyMinutes",
             "iqamaMinutes", "audioVolume", "fadeSeconds", "sunriseMinutes", "suhoorMinutes", "fastingHour", "fastingMinute",
             "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
@@ -167,7 +168,8 @@ final class BackupData {
             return true;
         }
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
-            if (AppSettings.canLockPrayer(prayer) && AppSettings.lockKey(prayer).equals(key)) {
+            if (AppSettings.canLockPrayer(prayer)
+                    && (AppSettings.lockKey(prayer).equals(key) || AppSettings.quickQuietKey(prayer).equals(key))) {
                 return value instanceof Boolean;
             }
             String prefix = "profile_" + prayer.name() + "_";

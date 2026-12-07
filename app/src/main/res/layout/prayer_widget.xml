@@ -1,14 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:layoutDirection="rtl" android:gravity="center_vertical"
-    android:padding="13dp" android:background="@drawable/widget_background">
-    <TextView android:id="@+id/widget_header" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
-    <TextView android:id="@+id/widget_date" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/accent_dark" android:textSize="12sp" android:paddingBottom="4dp" />
-    <TextView android:id="@+id/widget_morning" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFFFF" android:textSize="12sp" />
-    <TextView android:id="@+id/widget_evening" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFFFF" android:textSize="12sp" />
+    android:id="@+id/widget_root" style="@style/AwqatWidgetContainer"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:paddingStart="7dp" android:paddingEnd="7dp"
+    android:paddingTop="6dp" android:paddingBottom="6dp">
+
+    <include layout="@layout/prayer_widget_dates" />
+
+    <TextView android:id="@+id/widget_city"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:textColor="@color/panel_silver_text" android:textSize="10sp"
+        android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+        android:layout_marginTop="3dp" android:visibility="gone" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="top" android:layout_marginTop="5dp"
+        android:paddingTop="4dp" android:background="@drawable/widget_divider">
+        <LinearLayout style="@style/AwqatWidgetPrayerColumn">
+            <TextView android:id="@+id/widget_fajr_label" style="@style/AwqatWidgetPrayerLabel" />
+            <TextView android:id="@+id/widget_fajr_time" style="@style/AwqatWidgetPrayerTime" />
+        </LinearLayout>
+        <LinearLayout style="@style/AwqatWidgetPrayerColumn">
+            <TextView android:id="@+id/widget_dhuhr_label" style="@style/AwqatWidgetPrayerLabel" />
+            <TextView android:id="@+id/widget_dhuhr_time" style="@style/AwqatWidgetPrayerTime" />
+        </LinearLayout>
+        <LinearLayout style="@style/AwqatWidgetPrayerColumn">
+            <TextView android:id="@+id/widget_asr_label" style="@style/AwqatWidgetPrayerLabel" />
+            <TextView android:id="@+id/widget_asr_time" style="@style/AwqatWidgetPrayerTime" />
+        </LinearLayout>
+        <LinearLayout style="@style/AwqatWidgetPrayerColumn">
+            <TextView android:id="@+id/widget_maghrib_label" style="@style/AwqatWidgetPrayerLabel" />
+            <TextView android:id="@+id/widget_maghrib_time" style="@style/AwqatWidgetPrayerTime" />
+        </LinearLayout>
+        <LinearLayout style="@style/AwqatWidgetPrayerColumn">
+            <TextView android:id="@+id/widget_isha_label" style="@style/AwqatWidgetPrayerLabel" />
+            <TextView android:id="@+id/widget_isha_time" style="@style/AwqatWidgetPrayerTime" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

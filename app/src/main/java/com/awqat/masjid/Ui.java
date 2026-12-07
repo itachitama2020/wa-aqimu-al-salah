@@ -346,6 +346,19 @@ final class Ui {
                     path(c, 4, 17, 6, 14, 6, 9, 8, 5, 12, 4, 16, 5, 18, 9, 18, 14, 20, 17, 4, 17);
                     c.drawArc(9, 16, 15, 22, 20, 140, false, paint);
                     break;
+                case "speaker":
+                case "speaker-muted":
+                    path(c, 3, 9, 7, 9, 12, 5, 12, 19, 7, 15, 3, 15, 3, 9);
+                    if (name.equals("speaker")) {
+                        c.drawArc(11, 8, 18, 16, -58, 116, false, paint);
+                        c.drawArc(10, 4, 22, 20, -58, 116, false, paint);
+                    } else {
+                        float width = paint.getStrokeWidth();
+                        paint.setStrokeWidth(2.1f);
+                        path(c, 4, 21, 21, 4);
+                        paint.setStrokeWidth(width);
+                    }
+                    break;
                 case "settings":
                     c.drawCircle(12, 12, 4, paint);
                     c.drawCircle(12, 12, 8, paint);
@@ -376,6 +389,12 @@ final class Ui {
                     c.drawCircle(18, 8, 2, paint);
                     c.drawCircle(18, 15, 2, paint);
                     c.drawCircle(12, 19, 2, paint);
+                    break;
+                case "prayer-hands":
+                    path(c, 4, 21, 2, 16, 2, 11, 4, 8, 5, 4, 7, 4, 8, 12, 10, 14, 10, 20, 4, 21);
+                    path(c, 20, 21, 22, 16, 22, 11, 20, 8, 19, 4, 17, 4, 16, 12, 14, 14, 14, 20, 20, 21);
+                    path(c, 4, 21, 4, 17, 6, 15, 6, 11);
+                    path(c, 20, 21, 20, 17, 18, 15, 18, 11);
                     break;
                 case "check":
                     c.drawRoundRect(4, 4, 20, 20, 4, 4, paint);
