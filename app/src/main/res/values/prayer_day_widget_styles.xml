@@ -61,6 +61,10 @@
         <item name="android:importantForAccessibility">no</item>
     </style>
 
+    <style name="AwqatDayWidgetRailBalance" parent="AwqatDayWidgetText">
+        <item name="android:visibility">gone</item>
+    </style>
+
     <style name="AwqatDayWidgetStatusLabel" parent="AwqatDayWidgetText">
         <item name="android:importantForAccessibility">yes</item>
         <item name="android:fontFamily">sans-serif-medium</item>
@@ -69,7 +73,7 @@
     <style name="AwqatDayWidgetIqama" parent="AwqatDayWidgetStatusLabel">
         <item name="android:layout_width">match_parent</item>
         <item name="android:gravity">center</item>
-        <item name="android:maxLines">2</item>
+        <item name="android:maxLines">1</item>
         <item name="android:textDirection">firstStrong</item>
         <item name="android:fontFeatureSettings">tnum</item>
         <item name="android:countDown">true</item>

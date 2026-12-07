@@ -28,6 +28,7 @@
                 <ImageView android:id="@+id/widget_day_fajr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_fajr_label" style="@style/AwqatDayWidgetName" />
                 <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <TextView android:id="@+id/widget_day_fajr_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_fajr_progress" style="@style/AwqatDayWidgetProgress" />
                     <Chronometer android:id="@+id/widget_day_fajr_iqama" style="@style/AwqatDayWidgetIqama" />
                 </LinearLayout>
@@ -48,6 +49,7 @@
                 <ImageView android:id="@+id/widget_day_dhuhr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_dhuhr_label" style="@style/AwqatDayWidgetName" />
                 <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <TextView android:id="@+id/widget_day_dhuhr_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_dhuhr_progress" style="@style/AwqatDayWidgetProgress" />
                     <Chronometer android:id="@+id/widget_day_dhuhr_iqama" style="@style/AwqatDayWidgetIqama" />
                 </LinearLayout>
@@ -58,6 +60,7 @@
                 <ImageView android:id="@+id/widget_day_asr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_asr_label" style="@style/AwqatDayWidgetName" />
                 <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <TextView android:id="@+id/widget_day_asr_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_asr_progress" style="@style/AwqatDayWidgetProgress" />
                     <Chronometer android:id="@+id/widget_day_asr_iqama" style="@style/AwqatDayWidgetIqama" />
                 </LinearLayout>
@@ -68,6 +71,7 @@
                 <ImageView android:id="@+id/widget_day_maghrib_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_maghrib_label" style="@style/AwqatDayWidgetName" />
                 <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <TextView android:id="@+id/widget_day_maghrib_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_maghrib_progress" style="@style/AwqatDayWidgetProgress" />
                     <Chronometer android:id="@+id/widget_day_maghrib_iqama" style="@style/AwqatDayWidgetIqama" />
                 </LinearLayout>
@@ -78,6 +82,7 @@
                 <ImageView android:id="@+id/widget_day_isha_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_isha_label" style="@style/AwqatDayWidgetName" />
                 <LinearLayout style="@style/AwqatDayWidgetRail">
+                    <TextView android:id="@+id/widget_day_isha_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_isha_progress" style="@style/AwqatDayWidgetProgress" />
                     <Chronometer android:id="@+id/widget_day_isha_iqama" style="@style/AwqatDayWidgetIqama" />
                 </LinearLayout>
