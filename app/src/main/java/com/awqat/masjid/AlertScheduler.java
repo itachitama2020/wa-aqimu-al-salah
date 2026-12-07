@@ -37,10 +37,10 @@ public final class AlertScheduler {
     static final String IQAMA_CHANNEL = "iqama_notification";
     static final String PLAYBACK_CHANNEL = "playing_prayer_audio";
     private static final String EARLY_CHANNEL = "prayer_early";
-    private static final String REMINDER_CHANNEL = "hijri_reminders";
+    static final String REMINDER_CHANNEL = "hijri_reminders";
     private static final String WAKE_CHANNEL = "sunrise_suhoor";
     private static final String DHIKR_CHANNEL = "preset_dhikr";
-    private static final String POPUP_CHANNEL = "adhan_screen";
+    static final String POPUP_CHANNEL = "adhan_screen";
     static final String QUIET_CHANNEL = "prayer_quiet_notifications";
     private static final String STORE = "scheduled_prayer_alarms";
     private static final String DELIVERY_STORE = "delivered_prayer_alarms";
@@ -59,6 +59,7 @@ public final class AlertScheduler {
     private static final String ACTION_REFRESH = "com.awqat.masjid.REFRESH_PRAYER_SCHEDULE";
     static final String ACTION_RETRY = "com.awqat.masjid.RETRY_PRAYER_SCHEDULE";
     static final String ACTION_STATUS_VISUAL = "com.awqat.masjid.PAINT_PRAYER_STATUS";
+    static final String ACTION_WIDGET_VISUAL = "com.awqat.masjid.PAINT_PRAYER_WIDGET";
     private static final String ACTION_QUIET_CHECK = "com.awqat.masjid.CHECK_PRAYER_QUIET";
     private static final long REGISTRATION_RETRY_MS = 15 * MINUTE_MS;
 
@@ -85,7 +86,7 @@ public final class AlertScheduler {
     public static boolean previewTone(Context context, String uri, AppSettings.Tone tone, int volume, int fade) {
         if (tone == AppSettings.Tone.SILENT || tone == AppSettings.Tone.OFF) return false;
         return AdhanService.play(context, null, tr("معاينة صوت الصلاة"), tr("تشغيل صوت التنبيه"), uri, false, tone, false,
-                volume, fade);
+                volume, fade, null);
     }
 
     public static void stopAdhan(Context context) {
@@ -112,8 +113,10 @@ public final class AlertScheduler {
         registerChannels(context);
         boolean notificationsEnabled = PrayerNotifications.allowed(context);
         LocalDate today = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
-        boolean status = PrayerNotifications.updateStatus(context, settings, Instant.ofEpochMilli(now));
+        Instant instant = Instant.ofEpochMilli(now);
+        boolean status = PrayerNotifications.updateStatus(context, settings, instant);
         boolean widget = PrayerWidget.hasChangingWidgets(context);
+        PrayerWidget.scheduleDayProgress(context, settings, instant);
         Plan plan = plan(settings, today, notificationsEnabled, widget, status);
         synchronizeQuiet(context, plan, now);
         long horizon = epoch(today.plusDays(3).atStartOfDay(settings.zone()));
@@ -210,9 +213,17 @@ public final class AlertScheduler {
     }
 
     static void scheduleStatusVisualUpdate(Context context, Instant when) {
+        scheduleVisualUpdate(context, ACTION_STATUS_VISUAL, when);
+    }
+
+    static void scheduleWidgetVisualUpdate(Context context, Instant when) {
+        scheduleVisualUpdate(context, ACTION_WIDGET_VISUAL, when);
+    }
+
+    private static void scheduleVisualUpdate(Context context, String action, Instant when) {
         AlarmManager manager = context.getSystemService(AlarmManager.class);
         if (manager == null) return;
-        Intent intent = new Intent(context, AlertReceiver.class).setAction(ACTION_STATUS_VISUAL);
+        Intent intent = new Intent(context, AlertReceiver.class).setAction(action);
         int flags = when != null ? PendingIntent.FLAG_UPDATE_CURRENT : PendingIntent.FLAG_NO_CREATE;
         try {
             PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent, flags | PendingIntent.FLAG_IMMUTABLE);
@@ -223,7 +234,7 @@ public final class AlertScheduler {
                 return;
             }
             long at = when.toEpochMilli();
-            // The live countdown runs in System UI. Color and length changes never wake the device.
+            // Prayer boundaries use the main schedule. Changes to color and length never wake the device.
             if (hasExactPermission(context)) {
                 try {
                     manager.setExact(AlarmManager.RTC, at, pending);
@@ -234,7 +245,7 @@ public final class AlertScheduler {
             }
             manager.set(AlarmManager.RTC, at, pending);
         } catch (SecurityException | IllegalStateException | IllegalArgumentException restricted) {
-            Log.w("PrayerAlerts", "Android did not accept a prayer-status visual update", restricted);
+            Log.w("PrayerAlerts", "Android did not accept a prayer progress update", restricted);
         }
     }
 
@@ -272,11 +283,13 @@ public final class AlertScheduler {
         }
         boolean prayerBoundary = includes(events, ADHAN) || includes(events, IQAMA);
         boolean widgetBoundary = includes(events, WIDGET_BOUNDARY);
+        Instant instant = Instant.ofEpochMilli(now);
         if (widgetBoundary || prayerBoundary) {
-            PrayerWidget.refresh(context);
+            PrayerWidget.refresh(context, settings, instant);
+            PrayerWidget.scheduleDayProgress(context, settings, instant);
         }
         if (widgetBoundary || prayerBoundary || includes(events, STATUS_BOUNDARY)) {
-            PrayerNotifications.updateStatus(context, settings, Instant.ofEpochMilli(now));
+            PrayerNotifications.updateStatus(context, settings, instant);
         }
         if (scheduled.size() < 8) reschedule(context);
     }
@@ -343,36 +356,33 @@ public final class AlertScheduler {
         }
         if (tone == AppSettings.Tone.OFF) return false;
         boolean audioAllowed = !quiet && timelyAudio && tone != AppSettings.Tone.SILENT && selected.getSound() != null;
-        if (type == ADHAN && audioAllowed && settings.popupFor(prayer)) showAdhanScreen(context, manager, key, title, body);
+        PendingIntent screen = type == ADHAN && audioAllowed && settings.popupFor(prayer)
+                ? adhanScreenIntent(context, manager, key, title, body) : null;
         if (prayerAudio && audioAllowed &&
                 selected.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT) {
             if (!AdhanService.play(context, key, title, body, type == ADHAN ? settings.adhanUriFor(prayer) : "",
                     type == IQAMA, tone, type == ADHAN && settings.flipFor(prayer),
-                    type == ADHAN ? settings.volumeFor(prayer) : 100, type == ADHAN ? settings.fadeFor(prayer) : 0)) {
-                notify(context, key, title, body, channel);
+                    type == ADHAN ? settings.volumeFor(prayer) : 100, type == ADHAN ? settings.fadeFor(prayer) : 0, screen)) {
+                notify(context, key, title, body, channel, screen);
             }
             return true;
         }
         boolean silent = quiet || tone == AppSettings.Tone.SILENT || ((prayerAudio || type == WAKE) && !timelyAudio);
-        notify(context, key, title, body, silent ? QUIET_CHANNEL : channel);
+        notify(context, key, title, body, silent ? QUIET_CHANNEL : channel, screen);
         return false;
     }
 
-    private static void showAdhanScreen(Context context, NotificationManager manager, String key, String title, String body) {
-        if (Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()) return;
+    private static PendingIntent adhanScreenIntent(Context context, NotificationManager manager,
+                                                   String key, String title, String body) {
+        NotificationChannel popup = manager.getNotificationChannel(POPUP_CHANNEL);
+        if (popup == null || popup.getImportance() < NotificationManager.IMPORTANCE_HIGH
+                || Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()) return null;
         Intent screen = new Intent(context, AdhanScreen.class)
                 .setData(Uri.parse("awqat-screen://" + context.getPackageName()).buildUpon().appendPath(key).build())
                 .putExtra("title", title).putExtra("body", body)
                 .putExtra("key", key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent open = PendingIntent.getActivity(context, 0, screen,
+        return PendingIntent.getActivity(context, 0, screen,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        try {
-            manager.notify(key + "/screen", NOTIFICATION_ID, PrayerNotifications.builder(context, POPUP_CHANNEL, title, body)
-                    .setCategory(Notification.CATEGORY_ALARM).setContentIntent(open)
-                    .setFullScreenIntent(open, true).setAutoCancel(true).setTimeoutAfter(90_000).build());
-        } catch (SecurityException ignored) {
-            // The primary sound or notification is still delivered.
-        }
     }
 
     private static void showPresetAlert(Context context, NotificationManager manager, Bundle event,
@@ -404,11 +414,18 @@ public final class AlertScheduler {
     }
 
     static void notify(Context context, String key, String title, String body, String channel) {
+        notify(context, key, title, body, channel, null);
+    }
+
+    private static void notify(Context context, String key, String title, String body, String channel, PendingIntent screen) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return;
         try {
-            manager.notify(key, NOTIFICATION_ID, PrayerNotifications.builder(context, channel, title, body)
-                    .setAutoCancel(true).build());
+            Notification.Builder notice = PrayerNotifications.builder(context, channel, title, body)
+                    .setGroup(PrayerNotifications.eventGroup(key)).setAutoCancel(true);
+            if (screen != null) notice.setCategory(Notification.CATEGORY_ALARM)
+                    .setContentIntent(screen).setFullScreenIntent(screen, true);
+            manager.notify(key, NOTIFICATION_ID, notice.build());
         } catch (SecurityException ignored) {
             // Notification permission may change while an alarm is being delivered.
         }

@@ -22,6 +22,8 @@
     <color name="metal_gold_mid">#EBD3A1</color>
     <color name="metal_gold_edge">#DDC18C</color>
     <color name="metal_gold_ink">#21180D</color>
+    <color name="update_button_orange">#873807</color>
+    <color name="update_button_red">#A52D26</color>
     <color name="metal_silver_light">#F0F1F3</color>
     <color name="metal_silver_edge">#D3D5DB</color>
     <color name="metal_silver_dark_light">#2C2E33</color>

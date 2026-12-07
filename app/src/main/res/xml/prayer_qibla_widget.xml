@@ -3,5 +3,6 @@
     android:minWidth="125dp" android:minHeight="108dp" android:targetCellWidth="2"
     android:minResizeWidth="125dp" android:minResizeHeight="90dp"
     android:targetCellHeight="2" android:initialLayout="@layout/prayer_focus_widget"
+    android:previewImage="@drawable/widget_sample_qibla" android:previewLayout="@layout/widget_sample_qibla"
     android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

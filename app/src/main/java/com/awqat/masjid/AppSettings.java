@@ -62,7 +62,7 @@ public final class AppSettings {
     }
 
     public enum Tone {
-        DEFAULT("إعداد التطبيق"), ADHAN("أذان"), TAKBIR("تكبير"), SYSTEM("نغمة النظام"),
+        DEFAULT("إعداد التطبيق"), ADHAN("أذان"), TAKBIR("تكبير"), SYSTEM("صوت النظام"),
         SILENT("إشعار صامت"), OFF("إيقاف");
 
         public final String label;
@@ -659,6 +659,25 @@ public final class AppSettings {
     String adhanUriFor(PrayerEngine.Prayer prayer) {
         String recording = customPrayerSettings && prayer != null ? profile(prayer).recording : null;
         return recording == null ? adhanUri : recording;
+    }
+
+    boolean usesSharedAdhanSound(PrayerEngine.Prayer prayer) {
+        if (prayer == null) return false;
+        PrayerProfile profile = profile(prayer);
+        return !customPrayerSettings || profile.tone == Tone.DEFAULT && profile.recording == null;
+    }
+
+    void selectAdhanSound(PrayerEngine.Prayer prayer, Tone tone, String recording) {
+        if (prayersLocked || prayer != null && !customPrayerSettings) return;
+        if (prayer == null) {
+            defaultTone = tone;
+            if (tone == Tone.ADHAN) adhanUri = recording;
+        } else {
+            PrayerProfile profile = profile(prayer);
+            profile.tone = tone;
+            if (tone == Tone.DEFAULT) profile.recording = null;
+            else if (tone == Tone.ADHAN) profile.recording = recording;
+        }
     }
 
     int volumeFor(PrayerEngine.Prayer prayer) {

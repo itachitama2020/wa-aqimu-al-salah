@@ -30,6 +30,7 @@ final class AppUpdateNotice {
                 .setContentText(detail)
                 .setStyle(new Notification.BigTextStyle().bigText(detail))
                 .setContentIntent(target)
+                .setGroup("awqat.app.update")
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .build();

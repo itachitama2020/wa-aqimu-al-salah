@@ -12,13 +12,12 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
+import android.util.TypedValue;
 import android.widget.RemoteViews;
 
 import java.time.Duration;
@@ -33,11 +32,7 @@ final class PrayerNotifications {
     private static final String STORE = "prayer_status";
     private static final String PRAYER_KEY = "com.awqat.masjid.STATUS_PRAYER";
     private static final String DISMISSED = "dismissed_prayer";
-    private static final int BAR_WIDTH = 200;
-    private static final int BAR_HEIGHT = 8;
-    private static final int[] PHASE_COLORS = {
-        R.color.status_bar_green, R.color.status_bar_yellow, R.color.status_bar_orange, R.color.status_bar_red
-    };
+    private static final String STATUS_GROUP = "awqat.prayer.status";
 
     private PrayerNotifications() {}
 
@@ -59,6 +54,10 @@ final class PrayerNotifications {
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setContentIntent(openApp(context)).setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PRIVATE);
+    }
+
+    static String eventGroup(String key) {
+        return "awqat.event/" + key;
     }
 
     static void dismissStatus(Context context, Intent intent) {
@@ -103,7 +102,8 @@ final class PrayerNotifications {
                     .putExtra(PRAYER_KEY, prayer);
             PendingIntent rememberDismissal = PendingIntent.getBroadcast(context, STATUS_ID, dismissed, PendingIntent.FLAG_IMMUTABLE);
             Context localized = statusContext(context, settings.english);
-            String phase = localized.getString(window.iqama ? R.string.status_iqama : R.string.status_next_prayer);
+            String phase = localized.getString(window.iqamaReached ? R.string.status_iqama_reached
+                    : window.iqama ? R.string.status_iqama : R.string.status_next_prayer);
             String time = ClockFormat.time(settings, window.until.atZone(settings.zone()));
             String title = tr(window.slot.prayer.label);
             String details = phase + " · " + time;
@@ -145,36 +145,35 @@ final class PrayerNotifications {
     private static Notification.Builder countdown(Context context, String title, String details,
             PrayerStatusWindow window, long elapsedTarget, Bitmap progress) {
         return builder(context, STATUS_CHANNEL, title, details).setWhen(window.until.toEpochMilli()).setShowWhen(false)
-                .setUsesChronometer(true).setChronometerCountDown(true).setOnlyAlertOnce(true).setOngoing(true)
+                .setGroup(STATUS_GROUP).setCategory(Notification.CATEGORY_STATUS)
+                .setUsesChronometer(!window.iqamaReached).setChronometerCountDown(true).setOnlyAlertOnce(true).setOngoing(true)
                 .setStyle(new Notification.DecoratedCustomViewStyle())
-                .setCustomContentView(countdownView(context, R.layout.prayer_status_compact, title, details, elapsedTarget, progress))
-                .setCustomBigContentView(countdownView(context, R.layout.prayer_status_expanded, title, details, elapsedTarget, progress));
+                .setCustomContentView(countdownView(context, title, details, elapsedTarget, progress, window.iqamaReached));
     }
 
-    private static RemoteViews countdownView(Context context, int layout, String title, String details, long elapsedTarget,
-            Bitmap progress) {
-        RemoteViews view = new RemoteViews(context.getPackageName(), layout);
+    private static RemoteViews countdownView(Context context, String title, String details, long elapsedTarget,
+            Bitmap progress, boolean reached) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.prayer_status_compact);
         view.setInt(R.id.prayer_status_root, "setLayoutDirection", L10n.layout());
         view.setTextViewText(R.id.prayer_status_title, title);
         view.setTextViewText(R.id.prayer_status_detail, details);
-        view.setChronometer(R.id.prayer_status_countdown, elapsedTarget, null, true);
+        if (context.getResources().getConfiguration().fontScale > 1f) {
+            // Android gives this single custom notification layout a fixed collapsed area.
+            view.setTextViewTextSize(R.id.prayer_status_title, TypedValue.COMPLEX_UNIT_DIP, 19);
+            view.setTextViewTextSize(R.id.prayer_status_countdown, TypedValue.COMPLEX_UNIT_DIP, 21);
+            view.setTextViewTextSize(R.id.prayer_status_detail, TypedValue.COMPLEX_UNIT_DIP, 13);
+        }
+        view.setViewVisibility(R.id.prayer_status_countdown, reached ? android.view.View.GONE : android.view.View.VISIBLE);
+        view.setChronometer(R.id.prayer_status_countdown, elapsedTarget, null, !reached);
         view.setChronometerCountDown(R.id.prayer_status_countdown, true);
         view.setImageViewBitmap(R.id.prayer_status_progress, progress);
         return view;
     }
 
     private static Bitmap progressBar(Context context, PrayerStatusWindow window) {
-        Bitmap bar = Bitmap.createBitmap(BAR_WIDTH, BAR_HEIGHT, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bar);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float radius = BAR_HEIGHT / 2f;
-        paint.setColor(context.getColor(R.color.status_bar_track));
-        canvas.drawRoundRect(0, 0, BAR_WIDTH, BAR_HEIGHT, radius, radius, paint);
-        paint.setColor(context.getColor(PHASE_COLORS[window.phase]));
-        float width = (float) BAR_WIDTH * window.progress / PrayerStatusWindow.MAX_PROGRESS;
-        float start = L10n.english() ? 0 : BAR_WIDTH - width;
-        canvas.drawRoundRect(start, 0, start + width, BAR_HEIGHT, radius, radius, paint);
-        return bar;
+        int color = PrayerProgressBar.color(window, context.getColor(R.color.status_bar_green),
+                context.getColor(R.color.status_bar_yellow), context.getColor(R.color.status_bar_red));
+        return PrayerProgressBar.render(window.progress, color, context.getColor(R.color.status_bar_track), !L10n.english());
     }
 
     static PendingIntent openApp(Context context) {

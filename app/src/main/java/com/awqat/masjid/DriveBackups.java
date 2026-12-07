@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -31,6 +33,7 @@ final class DriveBackups {
     private final Context app;
     private final ContentResolver files;
     private final SharedPreferences state;
+    private final File profilePhotoCache;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Executor worker;
     private final DriveAuthorization authorization;
@@ -46,6 +49,9 @@ final class DriveBackups {
     private int restoreCount;
     private int message;
     private Candidate candidate;
+    private Bitmap profilePhoto;
+    private boolean profileRequested;
+    private boolean photoRequested;
     enum CloudAction { LINK, LOOK_UP, SAVE, RESTORE }
 
     static synchronized DriveBackups get(Context context) {
@@ -72,6 +78,18 @@ final class DriveBackups {
         this.cloudStorage = cloudStorage;
         files = app.getContentResolver();
         state = app.getSharedPreferences("drive_backup", Context.MODE_PRIVATE);
+        profilePhotoCache = new File(app.getCacheDir(), "drive-linked-avatar.png");
+        if (cloudLinked() && profilePhotoCache.isFile()) {
+            worker.execute(() -> {
+                Bitmap cached = BitmapFactory.decodeFile(profilePhotoCache.getPath());
+                main.post(() -> {
+                    if (profilePhoto == null && cached != null) {
+                        profilePhoto = cached;
+                        notifyObservers();
+                    }
+                });
+            });
+        }
         for (String name : BackupData.STORES) {
             app.getSharedPreferences(name, Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(changes);
         }
@@ -90,12 +108,21 @@ final class DriveBackups {
     Candidate candidate() { return candidate; }
     boolean dirty() { return state.getBoolean("dirty", false); }
     boolean conflict() { return state.getBoolean("conflict", false); }
+    String profileName() { return state.getString("cloudProfileName", ""); }
+    Bitmap profilePhoto() { return profilePhoto; }
 
     void observe(Runnable observer) { observers.add(observer); }
     void removeObserver(Runnable observer) { observers.remove(observer); }
 
     void resume() {
-        if (automatic() && linked() && dirty() && !conflict() && !accessNeeded()) schedule(DEBOUNCE_MS);
+        if (automatic() && linked() && dirty() && !conflict() && !accessNeeded()) {
+            schedule(DEBOUNCE_MS);
+        } else if (cloudLinked() && !accessNeeded() && !busy && !profileRequested
+                && (!state.getBoolean("cloudProfileKnown", false)
+                || state.getBoolean("cloudProfileHasPhoto", false) && !profilePhotoCache.isFile())) {
+            profileRequested = true;
+            cloud(CloudAction.LINK, null);
+        }
     }
 
     private void runAutoSave() {
@@ -157,7 +184,7 @@ final class DriveBackups {
         if (action != CloudAction.RESTORE) discardInspection = false;
         begin();
         try {
-            authorization.request(result -> main.post(() -> {
+            authorization.request(state.getString("cloudProfileEmail", ""), result -> main.post(() -> {
                 if (action == CloudAction.RESTORE && candidate == null) {
                     finish(0);
                     resume();
@@ -170,8 +197,10 @@ final class DriveBackups {
                     finish(0);
                     prompt.accept(result.consent);
                 } else {
-                    state.edit().putBoolean("cloudAccessNeeded", true).apply();
-                    finish(R.string.backup_access_required);
+                    int status = result == null || result.message == 0 ? R.string.backup_access_required : result.message;
+                    if (status == R.string.backup_drive_network) scheduleCloudRetry(action);
+                    else state.edit().putBoolean("cloudAccessNeeded", true).apply();
+                    finish(status);
                 }
             }));
         } catch (RuntimeException unavailable) {
@@ -184,7 +213,7 @@ final class DriveBackups {
         if (data == null || busy || !cloudAvailable()) return;
         DriveAuthorization.Result result = authorization.resolve(data);
         if (result == null || result.token == null) {
-            finish(R.string.backup_access_required);
+            finish(result == null || result.message == 0 ? R.string.backup_access_required : result.message);
             return;
         }
         begin();
@@ -198,7 +227,8 @@ final class DriveBackups {
         worker.execute(() -> {
             try {
                 DriveCloudStorage drive = cloudStorage.apply(token);
-                String account = drive.accountId();
+                DriveProfile profile = drive.profile();
+                String account = profile.id();
                 String storedAccount = state.getString("cloudAccount", "");
                 if (!storedAccount.isEmpty() && !storedAccount.equals(account)) {
                     main.post(() -> {
@@ -220,22 +250,64 @@ final class DriveBackups {
                         cloudRestore(drive, account, selected, expectedGeneration);
                         break;
                 }
+                main.post(() -> {
+                    if (account.equals(state.getString("cloudAccount", ""))) rememberProfile(profile);
+                });
             } catch (DriveAppData.ConflictException changed) {
                 main.post(() -> {
                     state.edit().putBoolean("conflict", true).apply();
                     finish(R.string.backup_changed_elsewhere);
                 });
             } catch (IOException | RuntimeException failed) {
-                boolean access = failed instanceof DriveAppData.HttpException http && (http.status == 401 || http.status == 403);
+                int driveError = failed instanceof DriveAppData.HttpException http ? http.backupMessage() : 0;
                 main.post(() -> {
-                    if (access) state.edit().putBoolean("cloudAccessNeeded", true).apply();
-                    else if (action == CloudAction.SAVE && automatic() && dirty() && !retried) {
-                        retried = true;
-                        schedule(RETRY_MS);
-                    }
-                    finish(access ? R.string.backup_access_required :
+                    if (driveError == R.string.backup_access_required || driveError == R.string.backup_drive_configuration) {
+                        state.edit().putBoolean("cloudAccessNeeded", true).apply();
+                    } else if (driveError != R.string.backup_drive_quota) scheduleCloudRetry(action);
+                    finish(driveError != 0 ? driveError :
                             action == CloudAction.SAVE ? R.string.backup_write_failed : R.string.backup_read_failed);
                 });
+            }
+        });
+    }
+
+    private void scheduleCloudRetry(CloudAction action) {
+        if (action == CloudAction.SAVE && automatic() && dirty() && !retried) {
+            retried = true;
+            schedule(RETRY_MS);
+        }
+    }
+
+    private void rememberProfile(DriveProfile profile) {
+        boolean hasPhoto = DriveProfile.avatarAddress(profile.imageUrl()) != null;
+        boolean changed = !profile.displayName().equals(profileName());
+        state.edit().putString("cloudProfileName", profile.displayName()).putString("cloudProfileEmail", profile.email())
+                .putBoolean("cloudProfileKnown", true).putBoolean("cloudProfileHasPhoto", hasPhoto).apply();
+        if (changed) notifyObservers();
+        if (!hasPhoto || profilePhoto != null || photoRequested) return;
+        photoRequested = true;
+        worker.execute(() -> {
+            try {
+                Bitmap photo = profile.fetchAvatar();
+                if (photo == null) return;
+                android.util.AtomicFile cache = new android.util.AtomicFile(profilePhotoCache);
+                java.io.FileOutputStream stream = cache.startWrite();
+                try {
+                    if (!photo.compress(Bitmap.CompressFormat.PNG, 100, stream)) throw new IOException("Photo cache encoding failed");
+                    cache.finishWrite(stream);
+                } catch (IOException failure) {
+                    cache.failWrite(stream);
+                }
+                main.post(() -> {
+                    if (profile.id().equals(state.getString("cloudAccount", ""))) {
+                        profilePhoto = photo;
+                        notifyObservers();
+                    }
+                });
+            } catch (IOException | RuntimeException ignored) {
+                // Profile images are optional. An unavailable image must not fail an archive transfer.
+            } finally {
+                main.post(() -> photoRequested = false);
             }
         });
     }

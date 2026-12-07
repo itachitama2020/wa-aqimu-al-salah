@@ -25,6 +25,11 @@ final class NumberControl extends LinearLayout {
     private final TextView plus;
 
     NumberControl(Context context, Ui ui, String label, int low, int high, int sliderValue, String initialText) {
+        this(context, ui, label, low, high, sliderValue, initialText, true);
+    }
+
+    NumberControl(Context context, Ui ui, String label, int low, int high, int sliderValue, String initialText,
+                  boolean showBounds) {
         super(context);
         minimum = low;
         maximum = high;
@@ -71,6 +76,17 @@ final class NumberControl extends LinearLayout {
                 label, format(minimum), format(maximum)));
         addView(slider, new LayoutParams(MATCH, target));
 
+        if (showBounds) addBounds(ui);
+
+        int start = Math.max(minimum, Math.min(maximum, sliderValue));
+        field.setText(initialText == null ? format(start) : initialText);
+        Integer entered = value();
+        slider.setProgress(entered == null ? start : entered);
+        updateButtons();
+        connectControls();
+    }
+
+    private void addBounds(Ui ui) {
         LinearLayout bounds = ui.row();
         bounds.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         int labelInset = ui.dp(12);
@@ -83,13 +99,6 @@ final class NumberControl extends LinearLayout {
         ui.weighted(bounds, upper);
         bounds.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         addView(bounds);
-
-        int start = Math.max(minimum, Math.min(maximum, sliderValue));
-        field.setText(initialText == null ? format(start) : initialText);
-        Integer entered = value();
-        slider.setProgress(entered == null ? start : entered);
-        updateButtons();
-        connectControls();
     }
 
     String text() {

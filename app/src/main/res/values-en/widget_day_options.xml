@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_day_settings">Customize today’s prayer widget</string>
+    <string name="widget_day_default_title">Today’s prayers</string>
+    <string name="widget_day_palette">Background color</string>
+    <string name="widget_day_choose_color">Background color %1$s. Tap to choose a color.</string>
+    <string name="widget_day_apply_color">Choose color</string>
+    <string name="widget_day_hue">Hue</string>
+    <string name="widget_day_hex">Six-digit color code</string>
+    <string name="widget_day_transparency" formatted="false">Background transparency (%)</string>
+    <string name="widget_day_font">Prayer times text size</string>
+    <string name="widget_day_font_small">Small</string>
+    <string name="widget_day_font_default">Medium</string>
+    <string name="widget_day_font_large">Large</string>
+    <string name="widget_day_dates">Dates</string>
+    <string name="widget_day_hijri_visible">Show Hijri date</string>
+    <string name="widget_day_gregorian_visible">Show Gregorian date</string>
+    <string name="widget_day_hijri_size_description">Hijri date text size · %1$s</string>
+    <string name="widget_day_gregorian_size_description">Gregorian date text size · %1$s</string>
+    <string name="widget_day_show_title">Show title</string>
+    <string name="widget_day_custom_title">Widget title</string>
+    <string name="widget_day_custom_title_hint">Enter your own title</string>
+    <string name="widget_day_cancel">Cancel</string>
+    <string name="widget_day_unavailable">Could not find this widget.</string>
+</resources>

@@ -78,6 +78,7 @@ public final class NotificationReliabilityTest {
         assertTrue((notice.flags & Notification.FLAG_NO_CLEAR) != 0);
         assertNotNull(notice.getSmallIcon());
         assertNotNull(notice.deleteIntent);
+        assertNull(notice.bigContentView);
         View compact = notice.contentView.apply(context, new FrameLayout(context));
         assertTrue(((Chronometer) compact.findViewById(R.id.prayer_status_countdown)).isCountDown());
         assertEquals(View.VISIBLE, compact.findViewById(R.id.prayer_status_progress).getVisibility());
@@ -113,7 +114,7 @@ public final class NotificationReliabilityTest {
 
         PrayerNotifications.updateStatus(context, settings, at.plusSeconds(1));
         assertNull(status());
-        PrayerNotifications.updateStatus(context, settings, at.plusSeconds(15 * 60));
+        PrayerNotifications.updateStatus(context, settings, at.plusSeconds(16 * 60));
         assertEquals(first.getId(), status().getId());
         assertEquals(PrayerEngine.Prayer.ASR.label, status().getNotification().extras.getCharSequence(Notification.EXTRA_TITLE));
     }
@@ -138,35 +139,57 @@ public final class NotificationReliabilityTest {
             Notification notice = status().getNotification();
             assertEquals(at.plusSeconds(16 * 60).toEpochMilli(), notice.when);
             assertEquals(PrayerEngine.Prayer.DHUHR.label, notice.extras.getCharSequence(Notification.EXTRA_TITLE));
-            View expanded = notice.bigContentView.apply(context, new FrameLayout(context));
-            assertEquals(View.VISIBLE, expanded.findViewById(R.id.prayer_status_progress).getVisibility());
-            assertTrue(((Chronometer) expanded.findViewById(R.id.prayer_status_countdown)).isCountDown());
+            View view = notice.contentView.apply(context, new FrameLayout(context));
+            assertEquals(View.VISIBLE, view.findViewById(R.id.prayer_status_progress).getVisibility());
+            assertTrue(((Chronometer) view.findViewById(R.id.prayer_status_countdown)).isCountDown());
         }
-        assertFalse(PrayerStatusWindow.forTime(settings, at.plusSeconds(16 * 60)).iqama);
+        Instant end = at.plusSeconds(16 * 60);
+        PrayerStatusWindow reached = PrayerStatusWindow.forTime(settings, end);
+        assertTrue(reached.iqamaReached);
+        assertEquals(PrayerStatusWindow.RED, reached.phase);
+        PrayerNotifications.updateStatus(context, settings, end);
+        Notification notice = status().getNotification();
+        assertEquals(View.GONE, notice.contentView.apply(context, new FrameLayout(context))
+                .findViewById(R.id.prayer_status_countdown).getVisibility());
+        assertFalse(PrayerStatusWindow.forTime(settings, end.plusSeconds(60)).iqama);
         settings.iqamaMinutes = 0;
         assertFalse(PrayerStatusWindow.forTime(settings, at).iqama);
     }
 
-    @Test public void nextAdhanProgressMovesFromGreenToYellowThenOrange() {
+    @Test public void nextAdhanProgressStartsChangingToYellowOnlyInTheLastHalfHour() {
         AppSettings settings = new AppSettings(context);
         settings.iqamaMinutes = 10;
         var times = settings.prayerTimes(LocalDate.of(2026, 12, 6));
-        Instant previousIqama = times.get(PrayerEngine.Prayer.DHUHR).plusMinutes(10).toInstant();
         Instant nextAdhan = times.get(PrayerEngine.Prayer.ASR).toInstant();
-        long range = Duration.between(previousIqama, nextAdhan).toMillis();
-        int[] colors = {PrayerStatusWindow.GREEN, PrayerStatusWindow.GREEN, PrayerStatusWindow.YELLOW, PrayerStatusWindow.ORANGE};
-        for (int quarter = 0; quarter < colors.length; quarter++) {
-            Instant now = previousIqama.plusMillis((range * quarter + 3) / 4);
+        int previousProgress = 101;
+        for (long secondsBefore : new long[]{1860, 1800, 900, 1}) {
+            Instant now = nextAdhan.minusSeconds(secondsBefore);
             PrayerStatusWindow window = PrayerStatusWindow.forTime(settings, now);
             assertFalse(window.iqama);
             assertEquals(PrayerEngine.Prayer.ASR, window.slot.prayer);
-            assertEquals(colors[quarter], window.phase);
-            assertEquals(100 - 25 * quarter, window.progress);
+            assertEquals(secondsBefore > 1800 ? PrayerStatusWindow.GREEN : PrayerStatusWindow.YELLOW, window.phase);
+            assertEquals(Math.max(0, 1 - secondsBefore / 1800f), window.yellowAmount, 0.001f);
+            assertTrue(window.progress <= previousProgress);
+            previousProgress = window.progress;
         }
         PrayerStatusWindow iqama = PrayerStatusWindow.forTime(settings, nextAdhan);
         assertTrue(iqama.iqama);
         assertEquals(PrayerStatusWindow.RED, iqama.phase);
         assertEquals(100, iqama.progress);
+    }
+
+    @Test public void statusUsesItsOwnGroupAndEachAlertIsPostedSeparately() {
+        AppSettings settings = new AppSettings(context);
+        settings.ongoingPrayer = true;
+        AlertScheduler.registerChannels(context);
+        PrayerNotifications.updateStatus(context, settings, Instant.now());
+        AlertScheduler.notify(context, "alert-a", "A", "", AlertScheduler.REMINDER_CHANNEL);
+        AlertScheduler.notify(context, "alert-b", "B", "", AlertScheduler.REMINDER_CHANNEL);
+        StatusBarNotification[] active = notifications.getActiveNotifications();
+        assertEquals(3, active.length);
+        assertEquals(3L, Arrays.stream(active).map(item -> item.getNotification().getGroup()).distinct().count());
+        assertFalse(Arrays.stream(active).anyMatch(item ->
+                (item.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) != 0));
     }
 
     @Test public void silentStatusSchedulesAdhanAndIqamaBoundariesWithoutMinuteWakeUps() {

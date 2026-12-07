@@ -11,12 +11,14 @@ import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -48,6 +50,8 @@ public final class MainActivity extends LocalizedActivity {
     private SettingsPages preferences;
     private SchedulePages schedules;
     private LinearLayout root;
+    private LinearLayout backupAccountSlot;
+    private TextView headerPlace;
     private LinearLayout settingsSaveFooter;
     private ScrollView scroll;
     private int tab;
@@ -286,8 +290,8 @@ public final class MainActivity extends LocalizedActivity {
             backupPage.handleResult(request, result == RESULT_OK ? data : null);
             return;
         }
-        if (request == AUDIO && result == RESULT_OK && data != null && data.getData() != null) {
-            preferences.importAudio(data.getData());
+        if (request == AUDIO) {
+            preferences.importAudio(result == RESULT_OK && data != null ? data.getData() : null);
         }
     }
 
@@ -300,6 +304,7 @@ public final class MainActivity extends LocalizedActivity {
             recreate();
         } else {
             backupPage.refresh();
+            renderBackupAccount();
         }
     }
 
@@ -347,17 +352,21 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     void openTab(int target) {
-        if (PresetReminderPages.leave(this, () -> openTab(target))) return;
-        if (schedules.leaveEditor(() -> openTab(target))) return;
+        openTab(target, () -> {});
+    }
+
+    private void openTab(int target, Runnable afterNavigation) {
+        if (PresetReminderPages.leave(this, () -> openTab(target, afterNavigation))) return;
+        if (schedules.leaveEditor(() -> openTab(target, afterNavigation))) return;
         if (target != 3 && tab == 3 && preferences.hasOpenSection()) {
-            preferences.leaveSettings(() -> openTab(target));
+            preferences.leaveSettings(() -> openTab(target, afterNavigation));
             return;
         }
         if (schedulePrayer != null) {
             if (target == tab) closeSchedulePrayer();
             else preferences.leaveDirectPrayer(() -> {
                 clearSchedulePrayer();
-                openTab(target);
+                openTab(target, afterNavigation);
             });
             return;
         }
@@ -365,6 +374,7 @@ public final class MainActivity extends LocalizedActivity {
         if (target != 3) backupPage.cancelPendingRestore();
         tab = target;
         render(true);
+        afterNavigation.run();
     }
 
     private void openSchedulePrayer(PrayerEngine.Prayer prayer, LocalDate calendarDate) {
@@ -392,6 +402,8 @@ public final class MainActivity extends LocalizedActivity {
     void render(boolean resetScroll) {
         int savedScroll = !resetScroll && scroll != null ? scroll.getScrollY() : 0;
         backupPage.leave();
+        backupAccountSlot = null;
+        headerPlace = null;
         Ui.applyColors(this, initialDark);
         countdown = null;
         root = ui.column();
@@ -482,11 +494,16 @@ public final class MainActivity extends LocalizedActivity {
         if (tab == 0) heading.addView(ui.text(tr("مواقيت الصلاة"), 12, SUB, false));
         ui.weighted(header, heading);
         if (schedulePrayer != null || tab == 3) return;
+        backupAccountSlot = ui.column();
+        var profileSpace = new LinearLayout.LayoutParams(WRAP, WRAP);
+        profileSpace.setMarginEnd(ui.dp(6));
+        header.addView(backupAccountSlot, profileSpace);
         LinearLayout city = ui.row();
         ui.pad(city, 10, 6, 6);
         city.setMinimumHeight(ui.dp(48));
         city.addView(ui.icon("pin", ACCENT, 17));
         TextView label = ui.text(L10n.city(settings.city), 13, ACCENT, true);
+        headerPlace = label;
         label.setPaddingRelative(ui.dp(5), 0, 0, 0);
         label.setMaxLines(1);
         label.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -495,6 +512,56 @@ public final class MainActivity extends LocalizedActivity {
         city.setContentDescription(tr("الموقع، ") + L10n.city(settings.city));
         ui.action(city, SOFT, CONTROL_RADIUS_DP, preferences::locationMenu);
         header.addView(city);
+        renderBackupAccount();
+    }
+
+    private void renderBackupAccount() {
+        LinearLayout slot = backupAccountSlot;
+        if (slot == null || headerPlace == null || backups == null) return;
+        slot.removeAllViews();
+        boolean linked = backups.cloudLinked();
+        slot.setVisibility(linked ? View.VISIBLE : View.GONE);
+        headerPlace.setMaxWidth(ui.dp(linked ? 68 : 98));
+        if (!linked) return;
+
+        String name = backups.profileName();
+        slot.setGravity(Gravity.CENTER);
+        slot.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
+        slot.setMinimumWidth(ui.dp(TOUCH_TARGET_DP));
+        slot.setContentDescription(name.isEmpty() ? getString(R.string.backup_account_label)
+                : getString(R.string.backup_account_named, name));
+        ui.action(slot, BG, CONTROL_RADIUS_DP, () -> openTab(3, preferences::openBackupSettings));
+        var photoSize = new LinearLayout.LayoutParams(ui.dp(31), ui.dp(31));
+        View picture;
+        if (backups.profilePhoto() != null) {
+            ImageView avatar = new ImageView(this);
+            avatar.setImageBitmap(backups.profilePhoto());
+            avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            avatar.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline outline) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                }
+            });
+            avatar.setClipToOutline(true);
+            picture = avatar;
+        } else {
+            String initials = name.isEmpty() ? "G" : name.substring(0, Character.charCount(name.codePointAt(0)));
+            TextView badge = ui.text(initials, 15, ACCENT, true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(ui.shape(SOFT, 30));
+            picture = badge;
+        }
+        picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        slot.addView(picture, photoSize);
+        if (!name.isEmpty()) {
+            TextView accountName = ui.text(name, 10, SUB, false);
+            accountName.setGravity(Gravity.CENTER);
+            accountName.setMaxLines(1);
+            accountName.setMaxWidth(ui.dp(48));
+            accountName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            accountName.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            slot.addView(accountName);
+        }
     }
 
     private void addNavigation() {

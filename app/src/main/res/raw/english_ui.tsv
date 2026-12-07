@@ -53,7 +53,7 @@
 \sدقيقة قبل الأذان	\smin before adhan
 هذا الوقت يُستخدم عند عدم تخصيص الصلاة.	Used when a prayer has no custom setting.
 الأذان عند دخول الوقت	Alert at prayer time
-نغمة التنبيه الافتراضية	Default alert tone
+صوت التنبيه الافتراضي	Default alert sound
 مكتبة أصوات الأذان	Adhan sound library
 التسجيل المدمج	Built-in recording
 صوت مخصص	Custom sound
@@ -65,7 +65,7 @@
 \sدقيقة بعد الأذان	\smin after adhan
 اضبط المدة لتطابق إقامة مسجدك.	Set the delay to match your mosque.
 تخصيص تنبيهات كل صلاة	Per-prayer alert settings
-النغمة والتنبيه المبكر والإقامة	Tone, early alert and iqama
+الصوت والتنبيه المبكر والإقامة	Sound, early alert and iqama
 تنبيه الشروق	Sunrise alarm
 موعد تنبيه الشروق	Sunrise alarm time
 \sدقيقة قبله	\smin beforehand
@@ -161,14 +161,14 @@
 أضف ملفًا صوتيًا أولًا	Add an audio file first
 التسجيلات المحفوظة	Saved recordings
 الصوت المخصص السابق	Previous custom recording
-النغمة الافتراضية	Default tone
+الصوت الافتراضي	Default sound
 موعد صامت الجمعة	Friday quiet time
 مع وقت صلاة الظهر	At Dhuhr time
 في ساعة ثابتة	At a fixed time
 تعديل وقت\s	Adjust time for \s
 القيمة السالبة تقدّم الموعد. القيمة الموجبة تؤخّره.	A negative value moves the time earlier. A positive value moves it later.
 تنبيهات كل صلاة	Per-prayer alerts
-نغمة الصلاة\s\s•\s\s	Prayer tone\s\s•\s\s
+صوت الصلاة\s\s•\s\s	Prayer sound\s\s•\s\s
 تنبيه مبكر\s\s•\s\s	Early alert\s\s•\s\s
 الإقامة\s\s•\s\s	Iqama\s\s•\s\s
 دقائق التنبيه قبل الأذان	Minutes before adhan
@@ -387,7 +387,7 @@
 إعداد التطبيق	App default
 أذان	Adhan
 تكبير	Takbir
-نغمة النظام	System sound
+صوت النظام	System sound
 إشعار صامت	Silent notification
 إيقاف	Off
 بغداد	Baghdad
@@ -450,7 +450,6 @@
 تقديم أو تأخير الموعد	Adjust prayer time
 قدّم الموعد دقيقة	Move the time one minute earlier
 أخّر الموعد دقيقة	Move the time one minute later
-نغمة الأذان	Adhan tone
 تسجيل الأذان	Adhan recording
 التنبيه المبكر والإقامة	Early alert and iqama
 تفعيل الصامت التلقائي	Enable automatic quiet mode

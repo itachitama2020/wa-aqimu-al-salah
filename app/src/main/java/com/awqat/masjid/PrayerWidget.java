@@ -9,8 +9,10 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.SizeF;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -20,6 +22,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class PrayerWidget extends AppWidgetProvider {
@@ -31,7 +34,7 @@ public class PrayerWidget extends AppWidgetProvider {
     public static final class Qibla extends PrayerWidget {}
 
     private static final Class<?>[] PROVIDERS = {
-        PrayerWidget.class, Countdown.class, Clock.class, Iqama.class, Date.class, Qibla.class
+        PrayerWidget.class, Countdown.class, Clock.class, Iqama.class, Date.class, Qibla.class, PrayerDayWidget.class
     };
     private static final int DEFAULT_HEIGHT_DP = 130;
     private static final int SHOW_TITLE_HEIGHT_DP = 134;
@@ -59,18 +62,41 @@ public class PrayerWidget extends AppWidgetProvider {
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         if (ids.length == 0) return;
-        update(context, manager, ids, getClass(), new AppSettings(context), Instant.now());
+        AppSettings settings = new AppSettings(context);
+        Instant now = Instant.now();
+        update(context, manager, ids, getClass(), settings, now);
+        if (getClass() == PrayerDayWidget.class) scheduleDayProgress(context, true, settings, now);
     }
 
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
-        manager.updateAppWidget(id, views(context, getClass(), new AppSettings(context), Instant.now(), height(options)));
+        manager.updateAppWidget(id, widgetViews(context, getClass(), new AppSettings(context), Instant.now(), id, options));
+    }
+
+    @Override public void onDeleted(Context context, int[] ids) {
+        if (getClass() != PrayerDayWidget.class) return;
+        for (int id : ids) PrayerDayWidgetOptions.delete(context, id);
+    }
+
+    static void updateDayWidget(Context context, int id) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null) return;
+        try {
+            AppSettings settings = new AppSettings(context);
+            Instant now = Instant.now();
+            update(context, manager, new int[]{id}, PrayerDayWidget.class, settings, now);
+            scheduleDayProgress(context, true, settings, now);
+        } catch (SecurityException | IllegalStateException restricted) {
+            Log.w("PrayerWidget", "Android did not accept the widget update", restricted);
+        }
     }
 
     static void refresh(Context context) {
+        refresh(context, null, Instant.now());
+    }
+
+    static void refresh(Context context, AppSettings settings, Instant now) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
-        AppSettings settings = null;
-        Instant now = Instant.now();
         for (Class<?> provider : PROVIDERS) {
             int[] ids = widgetIds(context, manager, provider);
             if (ids.length == 0) continue;
@@ -83,12 +109,61 @@ public class PrayerWidget extends AppWidgetProvider {
         }
     }
 
+    static void scheduleDayProgress(Context context, AppSettings settings, Instant now) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        boolean placed = manager != null && widgetIds(context, manager, PrayerDayWidget.class).length > 0;
+        scheduleDayProgress(context, placed, settings, now);
+    }
+
+    static void refreshDayProgress(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        int[] ids = manager == null ? new int[0] : widgetIds(context, manager, PrayerDayWidget.class);
+        if (ids.length == 0) {
+            AlertScheduler.scheduleWidgetVisualUpdate(context, null);
+            return;
+        }
+        AppSettings settings = new AppSettings(context);
+        Instant now = Instant.now();
+        try {
+            update(context, manager, ids, PrayerDayWidget.class, settings, now);
+        } catch (SecurityException | IllegalStateException restricted) {
+            Log.w("PrayerWidget", "Android did not accept the widget progress update", restricted);
+        }
+        scheduleDayProgress(context, true, settings, now);
+    }
+
+    private static void scheduleDayProgress(Context context, boolean placed, AppSettings settings, Instant now) {
+        PrayerStatusWindow window = placed ? PrayerStatusWindow.forWidget(settings, now) : null;
+        AlertScheduler.scheduleWidgetVisualUpdate(context, window == null ? null : window.nextVisualUpdate);
+    }
+
     private static void update(Context context, AppWidgetManager manager, int[] ids, Class<?> provider,
                                AppSettings settings, Instant now) {
         for (int id : ids) {
             Bundle options = manager.getAppWidgetOptions(id);
-            manager.updateAppWidget(id, views(context, provider, settings, now, height(options)));
+            manager.updateAppWidget(id, widgetViews(context, provider, settings, now, id, options));
         }
+    }
+
+    private static RemoteViews widgetViews(Context context, Class<?> provider, AppSettings settings, Instant now,
+                                           int id, Bundle options) {
+        if (provider != PrayerDayWidget.class) return views(context, provider, settings, now, height(options));
+        if (Build.VERSION.SDK_INT >= 31 && options != null) {
+            java.util.ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            if (sizes != null && !sizes.isEmpty() && sizes.size() <= 16) {
+                Map<SizeF, RemoteViews> layouts = new LinkedHashMap<>();
+                for (SizeF size : sizes) {
+                    if (size == null || !Float.isFinite(size.getWidth()) || !Float.isFinite(size.getHeight())
+                            || size.getWidth() < 1 || size.getHeight() < 1 || layouts.containsKey(size)) continue;
+                    layouts.put(size, PrayerDayWidget.render(context, settings, now,
+                            Math.round(size.getWidth()), Math.round(size.getHeight()), id));
+                }
+                if (!layouts.isEmpty()) return new RemoteViews(layouts);
+            }
+        }
+        int width = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        int height = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+        return PrayerDayWidget.render(context, settings, now, width > 0 ? width : 260, height > 0 ? height : 294, id);
     }
 
     private static int height(Bundle options) {
@@ -166,7 +241,7 @@ public class PrayerWidget extends AppWidgetProvider {
         return views;
     }
 
-    private static String gregorianDate(AppSettings settings, LocalDate date) {
+    static String gregorianDate(AppSettings settings, LocalDate date) {
         DateTimeFormatter format = settings.widgetGregorianMonthName
                 ? DateTimeFormatter.ofPattern("d MMMM uuuu", L10n.locale()) : NUMERIC_DATE;
         String label = DisplayFormat.digits(date.format(format), settings.numberStyle);

@@ -18,7 +18,6 @@
     <string name="prayer_settings_general_summary">اضبط خيارات الصلاة المشتركة.</string>
     <string name="prayer_settings_inherited_summary">تتبع الإعدادات العامة. يمكنك ضبط الموعد هنا.</string>
     <string name="prayer_settings_custom_summary">اختر لكل خيار قيمة مخصصة أو الإعداد العام.</string>
-    <string name="prayer_settings_adhan_summary">التشغيل والنغمة والصوت</string>
     <string name="prayer_settings_alert_summary">التذكير قبل الأذان وموعد الإقامة</string>
     <string name="prayer_settings_quiet_summary">قبل الأذان وبعده</string>
     <string name="prayer_back_to_notifications">رجوع إلى الإشعارات</string>
@@ -32,4 +31,8 @@
     <string name="prayer_use_shared_for">استخدام الإعداد العام لخيار %1$s</string>
     <string name="prayer_inline_number_range">أدخل رقمًا من %1$s إلى %2$s.</string>
     <string name="prayer_remove_recording">تأكيد الإزالة</string>
+    <string name="prayer_sound_bundled">الأذان المدمج</string>
+    <string name="prayer_sound_from_phone">إضافة صوت من الهاتف</string>
+    <string name="prayer_sound_manage">إدارة الصوتيات</string>
+    <string name="prayer_sound_imported">أُضيف الصوت واختِير للأذان.</string>
 </resources>

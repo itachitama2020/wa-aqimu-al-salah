@@ -60,6 +60,11 @@
     <string name="backup_drive_unavailable">ربط حساب Drive غير متاح في هذا البناء. يمكنك استعادة ملف نسخة محفوظ من قبل.</string>
     <string name="backup_save_unavailable">تعذّر الحفظ إلى Google Drive في هذا الإصدار. بياناتك ما زالت محفوظة على الهاتف.</string>
     <string name="backup_access_required">تعذّر الوصول إلى Google Drive. تحقّق من الربط أو حاول مرة أخرى.</string>
+    <string name="backup_drive_configuration">تعذّر ربط Google Drive. يحتاج إصدار التطبيق إلى تهيئة التفويض لدى Google.</string>
+    <string name="backup_drive_network">تعذّر الاتصال بـ Google Drive. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.</string>
+    <string name="backup_drive_quota">مساحة Google Drive غير كافية لحفظ النسخة.</string>
+    <string name="backup_account_label">حساب النسخ الاحتياطي</string>
+    <string name="backup_account_named">حساب النسخ الاحتياطي، %1$s</string>
     <string name="backup_account_mismatch">اختر حساب Google الذي ربطته بالنسخ الاحتياطي.</string>
     <string name="backup_not_found">لم نجد نسخة في هذا الحساب. إذا كانت لديك نسخة من إصدار قديم، اضغط «استعادة بياناتي» لاختيار ملفها.</string>
     <string name="backup_restore_my_data">استعادة بياناتي</string>
@@ -83,7 +88,7 @@
     <string name="share_link_no_receiver">تعذّر فتح قائمة مشاركة الرابط.</string>
     <string name="share_app_unavailable">ملف تثبيت كامل غير متاح لهذه النسخة من التطبيق.</string>
     <string name="share_app_no_receiver">تعذّر فتح قائمة مشاركة ملف التثبيت.</string>
-    <string name="update_check">التحقق من وجود تحديث</string>
+    <string name="update_check">تحديث</string>
     <string name="update_title">تحديث التطبيق</string>
     <string name="update_checking">جارٍ التحقق من أحدث إصدار على GitHub…</string>
     <string name="update_available">يتوفر الإصدار %1$s. سيُثبّت فوق نسختك الحالية.</string>
@@ -133,11 +138,11 @@
     <string name="preset_sunrise">تنبيه الشروق</string>
     <string name="preset_sound">صوت التنبيه</string>
     <string name="preset_sound_default">صوت الإشعارات الافتراضي</string>
-    <string name="preset_sound_device">نغمة من الهاتف</string>
+    <string name="preset_sound_device">صوت من الهاتف</string>
     <string name="preset_sound_silent">صامت</string>
     <string name="preset_sound_adhan">الأذان</string>
     <string name="preset_sound_takbir">التكبير</string>
-    <string name="preset_sound_unavailable">تعذّر اختيار نغمة من الهاتف.</string>
+    <string name="preset_sound_unavailable">تعذّر اختيار صوت من الهاتف.</string>
     <string name="preset_anchor">توقيت التنبيه</string>
     <string name="preset_anchor_clock">ساعة ثابتة</string>
     <string name="preset_anchor_prayer">عند %1$s</string>
@@ -149,6 +154,6 @@
     <string name="preset_weekdays_none">لم تُحدّد أيام</string>
     <string name="preset_sunrise_times">موعد شروق الشمس</string>
     <string name="preset_apply">تطبيق</string>
-    <string name="preset_orphan_sound">لا يمكن الوصول إلى النغمة المختارة.</string>
+    <string name="preset_orphan_sound">لا يمكن الوصول إلى الصوت المختار.</string>
     <string name="preset_back">العودة إلى التذكيرات</string>
 </resources>

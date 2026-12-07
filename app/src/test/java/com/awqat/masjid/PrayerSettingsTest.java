@@ -16,9 +16,16 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.app.AlertDialog;
+import android.app.Activity;
+import android.content.ContentProvider;
+import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
@@ -173,7 +180,7 @@ public class PrayerSettingsTest {
             assertNoVisibleSave(activity);
             tapText(activity, "الأذان");
             tapText(activity, "التنبيه المبكر والإقامة");
-            assertDisabledOption(activity, "نغمة الأذان");
+            assertDisabledOption(activity, "صوت الأذان");
             assertDisabledOption(activity, "مستوى صوت الأذان");
             assertDisabledOption(activity, "تنبيه الإقامة");
             assertFalse(byDescription(activity, "تفعيل الصامت التلقائي").isEnabled());
@@ -197,7 +204,7 @@ public class PrayerSettingsTest {
 
             controller.recreate();
             activity = controller.get();
-            assertDisabledOption(activity, "نغمة الأذان");
+            assertDisabledOption(activity, "صوت الأذان");
             assertFalse(findText(content(activity), "+").isEnabled());
             assertInlineSave(activity);
             assertEquals(activity.time(originalAdhan.plusMinutes(2)), centeredAdhanTime(activity));
@@ -710,7 +717,8 @@ public class PrayerSettingsTest {
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, "كل الصلوات");
             tapText(activity, "الأذان");
-            tapText(activity, "تسجيل الأذان");
+            tapText(activity, "صوت الأذان");
+            tapText(activity, activity.getString(R.string.prayer_sound_manage));
             tapText(activity, "التسجيلات المحفوظة");
             tapText(activity, "إزالة");
             tapText(activity, activity.getString(R.string.prayer_remove_recording));
@@ -729,6 +737,90 @@ public class PrayerSettingsTest {
         } finally {
             Files.deleteIfExists(recording.toPath());
         }
+    }
+
+    @Test public void phoneAudioJoinsTheSoundChoicesAndReplacesAnIndividualPrayerSound() {
+        Context context = RuntimeEnvironment.getApplication();
+        String authority = "awqat-audio-test";
+        Uri audio = Uri.parse("content://" + authority + "/chosen");
+        Robolectric.setupContentProvider(AudioNameProvider.class, authority);
+        AppSettings settings = new AppSettings(context);
+        settings.customPrayerSettings = true;
+        settings.profile(ASR).tone = AppSettings.Tone.TAKBIR;
+        settings.save();
+
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "العصر");
+            tapText(activity, "الأذان");
+            tapText(activity, "صوت الأذان");
+            String builtIn = activity.getString(R.string.prayer_sound_bundled);
+            assertNotNull(findAction(content(activity), builtIn));
+            tapText(activity, activity.getString(R.string.prayer_sound_from_phone));
+            var picker = Shadows.shadowOf(activity).getNextStartedActivityForResult();
+            assertEquals(MainActivity.AUDIO, picker.requestCode);
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.intent.getAction());
+            assertEquals("audio/*", picker.intent.getType());
+            activity.onActivityResult(MainActivity.AUDIO, Activity.RESULT_CANCELED, null);
+            assertTrue(activity.settings.voices.isEmpty());
+            tapText(activity, activity.getString(R.string.prayer_sound_from_phone));
+            controller.recreate();
+            activity = controller.get();
+            activity.onActivityResult(MainActivity.AUDIO, Activity.RESULT_OK, new Intent().setData(audio)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            idle();
+
+            assertEquals(AudioNameProvider.NAME, activity.settings.voices.get(audio.toString()));
+            assertEquals(AppSettings.Tone.ADHAN, activity.settings.selectedToneFor(ASR));
+            assertEquals(audio.toString(), activity.settings.adhanUriFor(ASR));
+            assertEquals("", activity.settings.adhanUriFor(FAJR));
+            assertEquals(AppSettings.Tone.TAKBIR, new AppSettings(activity).selectedToneFor(ASR));
+            assertNotNull(findAction(content(activity), AudioNameProvider.NAME));
+            assertNotNull(findAction(content(activity), builtIn));
+            tapText(activity, "حفظ");
+            assertEquals(audio.toString(), new AppSettings(activity).adhanUriFor(ASR));
+
+            tapText(activity, builtIn);
+            assertEquals("", activity.settings.adhanUriFor(ASR));
+            tapText(activity, AudioNameProvider.NAME);
+            assertEquals(audio.toString(), activity.settings.adhanUriFor(ASR));
+            tapText(activity, "الإعدادات العامة");
+            assertTrue(activity.settings.usesSharedAdhanSound(ASR));
+            assertEquals("", activity.settings.adhanUriFor(ASR));
+
+            Uri discarded = Uri.parse("content://" + authority + "/discarded");
+            tapText(activity, activity.getString(R.string.prayer_sound_from_phone));
+            activity.onActivityResult(MainActivity.AUDIO, Activity.RESULT_OK, new Intent().setData(discarded)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            assertTrue(activity.settings.voices.containsKey(discarded.toString()));
+            assertTrue(activity.getContentResolver().getPersistedUriPermissions().stream()
+                    .anyMatch(grant -> discarded.equals(grant.getUri())));
+            activity.onBackPressed();
+            tapDiscardChoice(activity, R.string.settings_discard);
+            assertFalse(activity.getContentResolver().getPersistedUriPermissions().stream()
+                    .anyMatch(grant -> discarded.equals(grant.getUri())));
+            assertTrue(activity.getContentResolver().getPersistedUriPermissions().stream()
+                    .anyMatch(grant -> audio.equals(grant.getUri())));
+        }
+    }
+
+    public static final class AudioNameProvider extends ContentProvider {
+        private static final String NAME = "أذان المسجد.ogg";
+
+        @Override public boolean onCreate() { return true; }
+
+        @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+            MatrixCursor cursor = new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME});
+            cursor.addRow(new Object[]{NAME});
+            return cursor;
+        }
+
+        @Override public String getType(Uri uri) { return "audio/ogg"; }
+        @Override public Uri insert(Uri uri, ContentValues values) { throw new UnsupportedOperationException(); }
+        @Override public int delete(Uri uri, String selection, String[] args) { throw new UnsupportedOperationException(); }
+        @Override public int update(Uri uri, ContentValues values, String selection, String[] args) { throw new UnsupportedOperationException(); }
     }
 
     @Test public void todayLockDisablesPrayerEditsAndQuietShortcutsUntilUnlocked() {

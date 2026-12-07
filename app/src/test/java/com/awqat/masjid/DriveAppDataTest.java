@@ -3,6 +3,8 @@ package com.awqat.masjid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -20,6 +22,28 @@ public class DriveAppDataTest {
     private static final String REVISION = "12345678-abcd-1234-abcd-123456789abc";
     private static final long SAVED_AT = 1_796_607_241_101L;
     private static final BackupArchive.Header HEADER = new BackupArchive.Header(REVISION, SAVED_AT);
+
+    @Test public void distinguishesDriveServiceQuotaAndTransientErrorsFromPermissionFailure() throws Exception {
+        var disabled = new JSONObject("{\"error\":{\"errors\":[{\"reason\":\"forbidden\"}],"
+                + "\"details\":[{\"reason\":\"SERVICE_DISABLED\"}]}}");
+        assertEquals(R.string.backup_drive_configuration,
+                new DriveAppData.HttpException(403, DriveAppData.errorReason(disabled)).backupMessage());
+        assertEquals(R.string.backup_drive_quota, new DriveAppData.HttpException(403, "storageQuotaExceeded").backupMessage());
+        assertEquals(R.string.backup_drive_network, new DriveAppData.HttpException(403, "userRateLimitExceeded").backupMessage());
+        assertEquals(R.string.backup_access_required, new DriveAppData.HttpException(401).backupMessage());
+    }
+
+    @Test public void driveProfileAcceptsNoOtherPhotoHostAndKeepsTheVerifiedAccountId() throws Exception {
+        var user = new JSONObject().put("permissionId", "device-linked-id").put("displayName", "Google User")
+                .put("emailAddress", "user@example.test").put("photoLink", "https://lh3.googleusercontent.com/test");
+        var profile = DriveAppData.readProfile(new JSONObject().put("user", user));
+        assertEquals("device-linked-id", profile.id());
+        assertEquals("Google User", profile.displayName());
+        assertNotNull(DriveProfile.avatarAddress(profile.imageUrl()));
+        assertNull(DriveProfile.avatarAddress("https://lh3.googleusercontent.com.example/avatar"));
+        assertNull(DriveProfile.avatarAddress("http://lh3.googleusercontent.com/avatar"));
+        assertNull(DriveProfile.avatarAddress("https://example@lh3.googleusercontent.com/avatar"));
+    }
 
     @Test public void createsPrivatelyWithPregeneratedIdAndUpdatesOnlyBackupMetadata() throws Exception {
         JSONObject create = DriveAppData.metadata(FILE_ID, HEADER, true);

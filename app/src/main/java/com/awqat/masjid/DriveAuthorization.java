@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 
 interface DriveAuthorization {
     void request(Consumer<Result> callback);
+    default void request(String email, Consumer<Result> callback) { request(callback); }
     Result resolve(Intent data);
 
     static DriveAuthorization create(Context context) {
@@ -22,10 +23,16 @@ interface DriveAuthorization {
     final class Result {
         final String token;
         final IntentSender consent;
+        final int message;
 
         Result(String token, IntentSender consent) {
+            this(token, consent, 0);
+        }
+
+        Result(String token, IntentSender consent, int message) {
             this.token = token;
             this.consent = consent;
+            this.message = message;
         }
     }
 }

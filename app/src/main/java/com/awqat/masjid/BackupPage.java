@@ -75,6 +75,11 @@ final class BackupPage {
         heading(content, R.string.settings_group_backup_actions);
         LinearLayout actions = ui.card(content);
         ui.pad(actions, 12, 10, 4);
+        if (backups.cloudLinked() && !backups.profileName().isEmpty()) {
+            TextView account = ui.text(backups.profileName(), 14, INK, true);
+            ui.pad(account, 2, 0, 8);
+            actions.addView(account);
+        }
         boolean manualSave = !backups.automatic() && backups.dirty();
         if (manualSave) {
             action(actions, R.string.settings_save, true, editable,
@@ -128,7 +133,12 @@ final class BackupPage {
         row.addView(check);
         if (editable) {
             ui.action(row, selected ? SOFT : android.graphics.Color.TRANSPARENT, CONTROL_RADIUS_DP,
-                    () -> backups.setAutomatic(automatic));
+                    () -> {
+                        backups.setAutomatic(automatic);
+                        if (automatic && backups.cloudAvailable() && (!backups.cloudLinked() || backups.accessNeeded())) {
+                            cloud(DriveBackups.CloudAction.LINK);
+                        }
+                    });
             row.setContentDescription(activity.getString(title) + ". "
                     + activity.getString(selected ? R.string.backup_selected : R.string.backup_not_selected)
                     + ". " + activity.getString(detail));

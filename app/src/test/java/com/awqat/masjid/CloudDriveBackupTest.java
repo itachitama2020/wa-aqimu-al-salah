@@ -82,6 +82,28 @@ public final class CloudDriveBackupTest {
         assertFalse(backups.dirty());
     }
 
+    @Test public void failedLookupDoesNotBindAProfileAndTransientSaveRetriesWithoutRelinking() throws Exception {
+        drive.findFailure = new DriveAppData.HttpException(503);
+        action(DriveBackups.CloudAction.LINK);
+        assertFalse(backups.cloudLinked());
+        assertEquals("", backups.profileName());
+        assertFalse(backups.accessNeeded());
+
+        drive.findFailure = null;
+        action(DriveBackups.CloudAction.LINK);
+        assertEquals("Drive User", backups.profileName());
+        drive.findFailure = new DriveAppData.HttpException(403, "userRateLimitExceeded");
+        passDebounce();
+        assertFalse(backups.accessNeeded());
+        assertTrue(backups.dirty());
+        assertNull(drive.record);
+        drive.findFailure = null;
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(62));
+        assertNotNull(drive.record);
+        assertTrue(backups.lastSaved() > 0L);
+        assertFalse(backups.dirty());
+    }
+
     @Test public void firstLinkDiscoversExistingDataBeforeAnyWriteAndRestoreUsesSameFile() throws Exception {
         city("Saved on another phone");
         BackupArchive.Header original = BackupArchive.write(context, drive.archive);
@@ -245,6 +267,7 @@ public final class CloudDriveBackupTest {
         int creates;
         int writes;
         Runnable afterDownload = () -> {};
+        IOException findFailure;
 
         FakeDrive(File archive) { this.archive = archive; }
 
@@ -253,7 +276,11 @@ public final class CloudDriveBackupTest {
         }
 
         @Override public String accountId() { return account; }
-        @Override public DriveAppData.Record find() { return record; }
+        @Override public DriveProfile profile() { return new DriveProfile(account, "Drive User", "user@example.test", ""); }
+        @Override public DriveAppData.Record find() throws IOException {
+            if (findFailure != null) throw findFailure;
+            return record;
+        }
         @Override public DriveAppData.Record get(String id) {
             return record != null && record.id.equals(id) ? record : null;
         }

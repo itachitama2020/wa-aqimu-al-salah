@@ -18,7 +18,6 @@
     <string name="prayer_settings_general_summary">Manage options shared by all prayers.</string>
     <string name="prayer_settings_inherited_summary">Uses general settings. You can adjust the time here.</string>
     <string name="prayer_settings_custom_summary">Use a custom or general value for each option.</string>
-    <string name="prayer_settings_adhan_summary">Playback, tone, and volume</string>
     <string name="prayer_settings_alert_summary">Advance alert and iqama timing</string>
     <string name="prayer_settings_quiet_summary">Before and after the adhan</string>
     <string name="prayer_back_to_notifications">Back to notifications</string>
@@ -32,4 +31,8 @@
     <string name="prayer_use_shared_for">Use shared setting for %1$s</string>
     <string name="prayer_inline_number_range">Enter a number from %1$s to %2$s.</string>
     <string name="prayer_remove_recording">Confirm removal</string>
+    <string name="prayer_sound_bundled">Built-in adhan</string>
+    <string name="prayer_sound_from_phone">Add a sound from your phone</string>
+    <string name="prayer_sound_manage">Manage sounds</string>
+    <string name="prayer_sound_imported">Sound added and selected for the adhan.</string>
 </resources>

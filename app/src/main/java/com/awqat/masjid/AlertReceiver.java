@@ -15,6 +15,8 @@ public final class AlertReceiver extends BroadcastReceiver {
             PrayerNotifications.dismissStatus(context, intent);
         } else if (AlertScheduler.ACTION_STATUS_VISUAL.equals(intent.getAction())) {
             PrayerNotifications.updateStatus(context, new AppSettings(context), Instant.now());
+        } else if (AlertScheduler.ACTION_WIDGET_VISUAL.equals(intent.getAction())) {
+            PrayerWidget.refreshDayProgress(context);
         } else if (PrayerNotifications.ACTION_RESTORE_PRAYER_STATUS.equals(intent.getAction())) {
             // A notification from before the upgrade must not recreate itself when dismissed.
         } else if (AlertScheduler.ACTION_RETRY.equals(intent.getAction())) {

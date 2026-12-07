@@ -1,26 +1,84 @@
 package com.awqat.masjid;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.app.AlarmManager;
+import android.appwidget.AppWidgetManager;
 import android.content.Context;
+import android.graphics.Color;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashSet;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class PrayerWidgetTest {
     private static final Instant SAMPLE = Instant.parse("2026-12-06T22:12:00Z");
+
+    @Test public void launchersGetSeparateImageAndScaledPreviewForEveryWidget() {
+        Context context = RuntimeEnvironment.getApplication();
+        var images = new HashSet<Integer>();
+        var layouts = new HashSet<Integer>();
+        var providers = new Class<?>[]{PrayerWidget.class, PrayerDayWidget.class, PrayerWidget.Countdown.class,
+                PrayerWidget.Clock.class, PrayerWidget.Iqama.class, PrayerWidget.Date.class, PrayerWidget.Qibla.class};
+        try {
+            for (var provider : providers) {
+                var receiver = context.getPackageManager().getReceiverInfo(new android.content.ComponentName(context, provider),
+                        android.content.pm.PackageManager.GET_META_DATA);
+                int config = receiver.metaData.getInt(AppWidgetManager.META_DATA_APPWIDGET_PROVIDER);
+                try (var xml = context.getResources().getXml(config)) {
+                    int event = xml.next();
+                    while (event != org.xmlpull.v1.XmlPullParser.START_TAG &&
+                            event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) event = xml.next();
+                    assertEquals("appwidget-provider", xml.getName());
+                    String namespace = "http://schemas.android.com/apk/res/android";
+                    int previewImage = xml.getAttributeResourceValue(namespace, "previewImage", 0);
+                    int previewLayout = xml.getAttributeResourceValue(namespace, "previewLayout", 0);
+                    assertTrue(previewImage != 0 && images.add(previewImage));
+                    assertTrue(previewLayout != 0 && layouts.add(previewLayout));
+                    var preview = (android.widget.ImageView) android.view.LayoutInflater.from(context)
+                            .inflate(previewLayout, null);
+                    assertTrue(preview.getDrawable().getIntrinsicWidth() > 0);
+                }
+            }
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    @Test public void customWidgetColorsKeepForegroundLegibleAndLegacyPaletteRestores() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("prayer_day_widgets", Context.MODE_PRIVATE).edit()
+                .putString("718.palette", "SLATE").putInt("718.transparency", 40).apply();
+        var legacy = PrayerDayWidgetOptions.load(context, 718);
+        assertEquals(PrayerDayWidgetOptions.Palette.SLATE.background, legacy.baseColor());
+        assertEquals(153, Color.alpha(legacy.backgroundColor()));
+
+        var date = PrayerDayWidgetOptions.CalendarDisplay.DEFAULT;
+        for (int color : new int[]{Color.BLACK, Color.WHITE, Color.YELLOW, Color.CYAN, 0xFF8452B6, 0xFF777777}) {
+            var config = new PrayerDayWidgetOptions(PrayerDayWidgetOptions.Palette.GOLD,
+                    PrayerDayWidgetOptions.FontSize.DEFAULT, false, "", date, date, 0, color);
+            var appearance = config.appearance();
+            assertEquals(color, appearance.background());
+            for (int foreground : new int[]{appearance.title(), appearance.text(), appearance.secondary()}) {
+                assertTrue(PrayerDayWidgetOptions.contrast(color, foreground) >= 4.5);
+            }
+        }
+    }
 
     @Test public void allWidgetsUseThePrayerCityDateAndAlwaysKeepTheHijriMonthName() {
         Context context = RuntimeEnvironment.getApplication();
@@ -67,6 +125,153 @@ public class PrayerWidgetTest {
         assertTrue(text(shortcut, R.id.widget_focus_value).contains("°"));
         assertEquals(View.GONE, shortcut.findViewById(R.id.widget_countdown).getVisibility());
         assertTrue(shortcut.isClickable());
+    }
+
+    @Test public void dayWidgetKeepsSixRowsAndAnIndependentAppearanceForEachCopy() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.english = true;
+        settings.numberStyle = AppSettings.NumberStyle.ENGLISH;
+        settings.save();
+        int first = 707;
+        int second = 708;
+        var custom = new PrayerDayWidgetOptions(PrayerDayWidgetOptions.Palette.LIGHT,
+                PrayerDayWidgetOptions.FontSize.LARGE, true, "Home prayers");
+        custom.save(context, first);
+        assertEquals(custom, PrayerDayWidgetOptions.load(context, first));
+        assertNotEquals(custom, PrayerDayWidgetOptions.load(context, second));
+        View widget = PrayerDayWidget.render(context, settings, SAMPLE, 220, 226, first).apply(context, null);
+        assertTrue(widget.isClickable());
+        assertEquals("Home prayers", text(widget, R.id.widget_day_title));
+        assertEquals("07/12/2026", text(widget, R.id.widget_day_gregorian));
+        assertTrue(text(widget, R.id.widget_day_hijri).contains("1448"));
+        assertEquals("Sunrise", text(widget, R.id.widget_day_sunrise_label));
+        for (int id : new int[]{R.id.widget_day_fajr_time, R.id.widget_day_sunrise_time, R.id.widget_day_dhuhr_time,
+                R.id.widget_day_asr_time, R.id.widget_day_maghrib_time, R.id.widget_day_isha_time}) {
+            assertTrue(text(widget, id).contains(":"));
+        }
+
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        var shadow = Shadows.shadowOf(manager);
+        int real = shadow.createWidget(PrayerDayWidget.class, R.layout.prayer_day_widget);
+        Bundle size = new Bundle();
+        size.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 220);
+        size.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 226);
+        manager.updateAppWidgetOptions(real, size);
+        new PrayerDayWidget().onAppWidgetOptionsChanged(context, manager, real, size);
+        assertTrue(text(shadow.getViewFor(real), R.id.widget_day_sunrise_time).contains(":"));
+
+        new PrayerDayWidget().onDeleted(context, new int[]{first});
+        assertEquals(PrayerDayWidgetOptions.load(context, second), PrayerDayWidgetOptions.load(context, first));
+    }
+
+    @Test public void dayWidgetDatesHaveEqualDefaultsAndSeparateSizeAndVisibility() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        int widgetId = 709;
+        View defaults = PrayerDayWidget.render(context, settings, SAMPLE, 220, 226, widgetId).apply(context, null);
+        TextView hijri = defaults.findViewById(R.id.widget_day_hijri);
+        TextView gregorian = defaults.findViewById(R.id.widget_day_gregorian);
+        assertEquals(View.GONE, defaults.findViewById(R.id.widget_day_title).getVisibility());
+        assertEquals(View.VISIBLE, hijri.getVisibility());
+        assertEquals(View.VISIBLE, gregorian.getVisibility());
+        assertEquals(hijri.getTextSize(), gregorian.getTextSize(), 0);
+
+        var custom = new PrayerDayWidgetOptions(PrayerDayWidgetOptions.Palette.GOLD,
+                PrayerDayWidgetOptions.FontSize.DEFAULT, false, "",
+                new PrayerDayWidgetOptions.CalendarDisplay(false, PrayerDayWidgetOptions.FontSize.SMALL),
+                new PrayerDayWidgetOptions.CalendarDisplay(true, PrayerDayWidgetOptions.FontSize.LARGE));
+        custom.save(context, widgetId);
+        assertEquals(custom, PrayerDayWidgetOptions.load(context, widgetId));
+        View customized = PrayerDayWidget.render(context, settings, SAMPLE, 220, 226, widgetId).apply(context, null);
+        TextView customHijri = customized.findViewById(R.id.widget_day_hijri);
+        TextView customGregorian = customized.findViewById(R.id.widget_day_gregorian);
+        assertEquals(View.GONE, customHijri.getVisibility());
+        assertEquals(View.VISIBLE, customGregorian.getVisibility());
+        assertTrue(customHijri.getTextSize() < hijri.getTextSize());
+        assertTrue(customGregorian.getTextSize() > gregorian.getTextSize());
+    }
+
+    @Test public void dayWidgetCommunicatesTheQuickSilenceStateOnlyForPrayers() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.english = true;
+        settings.quietEnabled = false;
+        settings.save();
+        assertTrue(settings.toggleQuickQuiet(PrayerEngine.Prayer.FAJR));
+
+        View widget = PrayerDayWidget.render(context, settings, SAMPLE, 220, 226, 710).apply(context, null);
+        assertEquals(View.VISIBLE, widget.findViewById(R.id.widget_day_fajr_quiet_icon).getVisibility());
+        assertEquals(View.INVISIBLE, widget.findViewById(R.id.widget_day_sunrise_quiet_icon).getVisibility());
+        assertTrue(widget.findViewById(R.id.widget_day_fajr).getContentDescription().toString()
+                .contains("Automatic silence on"));
+        assertTrue(widget.findViewById(R.id.widget_day_dhuhr).getContentDescription().toString()
+                .contains("Automatic silence off"));
+        assertFalse(widget.findViewById(R.id.widget_day_sunrise).getContentDescription().toString()
+                .contains("Automatic silence"));
+    }
+
+    @Test public void widgetProgressRefillsForIqamaAndMovesOnAsSoonAsIqamaEnds() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.iqamaMinutes = 20;
+        LocalDate date = LocalDate.of(2026, 12, 7);
+        var times = settings.prayerTimes(date);
+        Instant adhan = times.get(PrayerEngine.Prayer.ASR).toInstant();
+
+        assertEquals(PrayerStatusWindow.GREEN, PrayerStatusWindow.forWidget(settings, adhan.minusSeconds(2400)).phase);
+        var nearing = PrayerStatusWindow.forWidget(settings, adhan.minusSeconds(900));
+        assertEquals(PrayerStatusWindow.YELLOW, nearing.phase);
+        assertEquals(.5f, nearing.yellowAmount, .001f);
+
+        var start = PrayerStatusWindow.forWidget(settings, adhan);
+        assertEquals(PrayerStatusWindow.RED, start.phase);
+        assertEquals(100, start.progress);
+        assertEquals(adhan.plusSeconds(120), start.nextVisualUpdate);
+        assertEquals(50, PrayerStatusWindow.forWidget(settings, adhan.plusSeconds(600)).progress);
+        View duringIqama = PrayerDayWidget.render(context, settings, adhan, 220, 226, 711).apply(context, null);
+        assertEquals(View.VISIBLE, duringIqama.findViewById(R.id.widget_day_asr_progress).getVisibility());
+        assertEquals(View.INVISIBLE, duringIqama.findViewById(R.id.widget_day_maghrib_progress).getVisibility());
+
+        Instant iqama = adhan.plusSeconds(1200);
+        var after = PrayerStatusWindow.forWidget(settings, iqama);
+        assertEquals(PrayerEngine.Prayer.MAGHRIB, after.slot.prayer);
+        assertFalse(after.iqama);
+        View afterIqama = PrayerDayWidget.render(context, settings, iqama, 220, 226, 711).apply(context, null);
+        assertEquals(View.INVISIBLE, afterIqama.findViewById(R.id.widget_day_asr_progress).getVisibility());
+        assertEquals(View.VISIBLE, afterIqama.findViewById(R.id.widget_day_maghrib_progress).getVisibility());
+
+        Instant afterIsha = times.get(PrayerEngine.Prayer.ISHA).toInstant().plusSeconds(1200);
+        var tomorrow = PrayerStatusWindow.forWidget(settings, afterIsha);
+        assertEquals(PrayerEngine.Prayer.FAJR, tomorrow.slot.prayer);
+        assertEquals(date.plusDays(1), tomorrow.slot.date);
+        View nextDay = PrayerDayWidget.render(context, settings, afterIsha, 220, 226, 711).apply(context, null);
+        assertEquals(PrayerWidget.gregorianDate(settings, date.plusDays(1)), text(nextDay, R.id.widget_day_gregorian));
+        assertEquals(View.VISIBLE, nextDay.findViewById(R.id.widget_day_fajr_progress).getVisibility());
+    }
+
+    @Test public void placedDayWidgetHasItsOwnNonWakingProgressSchedule() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.iqamaMinutes = 20;
+        settings.ongoingPrayer = false;
+        Instant adhan = settings.prayerTimes(LocalDate.of(2026, 12, 7))
+                .get(PrayerEngine.Prayer.DHUHR).toInstant();
+        var alarms = Shadows.shadowOf(context.getSystemService(AlarmManager.class));
+        PrayerWidget.scheduleDayProgress(context, settings, adhan);
+        assertTrue(alarms.getScheduledAlarms().stream().noneMatch(alarm -> isWidgetProgress(alarm.operation)));
+
+        Shadows.shadowOf(AppWidgetManager.getInstance(context)).createWidget(PrayerDayWidget.class, R.layout.prayer_day_widget);
+        PrayerWidget.scheduleDayProgress(context, settings, adhan);
+        AlertScheduler.scheduleStatusVisualUpdate(context, null);
+        var updates = alarms.getScheduledAlarms().stream().filter(alarm -> isWidgetProgress(alarm.operation)).toList();
+        assertEquals(1, updates.size());
+        assertEquals(AlarmManager.RTC, updates.get(0).type);
+        assertEquals(adhan.plusSeconds(120).toEpochMilli(), updates.get(0).getTriggerAtMs());
+    }
+
+    private static boolean isWidgetProgress(android.app.PendingIntent operation) {
+        return AlertScheduler.ACTION_WIDGET_VISUAL.equals(Shadows.shadowOf(operation).getSavedIntent().getAction());
     }
 
     private static View widget(Context context, AppSettings settings, Class<?> provider) {

@@ -2,4 +2,5 @@
 <resources>
     <string name="status_next_prayer">Next prayer</string>
     <string name="status_iqama">Time until iqama</string>
+    <string name="status_iqama_reached">Iqama time</string>
 </resources>

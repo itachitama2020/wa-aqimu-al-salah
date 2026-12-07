@@ -59,6 +59,11 @@
     <string name="backup_drive_unavailable">Drive account linking is unavailable in this build. You can restore an existing backup file.</string>
     <string name="backup_save_unavailable">Google Drive saving is unavailable in this build. Your data is still saved on your phone.</string>
     <string name="backup_access_required">Could not access Google Drive. Check your connection or try linking again.</string>
+    <string name="backup_drive_configuration">Google Drive could not be linked. This app release needs Google authorization configured.</string>
+    <string name="backup_drive_network">Could not connect to Google Drive. Check your Internet connection and try again.</string>
+    <string name="backup_drive_quota">There is insufficient space in Google Drive to save this backup.</string>
+    <string name="backup_account_label">Backup account</string>
+    <string name="backup_account_named">Backup account, %1$s</string>
     <string name="backup_account_mismatch">Choose the Google account linked to your backup.</string>
     <string name="backup_not_found">No backup was found for this account. To import a backup from an older version, select Restore my data and choose its file.</string>
     <string name="backup_restore_my_data">Restore my data</string>
@@ -81,7 +86,7 @@
     <string name="share_link_no_receiver">Could not open the link sharing menu.</string>
     <string name="share_app_unavailable">A standalone installer is unavailable for this installation.</string>
     <string name="share_app_no_receiver">Could not open the installer sharing menu.</string>
-    <string name="update_check">Check for updates</string>
+    <string name="update_check">Update</string>
     <string name="update_title">App update</string>
     <string name="update_checking">Checking the latest release on GitHub…</string>
     <string name="update_available">Version %1$s is available. It will install over your current version.</string>
@@ -130,11 +135,11 @@
     <string name="preset_sunrise">Sunrise alert</string>
     <string name="preset_sound">Alert sound</string>
     <string name="preset_sound_default">Default notification sound</string>
-    <string name="preset_sound_device">Device notification tone</string>
+    <string name="preset_sound_device">Phone notification sound</string>
     <string name="preset_sound_silent">Silent</string>
     <string name="preset_sound_adhan">Adhan</string>
     <string name="preset_sound_takbir">Takbir</string>
-    <string name="preset_sound_unavailable">Could not select a device notification tone.</string>
+    <string name="preset_sound_unavailable">Could not select a sound from the phone.</string>
     <string name="preset_anchor">Alert timing</string>
     <string name="preset_anchor_clock">Fixed clock time</string>
     <string name="preset_anchor_prayer">At %1$s</string>
@@ -146,6 +151,6 @@
     <string name="preset_weekdays_none">No days selected</string>
     <string name="preset_sunrise_times">Sunrise time</string>
     <string name="preset_apply">Apply</string>
-    <string name="preset_orphan_sound">The selected tone is unavailable.</string>
+    <string name="preset_orphan_sound">The selected sound is unavailable.</string>
     <string name="preset_back">Back to reminders</string>
 </resources>

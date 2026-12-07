@@ -52,13 +52,13 @@ public final class AdhanService extends Service {
     private volatile int fadeMillis;
 
     static boolean play(Context context, String key, String title, String body, String customSound, boolean iqama,
-                        AppSettings.Tone tone, boolean flip, int volume, int fade) {
+                        AppSettings.Tone tone, boolean flip, int volume, int fade, PendingIntent screen) {
         AlertScheduler.registerChannels(context);
         Intent intent = new Intent(context, AdhanService.class)
                 .putExtra("key", key).putExtra("title", title).putExtra("body", body)
                 .putExtra("customSound", customSound).putExtra("iqama", iqama)
                 .putExtra("tone", tone.name()).putExtra("flip", flip)
-                .putExtra("volume", volume).putExtra("fade", fade);
+                .putExtra("volume", volume).putExtra("fade", fade).putExtra("screen", screen);
         try {
             context.startForegroundService(intent);
             return true;
@@ -93,13 +93,19 @@ public final class AdhanService extends Service {
 
         PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, AdhanService.class).setAction(STOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        android.app.Notification notice = PrayerNotifications.builder(this, AlertScheduler.PLAYBACK_CHANNEL, title, body)
+        @SuppressWarnings("deprecation")
+        PendingIntent screen = intent.getParcelableExtra("screen");
+        android.app.Notification.Builder notice = PrayerNotifications.builder(this,
+                        screen == null ? AlertScheduler.PLAYBACK_CHANNEL : AlertScheduler.POPUP_CHANNEL, title, body)
                 .setOngoing(true).setOnlyAlertOnce(true)
-                .addAction(new android.app.Notification.Action.Builder(null, tr("إيقاف الصوت"), stop).build()).build();
+                .setGroup(PrayerNotifications.eventGroup(key == null ? "audio-preview" : key))
+                .addAction(new android.app.Notification.Action.Builder(null, tr("إيقاف الصوت"), stop).build());
+        if (screen != null) notice.setCategory(android.app.Notification.CATEGORY_ALARM)
+                .setContentIntent(screen).setFullScreenIntent(screen, true);
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(PLAYER_NOTIFICATION_ID, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            startForeground(PLAYER_NOTIFICATION_ID, notice.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
-            startForeground(PLAYER_NOTIFICATION_ID, notice);
+            startForeground(PLAYER_NOTIFICATION_ID, notice.build());
         }
 
         AudioManager audio = getSystemService(AudioManager.class);
@@ -207,8 +213,8 @@ public final class AdhanService extends Service {
 
     private void finishPlayback(boolean fallbackSound) {
         releasePlayer();
-        leaveNotification(fallbackSound);
         stopForeground(STOP_FOREGROUND_REMOVE);
+        leaveNotification(fallbackSound);
         stopSelf();
     }
 

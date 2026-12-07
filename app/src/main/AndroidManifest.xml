@@ -35,6 +35,12 @@
         <activity android:name=".CompanionActivity" android:exported="false" />
         <activity android:name=".MoonActivity" android:exported="false" />
         <activity android:name=".AdhkarActivity" android:exported="false" />
+        <activity android:name=".PrayerDayWidgetSettingsActivity" android:exported="true"
+            android:excludeFromRecents="true" android:label="@string/widget_day_default_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <activity android:name=".AdhanScreen" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="com.awqat.masjid.adhan" />
         <service android:name=".AdhanService" android:exported="false"
@@ -61,25 +67,31 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_widget" />
         </receiver>
+        <receiver android:name=".PrayerDayWidget" android:exported="false" android:label="@string/widget_day_default_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_day_widget" />
+        </receiver>
         <receiver android:name=".PrayerWidget$Countdown" android:exported="false" android:label="@string/widget_countdown">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_focus_widget" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_countdown_widget" />
         </receiver>
         <receiver android:name=".PrayerWidget$Clock" android:exported="false" android:label="@string/widget_clock">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_focus_widget" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_clock_widget" />
         </receiver>
         <receiver android:name=".PrayerWidget$Iqama" android:exported="false" android:label="@string/widget_iqama">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_focus_widget" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_iqama_widget" />
         </receiver>
         <receiver android:name=".PrayerWidget$Date" android:exported="false" android:label="@string/widget_hijri">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_focus_widget" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_date_widget" />
         </receiver>
         <receiver android:name=".PrayerWidget$Qibla" android:exported="false" android:label="@string/widget_qibla">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_focus_widget" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_qibla_widget" />
         </receiver>
     </application>
 </manifest>

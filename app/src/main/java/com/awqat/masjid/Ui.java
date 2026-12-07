@@ -170,6 +170,25 @@ final class Ui {
         return button;
     }
 
+    TextView updateButton(String label, Runnable run) {
+        TextView button = button(label, true, run);
+        int ink = context.getColor(R.color.update_button_orange);
+        int outline = context.getColor(R.color.update_button_red);
+        var states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, metallic(outline, 3));
+        states.addState(new int[]{}, metallic(outline, 2));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x267A3608), states, shape(PAPER, CONTROL_RADIUS_DP)));
+        button.setTextColor(ink);
+        button.setTextSize(20);
+        button.setMinHeight(dp(64));
+        button.setPaddingRelative(dp(16), dp(10), dp(16), dp(10));
+        var download = context.getDrawable(R.drawable.ic_update_download).mutate();
+        download.setTint(ink);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(download, null, null, null);
+        button.setCompoundDrawablePadding(dp(8));
+        return button;
+    }
+
     private TextView control(String label, boolean primary, boolean quiet, Runnable run) {
         Button view = new Button(context, null, 0);
         int color = primary ? context.getColor(R.color.metal_gold_ink) : quiet ? ACCENT : INK;

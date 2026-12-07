@@ -48,9 +48,20 @@ final class DriveAppData implements DriveCloudStorage {
     }
 
     @Override public String accountId() throws IOException {
-        JSONObject about = getJson(API + "/about?fields=" + Uri.encode("user(permissionId)"), false);
+        return profile().id();
+    }
+
+    @Override public DriveProfile profile() throws IOException {
+        JSONObject about = getJson(API + "/about?fields=" + Uri.encode("user(permissionId,displayName,emailAddress,photoLink)"), false);
+        return readProfile(about);
+    }
+
+    static DriveProfile readProfile(JSONObject about) throws IOException {
         JSONObject user = about.optJSONObject("user");
-        return validId(user == null ? "" : user.optString("permissionId"));
+        if (user == null) throw new IOException("Missing linked Google account");
+        return new DriveProfile(validId(user.optString("permissionId", "")),
+                user.optString("displayName", "").trim(), user.optString("emailAddress", "").trim(),
+                user.optString("photoLink", ""));
     }
 
     @Override public Record find() throws IOException {
@@ -275,7 +286,37 @@ final class DriveAppData implements DriveCloudStorage {
 
     private static void requireSuccess(HttpURLConnection connection) throws IOException {
         int status = connection.getResponseCode();
-        if (status < 200 || status >= 300) throw new HttpException(status);
+        if (status < 200 || status >= 300) {
+            String reason = "";
+            InputStream response = connection.getErrorStream();
+            if (response != null) {
+                try (InputStream input = response; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                    copy(input, output, 8192);
+                    reason = errorReason(new JSONObject(output.toString("UTF-8")));
+                } catch (IOException | JSONException ignored) {
+                    // Keep the original HTTP status when the error body is absent or malformed.
+                }
+            }
+            throw new HttpException(status, reason);
+        }
+    }
+
+    static String errorReason(JSONObject body) {
+        JSONObject error = body.optJSONObject("error");
+        if (error == null) return "";
+        JSONArray errors = error.optJSONArray("errors");
+        JSONObject first = errors == null ? null : errors.optJSONObject(0);
+        String reason = first == null ? "" : first.optString("reason");
+        if (!reason.isEmpty() && !reason.equals("forbidden")) return reason;
+        JSONArray details = error.optJSONArray("details");
+        if (details == null) return reason;
+        for (int index = 0; index < details.length(); index++) {
+            JSONObject entry = details.optJSONObject(index);
+            if (entry == null) continue;
+            String detail = entry.optString("reason");
+            if (!detail.isEmpty()) return detail;
+        }
+        return reason;
     }
 
     private static JSONObject readJson(HttpURLConnection connection) throws IOException {
@@ -332,10 +373,29 @@ final class DriveAppData implements DriveCloudStorage {
 
     static final class HttpException extends IOException {
         final int status;
+        private final String reason;
 
         HttpException(int status) {
+            this(status, "");
+        }
+
+        HttpException(int status, String reason) {
             super("Drive request failed: " + status);
             this.status = status;
+            this.reason = reason;
+        }
+
+        int backupMessage() {
+            if (status == 429 || status >= 500) return R.string.backup_drive_network;
+            if (status == 401) return R.string.backup_access_required;
+            if (status != 403) return 0;
+            return switch (reason) {
+                case "accessNotConfigured", "SERVICE_DISABLED", "API_DISABLED" -> R.string.backup_drive_configuration;
+                case "storageQuotaExceeded" -> R.string.backup_drive_quota;
+                case "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "RATE_LIMIT_EXCEEDED" ->
+                        R.string.backup_drive_network;
+                default -> R.string.backup_access_required;
+            };
         }
     }
 }

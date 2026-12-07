@@ -77,11 +77,12 @@ final class SettingsPages {
     private Bundle draftBaseline;
     private boolean draftDirty;
     private final ArrayList<String> draftVoiceRemovals = new ArrayList<>();
+    private final ArrayList<String> draftVoiceGrants = new ArrayList<>();
     private boolean generalPage;
     private Prayer prayerPage;
     private enum PrayerGroup { ADHAN, ALERTS }
     private final java.util.EnumSet<PrayerGroup> prayerGroups = java.util.EnumSet.noneOf(PrayerGroup.class);
-    private enum VoiceList { SAVED, DOWNLOAD }
+    private enum VoiceList { MANAGE, SAVED, DOWNLOAD }
     private String inlinePrayerOption;
     private VoiceList voiceList;
     private String voiceToRemove;
@@ -112,6 +113,7 @@ final class SettingsPages {
         for (PrayerGroup group : prayerGroups) groups.add(group.name());
         state.putStringArrayList("prayerGroups", groups);
         state.putString("inlinePrayerOption", inlinePrayerOption);
+        if (!draftVoiceGrants.isEmpty()) state.putStringArrayList("draftVoiceGrants", new ArrayList<>(draftVoiceGrants));
         if (voiceList != null) state.putString("prayerVoiceList", voiceList.name());
         if (inlinePrayerNumber != null) state.putStringArray("inlinePrayerNumber", inlineNumberValues());
         state.putBoolean("settingsLocationPermissionPending", locationPermissionPending);
@@ -172,6 +174,8 @@ final class SettingsPages {
             if (removals != null) draftVoiceRemovals.addAll(removals);
         }
         pendingRecording = readPrayer(state.getString("settingsPendingRecording", "all"));
+        ArrayList<String> voiceGrants = state.getStringArrayList("draftVoiceGrants");
+        if (voiceGrants != null) draftVoiceGrants.addAll(voiceGrants);
         recordingPending = state.getBoolean("settingsRecordingPending");
         restoredKey = state.getString("settingsEditor");
         restoredValues = state.getStringArray("settingsEditorValues");
@@ -506,6 +510,10 @@ final class SettingsPages {
         else openSection(Section.ABOUT, releaseActions::checkUpdate);
     }
 
+    void openBackupSettings() {
+        openSection(Section.BACKUP);
+    }
+
     private void openSection(Section next) {
         openSection(next, () -> {});
     }
@@ -561,9 +569,10 @@ final class SettingsPages {
         settings.saveChanges(draftBaseline);
         settings.reload();
         for (String path : draftVoiceRemovals) {
-            if (!settings.voices.containsKey(path)) removeVoiceFile(path);
+            if (!usesVoice(path)) removeVoiceFile(path);
         }
         draftVoiceRemovals.clear();
+        draftVoiceGrants.clear();
         draftDirty = false;
         beginDraft();
         activity.applySavedSection();
@@ -623,6 +632,10 @@ final class SettingsPages {
         draftBaseline = null;
         draftDirty = false;
         draftVoiceRemovals.clear();
+        for (String path : draftVoiceGrants) {
+            if (!usesVoice(path)) removeVoiceFile(path);
+        }
+        draftVoiceGrants.clear();
     }
 
     private void cancelPrayerAudioSelection() {
@@ -938,18 +951,13 @@ final class SettingsPages {
     }
 
     private void renderPrayerAdhan(LinearLayout adhan, Prayer prayer, boolean edit) {
-        boolean general = prayer == null;
         booleanOption(adhan, prayer, PrayerOption.ADHAN_ENABLED, "الأذان عند دخول الوقت", edit);
-        String toneSource = !general && settings.profile(prayer).tone == AppSettings.Tone.DEFAULT ? tr("الإعدادات العامة") : tr("مخصصة");
-        String tone = tr(settings.selectedToneFor(prayer).label);
-        prayerEditorRow(adhan, "tone", tr("نغمة الأذان"),
-                general || !settings.customPrayerSettings ? tone : toneSource + " · " + tone, edit);
-        if (edit && "tone".equals(inlinePrayerOption)) renderPrayerTones(adhan, prayer);
-        String recording = settings.adhanUriFor(prayer);
-        String recordingLabel = recording.isEmpty() ? tr("التسجيل المدمج") : tr(settings.voices.getOrDefault(recording, "صوت مخصص"));
-        if (!general && settings.customPrayerSettings) recordingLabel = sourceLabel(settings.profile(prayer).recording == null) + " · " + recordingLabel;
-        prayerEditorRow(adhan, "recording", tr("تسجيل الأذان"), recordingLabel, edit);
-        if (edit && "recording".equals(inlinePrayerOption)) renderPrayerRecordings(adhan, prayer);
+        String sound = adhanSoundLabel(prayer);
+        if (settings.usesSharedAdhanSound(prayer) && settings.customPrayerSettings) {
+            sound += " · " + activity.getString(R.string.prayer_uses_shared);
+        }
+        prayerEditorRow(adhan, "tone", tr("صوت الأذان"), sound, edit);
+        if (edit && "tone".equals(inlinePrayerOption)) renderPrayerSounds(adhan, prayer);
         numberOption(adhan, prayer, PrayerOption.VOLUME, "مستوى صوت الأذان", edit);
         numberOption(adhan, prayer, PrayerOption.FADE, "تصاعد صوت الأذان", edit);
         booleanOption(adhan, prayer, PrayerOption.POPUP, "شاشة الأذان عند قفل الهاتف", edit);
@@ -1550,21 +1558,15 @@ final class SettingsPages {
     private void renderPrayerRecordings(LinearLayout card, Prayer prayer) {
         LinearLayout actions = ui.column();
         ui.pad(actions, 12, 5, 5);
-        actions.addView(ui.quietButton(tr("استماع إلى الصوت المحدد"), () -> {
-            if (!AlertScheduler.previewTone(activity, settings.adhanUriFor(prayer), AppSettings.Tone.ADHAN,
-                    settings.volumeFor(prayer), settings.fadeFor(prayer))) activityToast(tr("تعذّر تشغيل الصوت"));
-        }));
+        AppSettings.Tone selected = settings.selectedToneFor(prayer);
+        if (selected != AppSettings.Tone.SILENT && selected != AppSettings.Tone.OFF) {
+            actions.addView(ui.quietButton(tr("استماع إلى الصوت المحدد"), () -> {
+                if (!AlertScheduler.previewTone(activity, settings.adhanUriFor(prayer), selected,
+                        settings.volumeFor(prayer), settings.fadeFor(prayer))) activityToast(tr("تعذّر تشغيل الصوت"));
+            }));
+        }
         actions.addView(ui.quietButton(tr("إيقاف الاستماع"), () -> AlertScheduler.stopAdhan(activity)));
-        String current = settings.adhanUriFor(prayer);
-        if (!current.isEmpty() || prayer != null && settings.profile(prayer).recording == null) {
-            actions.addView(ui.quietButton(tr("استخدام التسجيل المدمج"), () -> applyRecording(prayer, "")));
-        }
-        if (prayer != null && settings.profile(prayer).recording != null) {
-            addInheritanceAction(actions, tr("تسجيل الأذان"), () -> applyRecording(prayer, null));
-        }
         addRow(card, actions);
-        inlinePrayerStart = actions;
-        option(card, tr("إضافة ملف صوتي من الهاتف"), "", () -> pickPrayerAudio(prayer));
         if (!settings.voices.isEmpty()) {
             disclosureRow(card, tr("التسجيلات المحفوظة"), "", voiceList == VoiceList.SAVED,
                     () -> showVoiceList(VoiceList.SAVED));
@@ -1576,13 +1578,14 @@ final class SettingsPages {
     }
 
     private void showVoiceList(VoiceList list) {
-        voiceList = voiceList == list ? null : list;
+        if (list == VoiceList.MANAGE) voiceList = voiceList == null ? VoiceList.MANAGE : null;
+        else voiceList = voiceList == list ? VoiceList.MANAGE : list;
         voiceToRemove = null;
         activity.render(false);
     }
 
     private void pickPrayerAudio(Prayer prayer) {
-        if (!canEditPrayerOptions(prayer)) return;
+        if (recordingPending || !canEditPrayerOptions(prayer)) return;
         pendingRecording = prayer;
         recordingPending = true;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*")
@@ -1602,24 +1605,31 @@ final class SettingsPages {
         Prayer prayer = pendingRecording;
         pendingRecording = null;
         recordingPending = false;
-        if (!canEditPrayerOptions(prayer)) return;
+        if (uri == null || !canEditPrayerOptions(prayer)) return;
         try {
-            activity.getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            var resolver = activity.getContentResolver();
+            boolean known = resolver.getPersistedUriPermissions().stream()
+                    .anyMatch(grant -> grant.isReadPermission() && uri.equals(grant.getUri()));
+            if (!known) {
+                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (hasSettingsDraft()) draftVoiceGrants.add(uri.toString());
+            }
             settings.voices.put(uri.toString(), voiceName(uri));
             applyRecording(prayer, uri.toString());
-            activityToast(tr("تم اختيار ملف الأذان"));
+            activityToast(activity.getString(R.string.prayer_sound_imported));
         } catch (SecurityException e) {
             activityToast(tr("تعذّر حفظ صلاحية الملف. جرّب ملفًا محليًا آخر."));
         }
     }
 
     private void applyRecording(Prayer prayer, String path) {
+        choosePrayerSound(prayer, AppSettings.Tone.ADHAN, path);
+    }
+
+    private void choosePrayerSound(Prayer prayer, AppSettings.Tone tone, String path) {
         if (!canEditPrayerOptions(prayer)) return;
         soundSelection++;
-        if (prayer == null) {
-            settings.adhanUri = path;
-            settings.defaultTone = AppSettings.Tone.ADHAN;
-        } else settings.profile(prayer).recording = path;
+        settings.selectAdhanSound(prayer, tone, path);
         activity.changed();
     }
 
@@ -1678,7 +1688,7 @@ final class SettingsPages {
         } catch (RuntimeException ignored) {
             // Some providers don't return document metadata.
         }
-        return tr("صوت الأذان");
+        return tr("صوت مخصص");
     }
 
     private void renderVoiceLibrary(LinearLayout card, Prayer prayer) {
@@ -1690,12 +1700,14 @@ final class SettingsPages {
             row.addView(ui.text(name, 15, INK, true));
             LinearLayout actions = ui.row();
             boolean confirming = path.equals(voiceToRemove);
-            TextView use = ui.quietButton(tr(confirming ? "إلغاء" : "استخدام"), () -> {
-                if (confirming) {
+            if (confirming) {
+                TextView cancel = ui.quietButton(tr("إلغاء"), () -> {
                     voiceToRemove = null;
                     activity.render(false);
-                } else applyRecording(prayer, path);
-            });
+                });
+                cancel.setContentDescription(cancel.getText() + " · " + name);
+                ui.weighted(actions, cancel);
+            }
             TextView remove = ui.quietButton(confirming ? activity.getString(R.string.prayer_remove_recording) : tr("إزالة"), () -> {
                 if (confirming) removePrayerRecording(prayer, path);
                 else {
@@ -1703,9 +1715,7 @@ final class SettingsPages {
                     activity.render(false);
                 }
             });
-            use.setContentDescription(use.getText() + " · " + name);
             remove.setContentDescription(remove.getText() + " · " + name);
-            ui.weighted(actions, use);
             ui.weighted(actions, remove);
             row.addView(actions);
             addRow(card, row);
@@ -1738,31 +1748,64 @@ final class SettingsPages {
         }
     }
 
-    private void renderPrayerTones(LinearLayout card, Prayer prayer) {
+    private boolean usesVoice(String path) {
+        if (settings.voices.containsKey(path) || path.equals(settings.adhanUri)) return true;
+        for (Prayer prayer : Prayer.values()) {
+            if (path.equals(settings.profile(prayer).recording)) return true;
+        }
+        return false;
+    }
+
+    private String adhanSoundLabel(Prayer prayer) {
+        AppSettings.Tone tone = settings.selectedToneFor(prayer);
+        if (tone != AppSettings.Tone.ADHAN) return tr(tone.label);
+        return recordingLabel(settings.adhanUriFor(prayer));
+    }
+
+    private String recordingLabel(String path) {
+        return path.isEmpty() ? activity.getString(R.string.prayer_sound_bundled)
+                : tr(settings.voices.getOrDefault(path, "صوت مخصص"));
+    }
+
+    private void renderPrayerSounds(LinearLayout card, Prayer prayer) {
         boolean general = prayer == null;
-        AppSettings.Tone current = general ? settings.defaultTone : settings.profile(prayer).tone;
+        boolean shared = settings.usesSharedAdhanSound(prayer);
+        AppSettings.Tone current = settings.selectedToneFor(prayer);
+        AppSettings.Tone chosen = general ? current : settings.profile(prayer).tone;
+        String playingFile = settings.adhanUriFor(prayer);
+        String explicitFile = general ? playingFile : settings.profile(prayer).recording;
+        inlinePrayerStart = settingsRow(card, activity.getString(R.string.prayer_sound_from_phone),
+                "", "", () -> pickPrayerAudio(prayer));
         AppSettings.Tone[] tones = general
             ? new AppSettings.Tone[]{AppSettings.Tone.ADHAN, AppSettings.Tone.TAKBIR, AppSettings.Tone.SYSTEM, AppSettings.Tone.SILENT}
             : AppSettings.Tone.values();
         for (AppSettings.Tone tone : tones) {
             String label = tone == AppSettings.Tone.DEFAULT ? tr("الإعدادات العامة") : tr(tone.label);
-            String detail = tone == AppSettings.Tone.DEFAULT ? tr(settings.defaultTone.label) : "";
-            View row = settingsRow(card, label, detail, tone == current ? "✓" : "○", () -> {
-                if (!canEditPrayerOptions(prayer)) return;
-                closeInlinePrayerOption();
-                if (tone == current) {
-                    activity.render(false);
-                    return;
-                }
-                soundSelection++;
-                if (general) settings.defaultTone = tone;
-                else settings.profile(prayer).tone = tone;
-                activity.changed();
-            });
-            row.setSelected(tone == current);
-            if (Build.VERSION.SDK_INT >= 30) row.setStateDescription(tr(tone == current ? "محدد" : "غير محدد"));
-            if (inlinePrayerStart == null) inlinePrayerStart = row;
+            if (tone == AppSettings.Tone.ADHAN) label = activity.getString(R.string.prayer_sound_bundled);
+            String detail = tone == AppSettings.Tone.DEFAULT ? adhanSoundLabel(null) : "";
+            boolean selected = tone == AppSettings.Tone.DEFAULT ? shared
+                    : tone == chosen && (tone != AppSettings.Tone.ADHAN || "".equals(explicitFile));
+            soundChoice(card, label, detail, selected, () -> choosePrayerSound(prayer, tone, ""));
         }
+        for (String path : settings.voices.keySet()) {
+            soundChoice(card, recordingLabel(path), "", chosen == AppSettings.Tone.ADHAN && path.equals(explicitFile),
+                    () -> applyRecording(prayer, path));
+        }
+        if (!playingFile.isEmpty() && !settings.voices.containsKey(playingFile)) {
+            soundChoice(card, recordingLabel(playingFile), "", chosen == AppSettings.Tone.ADHAN && playingFile.equals(explicitFile),
+                    () -> applyRecording(prayer, playingFile));
+        }
+        String manage = activity.getString(R.string.prayer_sound_manage);
+        disclosureRow(card, manage, "", voiceList != null, () -> showVoiceList(VoiceList.MANAGE));
+        if (voiceList != null) renderPrayerRecordings(card, prayer);
+    }
+
+    private void soundChoice(LinearLayout card, String label, String detail, boolean selected, Runnable apply) {
+        View row = settingsRow(card, label, detail, selected ? "✓" : "○", () -> {
+            if (!selected) apply.run();
+        });
+        row.setSelected(selected);
+        if (Build.VERSION.SDK_INT >= 30) row.setStateDescription(tr(selected ? "محدد" : "غير محدد"));
     }
 
     private void fridayTime() {
@@ -1991,7 +2034,9 @@ final class SettingsPages {
         }
         ui.gap(body, 14);
         LinearLayout updates = settingsGroup(body, R.string.settings_group_updates);
-        navigation(updates, activity.getString(R.string.update_check), "", releaseActions::checkUpdate);
+        LinearLayout.LayoutParams updateSize = new LinearLayout.LayoutParams(MATCH, WRAP);
+        updateSize.setMargins(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(6));
+        updates.addView(ui.updateButton(activity.getString(R.string.update_check), releaseActions::checkUpdate), updateSize);
         addToggle(updates, activity.getString(R.string.update_auto_toggle), AutoUpdateJob.enabled(activity),
                 releaseActions::setAutomatic);
         TextView updateDetail = ui.text(activity.getString(R.string.update_auto_detail), 12, SUB, false);

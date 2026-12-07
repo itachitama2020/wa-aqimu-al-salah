@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="widget_day_preview_hijri" type="id" />
+    <item name="widget_day_preview_gregorian" type="id" />
+    <item name="widget_color_plane" type="id" />
+    <item name="widget_color_hue" type="id" />
+    <item name="widget_color_hex" type="id" />
+    <item name="widget_color_open" type="id" />
+    <string name="widget_day_settings">تخصيص أداة صلوات اليوم</string>
+    <string name="widget_day_default_title">صلوات اليوم</string>
+    <string name="widget_day_palette">لون الخلفية</string>
+    <string name="widget_day_choose_color">لون الخلفية %1$s، اضغط لاختيار اللون</string>
+    <string name="widget_day_apply_color">اختيار اللون</string>
+    <string name="widget_day_hue">درجة اللون</string>
+    <string name="widget_day_hex">رمز اللون من ست خانات</string>
+    <string name="widget_day_transparency">شفافية الخلفية (٪)</string>
+    <string name="widget_day_font">حجم خط المواقيت</string>
+    <string name="widget_day_font_small">صغير</string>
+    <string name="widget_day_font_default">متوسط</string>
+    <string name="widget_day_font_large">كبير</string>
+    <string name="widget_day_dates">التاريخ</string>
+    <string name="widget_day_hijri_visible">إظهار التاريخ الهجري</string>
+    <string name="widget_day_gregorian_visible">إظهار التاريخ الميلادي</string>
+    <string name="widget_day_hijri_size_description">حجم خط التاريخ الهجري · %1$s</string>
+    <string name="widget_day_gregorian_size_description">حجم خط التاريخ الميلادي · %1$s</string>
+    <string name="widget_day_show_title">إظهار العنوان</string>
+    <string name="widget_day_custom_title">عنوان الأداة</string>
+    <string name="widget_day_custom_title_hint">اكتب عنوانًا من اختيارك</string>
+    <string name="widget_day_cancel">إلغاء</string>
+    <string name="widget_day_unavailable">تعذّر العثور على الأداة.</string>
+</resources>
