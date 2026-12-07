@@ -6,6 +6,8 @@
     <item name="widget_color_hue" type="id" />
     <item name="widget_color_hex" type="id" />
     <item name="widget_color_open" type="id" />
+    <item name="widget_day_preview_prayer" type="id" />
+    <item name="widget_day_preview_time" type="id" />
     <string name="widget_day_settings">تخصيص أداة صلوات اليوم</string>
     <string name="widget_day_default_title">صلوات اليوم</string>
     <string name="widget_day_palette">لون الخلفية</string>
@@ -14,15 +16,27 @@
     <string name="widget_day_hue">درجة اللون</string>
     <string name="widget_day_hex">رمز اللون من ست خانات</string>
     <string name="widget_day_transparency">شفافية الخلفية (٪)</string>
-    <string name="widget_day_font">حجم خط المواقيت</string>
+    <string name="widget_day_font">خط المواقيت</string>
+    <string name="widget_day_prayer_names_size">حجم خط أسماء الصلوات</string>
+    <string name="widget_day_prayer_times_size">حجم خط الأوقات والأرقام</string>
     <string name="widget_day_font_small">صغير</string>
     <string name="widget_day_font_default">متوسط</string>
     <string name="widget_day_font_large">كبير</string>
     <string name="widget_day_dates">التاريخ</string>
     <string name="widget_day_hijri_visible">إظهار التاريخ الهجري</string>
     <string name="widget_day_gregorian_visible">إظهار التاريخ الميلادي</string>
-    <string name="widget_day_hijri_size_description">حجم خط التاريخ الهجري · %1$s</string>
-    <string name="widget_day_gregorian_size_description">حجم خط التاريخ الميلادي · %1$s</string>
+    <string name="widget_day_hijri_size">حجم خط التاريخ الهجري</string>
+    <string name="widget_day_gregorian_size">حجم خط التاريخ الميلادي</string>
+    <string name="widget_day_hijri_month">عرض الشهر الهجري</string>
+    <string name="widget_day_gregorian_month">عرض الشهر الميلادي</string>
+    <string name="widget_day_month_number">رقم</string>
+    <string name="widget_day_month_name">اسم</string>
+    <string name="widget_day_month_both">رقم واسم</string>
+    <string name="widget_day_named_choice">%1$s · %2$s</string>
+    <string name="widget_day_touch">عند الضغط على الأداة</string>
+    <string name="widget_day_touch_settings">فتح الإعدادات</string>
+    <string name="widget_day_touch_none">بلا إجراء</string>
+    <string name="widget_day_reconfigure">لتعديل الأداة لاحقًا، افتح «المظهر واللغة» في إعدادات التطبيق، ثم «تخصيص أدوات صلوات اليوم».</string>
     <string name="widget_day_show_title">إظهار العنوان</string>
     <string name="widget_day_custom_title">عنوان الأداة</string>
     <string name="widget_day_custom_title_hint">اكتب عنوانًا من اختيارك</string>

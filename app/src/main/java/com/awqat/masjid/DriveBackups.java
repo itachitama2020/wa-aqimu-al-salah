@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.io.File;
 import java.io.IOException;
@@ -28,6 +29,8 @@ final class DriveBackups {
     private static final int WRITE = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static final long DEBOUNCE_MS = 1_500;
     private static final long RETRY_MS = 60_000;
+    private static final long AUTHORIZATION_TIMEOUT_MS = 30_000;
+    private static final long TOKEN_TTL_MS = 45 * 60_000L;
     private static DriveBackups instance;
 
     private final Context app;
@@ -42,6 +45,7 @@ final class DriveBackups {
     private final Runnable autoSave = this::runAutoSave;
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (preferences, key) -> changed();
     private boolean busy;
+    private boolean awaitingConsent;
     private boolean applyingRestore;
     private boolean retried;
     private boolean discardInspection;
@@ -52,6 +56,10 @@ final class DriveBackups {
     private Bitmap profilePhoto;
     private boolean profileRequested;
     private boolean photoRequested;
+    private String sessionToken;
+    private long sessionExpiresAt;
+    private long authorizationSequence;
+    private Runnable authorizationTimeout;
     enum CloudAction { LINK, LOOK_UP, SAVE, RESTORE }
 
     static synchronized DriveBackups get(Context context) {
@@ -78,6 +86,11 @@ final class DriveBackups {
         this.cloudStorage = cloudStorage;
         files = app.getContentResolver();
         state = app.getSharedPreferences("drive_backup", Context.MODE_PRIVATE);
+        if (!state.getBoolean("silentAuthorizationRecovery", false)) {
+            SharedPreferences.Editor upgrade = state.edit().putBoolean("silentAuthorizationRecovery", true);
+            if (cloudLinked()) upgrade.remove("cloudAccessNeeded");
+            upgrade.apply();
+        }
         profilePhotoCache = new File(app.getCacheDir(), "drive-linked-avatar.png");
         if (cloudLinked() && profilePhotoCache.isFile()) {
             worker.execute(() -> {
@@ -101,7 +114,7 @@ final class DriveBackups {
     boolean cloudAvailable() { return authorization != null; }
     boolean cloudLinked() { return !state.getString("cloudAccount", "").isEmpty(); }
     boolean accessNeeded() { return state.getBoolean("cloudAccessNeeded", false); }
-    boolean busy() { return busy; }
+    boolean busy() { return busy || awaitingConsent; }
     long lastSaved() { return state.getLong("lastSaved", 0L); }
     int restoreCount() { return restoreCount; }
     int message() { return message == 0 && conflict() ? R.string.backup_changed_elsewhere : message; }
@@ -117,7 +130,7 @@ final class DriveBackups {
     void resume() {
         if (automatic() && linked() && dirty() && !conflict() && !accessNeeded()) {
             schedule(DEBOUNCE_MS);
-        } else if (cloudLinked() && !accessNeeded() && !busy && !profileRequested
+        } else if (cloudLinked() && !accessNeeded() && !busy() && !profileRequested
                 && (!state.getBoolean("cloudProfileKnown", false)
                 || state.getBoolean("cloudProfileHasPhoto", false) && !profilePhotoCache.isFile())) {
             profileRequested = true;
@@ -158,7 +171,7 @@ final class DriveBackups {
     }
 
     void saveManually(Consumer<IntentSender> prompt) {
-        if (automatic() || !dirty() || busy || candidate != null) return;
+        if (automatic() || !dirty() || busy() || candidate != null) return;
         if (legacyLinked() && !cloudLinked()) {
             if (conflict()) inspectLinked();
             else saveNow();
@@ -180,47 +193,73 @@ final class DriveBackups {
     }
 
     void cloud(CloudAction action, Consumer<IntentSender> prompt) {
-        if (busy || !cloudAvailable()) return;
+        if (busy() || !cloudAvailable()) return;
         if (action != CloudAction.RESTORE) discardInspection = false;
         begin();
+        if (sessionToken != null && SystemClock.elapsedRealtime() < sessionExpiresAt) {
+            cloudWork(action, sessionToken, prompt, true);
+            return;
+        }
+        sessionToken = null;
+        requestAuthorization(action, prompt, true);
+    }
+
+    private void requestAuthorization(CloudAction action, Consumer<IntentSender> prompt, boolean mayRefresh) {
+        long request = waitForAuthorization(action);
         try {
             authorization.request(state.getString("cloudProfileEmail", ""), result -> main.post(() -> {
+                if (!completeAuthorizationWait(request)) return;
                 if (action == CloudAction.RESTORE && candidate == null) {
                     finish(0);
                     resume();
                     return;
                 }
                 if (result != null && result.token != null) {
-                    cloudWork(action, result.token);
+                    acceptToken(action, result.token, prompt, mayRefresh);
                 } else if (result != null && result.consent != null && prompt != null && !discardInspection) {
-                    state.edit().putBoolean("cloudAccessNeeded", true).apply();
+                    awaitingConsent = true;
                     finish(0);
                     prompt.accept(result.consent);
                 } else {
                     int status = result == null || result.message == 0 ? R.string.backup_access_required : result.message;
+                    if (status == R.string.backup_access_required) state.edit().putBoolean("cloudAccessNeeded", true).apply();
                     if (status == R.string.backup_drive_network) scheduleCloudRetry(action);
-                    else state.edit().putBoolean("cloudAccessNeeded", true).apply();
                     finish(status);
                 }
             }));
         } catch (RuntimeException unavailable) {
-            state.edit().putBoolean("cloudAccessNeeded", true).apply();
-            finish(R.string.backup_access_required);
+            if (completeAuthorizationWait(request)) finish(R.string.backup_drive_network);
         }
+    }
+
+    private void acceptToken(CloudAction action, String token, Consumer<IntentSender> prompt, boolean mayRefresh) {
+        sessionToken = token;
+        sessionExpiresAt = SystemClock.elapsedRealtime() + TOKEN_TTL_MS;
+        state.edit().remove("cloudAccessNeeded").apply();
+        cloudWork(action, token, prompt, mayRefresh);
     }
 
     void finishConsent(CloudAction action, Intent data) {
         if (data == null || busy || !cloudAvailable()) return;
+        awaitingConsent = false;
         DriveAuthorization.Result result = authorization.resolve(data);
         if (result == null || result.token == null) {
-            finish(result == null || result.message == 0 ? R.string.backup_access_required : result.message);
+            int status = result == null || result.message == 0 ? R.string.backup_access_required : result.message;
+            if (status == R.string.backup_access_required) state.edit().putBoolean("cloudAccessNeeded", true).apply();
+            finish(status);
             return;
         }
         begin();
-        cloudWork(action, result.token);
+        acceptToken(action, result.token, null, true);
     }
 
-    private void cloudWork(CloudAction action, String token) {
+    void cancelConsent() {
+        if (!awaitingConsent) return;
+        awaitingConsent = false;
+        finish(0);
+    }
+
+    private void cloudWork(CloudAction action, String token, Consumer<IntentSender> prompt, boolean mayRefresh) {
         long expectedGeneration = generation;
         boolean showConflict = !automatic();
         Candidate selected = candidate;
@@ -232,6 +271,7 @@ final class DriveBackups {
                 String storedAccount = state.getString("cloudAccount", "");
                 if (!storedAccount.isEmpty() && !storedAccount.equals(account)) {
                     main.post(() -> {
+                        sessionToken = null;
                         state.edit().putBoolean("cloudAccessNeeded", true).apply();
                         finish(R.string.backup_account_mismatch);
                     });
@@ -259,16 +299,56 @@ final class DriveBackups {
                     finish(R.string.backup_changed_elsewhere);
                 });
             } catch (IOException | RuntimeException failed) {
+                if (mayRefresh && failed instanceof DriveAppData.HttpException http && http.status == 401) {
+                    main.post(() -> renewToken(action, token, prompt));
+                    return;
+                }
                 int driveError = failed instanceof DriveAppData.HttpException http ? http.backupMessage() : 0;
                 main.post(() -> {
-                    if (driveError == R.string.backup_access_required || driveError == R.string.backup_drive_configuration) {
+                    if (driveError == R.string.backup_access_required) {
+                        sessionToken = null;
                         state.edit().putBoolean("cloudAccessNeeded", true).apply();
-                    } else if (driveError != R.string.backup_drive_quota) scheduleCloudRetry(action);
+                    } else if (driveError == R.string.backup_drive_network || driveError == 0 && !(failed instanceof BackupArchive.RecordingUnavailable)) {
+                        scheduleCloudRetry(action);
+                    }
                     finish(driveError != 0 ? driveError :
+                            failed instanceof BackupArchive.RecordingUnavailable ? R.string.backup_audio_unavailable :
                             action == CloudAction.SAVE ? R.string.backup_write_failed : R.string.backup_read_failed);
                 });
             }
         });
+    }
+
+    private void renewToken(CloudAction action, String rejected, Consumer<IntentSender> prompt) {
+        sessionToken = null;
+        long clearing = waitForAuthorization(action);
+        Runnable authorizeAgain = () -> main.post(() -> {
+            if (completeAuthorizationWait(clearing)) requestAuthorization(action, prompt, false);
+        });
+        try {
+            authorization.invalidate(rejected, authorizeAgain);
+        } catch (RuntimeException failure) {
+            android.util.Log.w("DriveBackups", "Could not clear the rejected Google token");
+            authorizeAgain.run();
+        }
+    }
+
+    private long waitForAuthorization(CloudAction action) {
+        long sequence = ++authorizationSequence;
+        authorizationTimeout = () -> {
+            if (!completeAuthorizationWait(sequence)) return;
+            scheduleCloudRetry(action);
+            finish(R.string.backup_drive_network);
+        };
+        main.postDelayed(authorizationTimeout, AUTHORIZATION_TIMEOUT_MS);
+        return sequence;
+    }
+
+    private boolean completeAuthorizationWait(long sequence) {
+        if (sequence != authorizationSequence || authorizationTimeout == null) return false;
+        main.removeCallbacks(authorizationTimeout);
+        authorizationTimeout = null;
+        return true;
     }
 
     private void scheduleCloudRetry(CloudAction action) {

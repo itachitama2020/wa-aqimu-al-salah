@@ -611,7 +611,7 @@ public final class MainActivity extends LocalizedActivity {
         LinearLayout heading = ui.row();
         TextView title = ui.text(tr("صلوات اليوم"), 19, INK, true);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        TextView date = ui.text(gregorianLabel(homeDate), 11, SUB, false);
+        TextView date = ui.text(gregorianLabel(homeDate, settings), 11, SUB, false);
         boolean wide = wideHome();
         if (wide) {
             heading.addView(title);

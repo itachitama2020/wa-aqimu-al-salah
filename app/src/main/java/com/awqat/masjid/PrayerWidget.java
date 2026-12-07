@@ -163,7 +163,7 @@ public class PrayerWidget extends AppWidgetProvider {
         }
         int width = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
         int height = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
-        return PrayerDayWidget.render(context, settings, now, width > 0 ? width : 260, height > 0 ? height : 294, id);
+        return PrayerDayWidget.render(context, settings, now, width > 0 ? width : 260, height > 0 ? height : 166, id);
     }
 
     private static int height(Bundle options) {

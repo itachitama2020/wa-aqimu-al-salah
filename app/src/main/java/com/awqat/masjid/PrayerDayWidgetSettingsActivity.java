@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RotateDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
@@ -20,8 +21,6 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -30,17 +29,22 @@ import android.widget.Toast;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
-import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
 
 import static com.awqat.masjid.PrayerDayWidgetOptions.CalendarDisplay;
-import static com.awqat.masjid.PrayerDayWidgetOptions.FontSize;
+import static com.awqat.masjid.PrayerDayWidgetOptions.MonthFormat;
+import static com.awqat.masjid.PrayerDayWidgetOptions.TapAction;
 
 public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     static final String ACTION_EDIT_EXISTING = "com.awqat.masjid.EDIT_PRAYER_DAY_WIDGET";
     private static final String BASE_COLOR = "preview_base_color";
     private static final String COLOR_EDIT = "preview_color_edit";
-    private static final String FONT_SIZE = "preview_font_size";
+    private static final String PRAYER_NAMES = "preview_prayer_names";
+    private static final String PRAYER_TIMES = "preview_prayer_times";
+    private static final String TAP_ACTION = "preview_tap_action";
+    private static final String SCROLL = "preview_scroll";
     private static final String SHOW_TITLE = "preview_show_title";
     private static final String TITLE = "preview_title";
     private static final String HIJRI = "preview_hijri";
@@ -51,17 +55,23 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     private static final String TRANSPARENCY_CURSOR_END = "preview_transparency_cursor_end";
     private static final String VISIBLE = "visible";
     private static final String SIZE = "size";
-    private static final FontSize[] SIZES = FontSize.values();
+    private static final String INPUT = "input";
+    private static final String EXPANDED = "expanded";
+    private static final String MONTH = "month";
     private int widgetId;
     private Ui ui;
     private PrayerDayWidgetOptions savedOptions;
     private boolean requiresChanges;
     private int baseColor;
-    private FontSize fontSize;
     private CheckBox showTitle;
     private EditText customTitle;
     private DateControls hijri;
     private DateControls gregorian;
+    private SizeControl prayerNames;
+    private SizeControl prayerTimes;
+    private TapAction tapAction;
+    private TextView touchNote;
+    private ScrollView scroll;
     private NumberControl transparency;
     private TextView transparencyError;
     private TextView saveButton;
@@ -91,8 +101,8 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         requiresChanges = ACTION_EDIT_EXISTING.equals(getIntent().getAction());
         baseColor = savedState == null ? savedOptions.baseColor()
                 : savedState.getInt(BASE_COLOR, savedOptions.baseColor());
-        fontSize = savedState == null ? savedOptions.fontSize()
-                : AppSettings.readEnum(savedOptions.fontSize(), savedState.getString(FONT_SIZE, ""));
+        tapAction = savedState == null ? savedOptions.tapAction()
+                : AppSettings.readEnum(savedOptions.tapAction(), savedState.getString(TAP_ACTION, ""));
         boolean titleVisible = savedState == null ? savedOptions.showTitle()
                 : savedState.getBoolean(SHOW_TITLE, savedOptions.showTitle());
         String title = savedState == null ? savedOptions.customTitle()
@@ -104,9 +114,9 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         Ui.applyColors(this, dark);
         ui = new Ui(this);
         setTitle(R.string.widget_day_settings);
-        showPage(settings, dark, titleVisible, title, restoreDate(savedState, HIJRI, savedOptions.hijri()),
-                restoreDate(savedState, GREGORIAN, savedOptions.gregorian()), backgroundTransparency, transparencyInput);
+        showPage(settings, dark, titleVisible, title, savedState, backgroundTransparency, transparencyInput);
         if (savedState != null) {
+            scroll.post(() -> scroll.scrollTo(0, savedState.getInt(SCROLL)));
             Bundle colorEdit = savedState.getBundle(COLOR_EDIT);
             if (colorEdit == null) {
                 transparency.restoreSelection(savedState.getInt(TRANSPARENCY_CURSOR_START, -1),
@@ -130,8 +140,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     }
 
     private void showPage(AppSettings settings, boolean dark, boolean titleVisible, String title,
-                          CalendarDisplay hijriDraft, CalendarDisplay gregorianDraft, int backgroundTransparency,
-                          String transparencyInput) {
+                          Bundle savedState, int backgroundTransparency, String transparencyInput) {
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         LinearLayout root = ui.column();
@@ -139,7 +148,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         Ui.insetPage(getWindow(), root, dark);
 
         int inset = Math.max(20, (getResources().getConfiguration().screenWidthDp - 560) / 2);
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         root.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1f));
         LinearLayout page = ui.column();
@@ -158,14 +167,35 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         ui.title(page, getString(R.string.widget_day_dates));
         LinearLayout dates = ui.card(page);
         hijri = new DateControls(dates, R.string.widget_day_hijri_visible,
-                R.string.widget_day_hijri_size_description, hijriDraft);
+                R.string.widget_day_hijri_size, R.string.widget_day_hijri_month, savedOptions.hijri(),
+                savedOptions.hijriMonthFormat(), childState(savedState, HIJRI));
         ui.line(dates);
         gregorian = new DateControls(dates, R.string.widget_day_gregorian_visible,
-                R.string.widget_day_gregorian_size_description, gregorianDraft);
+                R.string.widget_day_gregorian_size, R.string.widget_day_gregorian_month, savedOptions.gregorian(),
+                savedOptions.gregorianMonthFormat(), childState(savedState, GREGORIAN));
         ui.gap(page, 18);
 
         ui.title(page, getString(R.string.widget_day_font));
-        addFontChoices(ui.card(page));
+        LinearLayout fonts = ui.card(page);
+        ui.pad(fonts, 12, 3, 7);
+        prayerNames = new SizeControl(fonts, R.string.widget_day_prayer_names_size, savedOptions.prayerNameSize(),
+                childState(savedState, PRAYER_NAMES));
+        ui.gap(fonts, 6);
+        prayerTimes = new SizeControl(fonts, R.string.widget_day_prayer_times_size, savedOptions.prayerTimeSize(),
+                childState(savedState, PRAYER_TIMES));
+        ui.gap(page, 18);
+
+        ui.title(page, getString(R.string.widget_day_touch));
+        LinearLayout touch = ui.card(page);
+        ui.pad(touch, 12, 8, 8);
+        new Choices<>(touch, TapAction.values(), tapAction, option -> option.label,
+                R.string.widget_day_touch, option -> {
+            tapAction = option;
+            updatePreview();
+        });
+        touchNote = ui.text(getString(R.string.widget_day_reconfigure), 13, Ui.SUB, false);
+        ui.pad(touchNote, 0, 8, 3);
+        touch.addView(touchNote);
         ui.gap(page, 14);
         addTitleSettings(ui.card(page), titleVisible, title);
 
@@ -199,14 +229,14 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(date);
         ZonedDateTime fajr = times.get(first);
         previewContent = new PreviewContent(
-                DisplayFormat.hijriLabel(HijriEngine.date(date, settings.calendar, settings.hijriAdjustment)),
-                PrayerWidget.gregorianDate(settings, date), L10n.tr(first.label),
+                settings, HijriEngine.date(date, settings.calendar, settings.hijriAdjustment), date, L10n.tr(first.label),
                 fajr == null ? "—" : ClockFormat.time(settings, fajr));
         preview = new WidgetPreview(previewContent);
         page.addView(preview, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
     }
 
-    private record PreviewContent(String hijri, String gregorian, String prayer, String time) {}
+    private record PreviewContent(AppSettings settings, HijriEngine.Date hijri, LocalDate gregorian,
+                                  String prayer, String time) {}
 
     private final class WidgetPreview extends FrameLayout {
         private final LinearLayout surface;
@@ -215,23 +245,27 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         private final TextView title;
         private final TextView prayer;
         private final TextView time;
+        private final PreviewContent labels;
 
         WidgetPreview(PreviewContent labels) {
             super(PrayerDayWidgetSettingsActivity.this);
+            this.labels = labels;
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             surface = ui.column();
             ui.pad(surface, 14, 11, 11);
             addView(surface, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-            hijriDate = header(labels.hijri(), true);
+            hijriDate = header("", true);
             hijriDate.setId(R.id.widget_day_preview_hijri);
-            gregorianDate = header(labels.gregorian(), false);
+            gregorianDate = header("", false);
             gregorianDate.setId(R.id.widget_day_preview_gregorian);
             title = header("", true);
             LinearLayout times = ui.row();
             ui.pad(times, 1, 4, 1);
             prayer = ui.text(labels.prayer(), 14, Ui.INK, true);
+            prayer.setId(R.id.widget_day_preview_prayer);
             ui.weighted(times, prayer);
             time = ui.number(labels.time(), 14, Ui.SUB);
+            time.setId(R.id.widget_day_preview_time);
             times.addView(time);
             surface.addView(times);
         }
@@ -254,16 +288,17 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             sample.setCornerRadius(ui.dp(Ui.CARD_RADIUS_DP));
             setBackground(sample);
             surface.setBackground(ui.shape(options.backgroundColor(), Ui.CARD_RADIUS_DP));
-            renderDate(hijriDate, options.hijri(), appearance.title());
-            renderDate(gregorianDate, options.gregorian(), appearance.secondary());
+            renderDate(hijriDate, options.hijri(), appearance.title(), options.hijriLabel(labels.settings(), labels.hijri()));
+            renderDate(gregorianDate, options.gregorian(), appearance.secondary(),
+                    options.gregorianLabel(labels.settings(), labels.gregorian()));
             title.setVisibility(options.hasVisibleTitle() ? View.VISIBLE : View.GONE);
             title.setText(options.customTitle());
             title.setTextColor(appearance.title());
-            title.setTextSize(16 * options.fontSize().scale);
+            title.setTextSize(16 * PrayerDayWidgetOptions.textScale(options.prayerNameSize()));
             prayer.setTextColor(appearance.text());
-            prayer.setTextSize(14 * options.fontSize().scale);
+            prayer.setTextSize(14 * PrayerDayWidgetOptions.textScale(options.prayerNameSize()));
             time.setTextColor(appearance.secondary());
-            time.setTextSize(14 * options.fontSize().scale);
+            time.setTextSize(14 * PrayerDayWidgetOptions.textScale(options.prayerTimeSize()));
         }
     }
 
@@ -292,87 +327,181 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
 
     private final class DateControls {
         private final Switch visible;
-        private final TextView[] sizes = new TextView[SIZES.length];
-        private FontSize size;
+        private final SizeControl size;
+        private final CalendarDisplay initial;
+        private MonthFormat month;
 
-        DateControls(LinearLayout card, int visibilityLabel, int sizeDescription, CalendarDisplay draft) {
-            size = draft.size();
+        DateControls(LinearLayout card, int visibilityLabel, int sizeLabel, int monthLabel, CalendarDisplay initial,
+                     MonthFormat defaultMonth, Bundle draft) {
+            this.initial = initial;
+            month = AppSettings.readEnum(defaultMonth, draft.getString(MONTH, ""));
             LinearLayout section = ui.column();
             ui.pad(section, 12, 3, 9);
             card.addView(section);
-
             visible = new Switch(PrayerDayWidgetSettingsActivity.this);
             visible.setText(visibilityLabel);
             visible.setTextSize(15);
             visible.setTextColor(Ui.INK);
             visible.setTextDirection(L10n.direction());
             visible.setMinHeight(ui.dp(Ui.TOUCH_TARGET_DP));
-            visible.setChecked(draft.visible());
+            visible.setChecked(draft.getBoolean(VISIBLE, initial.visible()));
             section.addView(visible, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-
-            LinearLayout choices = ui.row();
-            ui.segments(choices);
-            for (FontSize value : SIZES) {
-                String label = getString(value.label);
-                TextView button = ui.quietButton(label, null);
-                button.setContentDescription(getString(sizeDescription, label));
-                sizes[value.ordinal()] = button;
-                ui.weighted(choices, button);
-            }
-            section.addView(choices);
-            syncSizes();
+            size = new SizeControl(section, sizeLabel, initial.textSize(), childState(draft, SIZE));
+            TextView monthTitle = ui.text(getString(monthLabel), 13, Ui.SUB, true);
+            ui.pad(monthTitle, 2, 7, 5);
+            section.addView(monthTitle);
+            var choices = new Choices<>(section, MonthFormat.values(), month, format -> format.label, monthLabel, format -> {
+                month = format;
+                updatePreview();
+            });
+            size.setEnabled(visible.isChecked());
+            choices.setEnabled(visible.isChecked());
             visible.setOnCheckedChangeListener((view, checked) -> {
-                syncSizes();
+                size.setEnabled(checked);
+                choices.setEnabled(checked);
                 updatePreview();
             });
         }
 
-        private void syncSizes() {
-            boolean enabled = visible.isChecked();
-            for (FontSize value : SIZES) {
-                TextView button = sizes[value.ordinal()];
-                ui.styleSegment(button, size == value, () -> {
-                    size = value;
-                    syncSizes();
-                    updatePreview();
+        CalendarDisplay selection() {
+            return new CalendarDisplay(visible.isChecked(), initial.size(), size.value());
+        }
+
+        Bundle state() {
+            Bundle state = new Bundle();
+            state.putBoolean(VISIBLE, visible.isChecked());
+            state.putString(MONTH, month.name());
+            state.putBundle(SIZE, size.state());
+            return state;
+        }
+    }
+
+    private final class Choices<T extends Enum<T>> {
+        private final T[] options;
+        private final TextView[] buttons;
+        private final Consumer<T> onChanged;
+        private T selected;
+        private boolean enabled = true;
+
+        Choices(LinearLayout section, T[] options, T selected, ToIntFunction<T> label, int heading,
+                Consumer<T> onChanged) {
+            this.options = options;
+            this.selected = selected;
+            this.onChanged = onChanged;
+            buttons = new TextView[options.length];
+            LinearLayout group = ui.row();
+            ui.segments(group);
+            for (T value : options) {
+                String title = getString(label.applyAsInt(value));
+                TextView button = ui.quietButton(title, null);
+                button.setContentDescription(getString(R.string.widget_day_named_choice, getString(heading), title));
+                buttons[value.ordinal()] = button;
+                ui.weighted(group, button);
+            }
+            section.addView(group);
+            refresh();
+        }
+
+        void setEnabled(boolean allowed) {
+            enabled = allowed;
+            refresh();
+        }
+
+        private void refresh() {
+            for (T option : options) {
+                TextView button = buttons[option.ordinal()];
+                ui.styleSegment(button, option == selected, () -> {
+                    if (!enabled) return;
+                    selected = option;
+                    refresh();
+                    onChanged.accept(option);
                 });
                 button.setEnabled(enabled);
                 button.setAlpha(enabled ? 1f : .55f);
             }
         }
-
-        CalendarDisplay selection() {
-            return new CalendarDisplay(visible.isChecked(), size);
-        }
     }
 
-    private void addFontChoices(LinearLayout card) {
-        RadioGroup choices = new RadioGroup(this);
-        choices.setOrientation(LinearLayout.VERTICAL);
-        ui.pad(choices, 12, 4, 4);
-        card.addView(choices);
-        int checkedId = View.NO_ID;
-        for (FontSize value : SIZES) {
-            RadioButton option = new RadioButton(this);
-            option.setId(View.generateViewId());
-            option.setText(value.label);
-            option.setTextSize(15);
-            option.setTextColor(Ui.INK);
-            option.setTextDirection(L10n.direction());
-            option.setMinimumHeight(ui.dp(Ui.TOUCH_TARGET_DP));
-            choices.addView(option, new RadioGroup.LayoutParams(Ui.MATCH, Ui.WRAP));
-            if (value == fontSize) checkedId = option.getId();
-        }
-        choices.check(checkedId);
-        choices.setOnCheckedChangeListener((group, id) -> {
-            for (int index = 0; index < SIZES.length; index++) {
-                if (group.getChildAt(index).getId() == id) {
-                    fontSize = SIZES[index];
+    private final class SizeControl {
+        private final String label;
+        private final TextView summary;
+        private final RotateDrawable chevron;
+        private final LinearLayout details;
+        private final NumberControl numeric;
+        private final TextView error;
+        private boolean expanded;
+        private boolean enabled = true;
+
+        SizeControl(LinearLayout parent, int labelResource, int savedValue, Bundle draft) {
+            label = getString(labelResource);
+            expanded = draft.getBoolean(EXPANDED);
+            summary = ui.selector("", this::toggle);
+            chevron = new RotateDrawable();
+            chevron.setDrawable(summary.getCompoundDrawablesRelative()[2]);
+            chevron.setFromDegrees(0);
+            chevron.setToDegrees(180);
+            summary.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron, null);
+            parent.addView(summary, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+            details = ui.column();
+            ui.pad(details, 2, 5, 0);
+            parent.addView(details);
+            numeric = new NumberControl(PrayerDayWidgetSettingsActivity.this, ui, label,
+                    PrayerDayWidgetOptions.MIN_TEXT_SIZE, PrayerDayWidgetOptions.MAX_TEXT_SIZE,
+                    draft.getInt(SIZE, savedValue), draft.getString(INPUT));
+            numeric.field().setTextSize(18);
+            details.addView(numeric, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+            error = ui.text(getString(R.string.prayer_inline_number_range, DisplayFormat.digits(1),
+                    DisplayFormat.digits(PrayerDayWidgetOptions.MAX_TEXT_SIZE)), 13, Ui.RED, false);
+            error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            parent.addView(error);
+            numeric.field().addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable text) {
+                    refresh();
                     updatePreview();
-                    return;
                 }
+            });
+            refresh();
+        }
+
+        private void refresh() {
+            summary.setEnabled(enabled);
+            boolean valid = numeric.value() != null;
+            summary.setText(getString(R.string.widget_day_named_choice, label,
+                    DisplayFormat.digits(value())));
+            details.setVisibility(enabled && expanded ? View.VISIBLE : View.GONE);
+            error.setVisibility(enabled && !valid ? View.VISIBLE : View.GONE);
+            chevron.setLevel(enabled && expanded ? 10_000 : 0);
+            if (Build.VERSION.SDK_INT >= 30) {
+                summary.setStateDescription(getString(expanded && enabled
+                        ? R.string.settings_panel_expanded : R.string.settings_panel_collapsed));
             }
-        });
+        }
+
+        private void toggle() {
+            if (!enabled) return;
+            expanded = !expanded;
+            if (!expanded) numeric.field().clearFocus();
+            refresh();
+        }
+
+        void setEnabled(boolean allowed) {
+            enabled = allowed;
+            refresh();
+        }
+
+        int value() { return numeric.sliderValue(); }
+
+        boolean isValid() { return !enabled || numeric.value() != null; }
+
+        Bundle state() {
+            Bundle state = new Bundle();
+            state.putInt(SIZE, value());
+            state.putString(INPUT, numeric.text());
+            state.putBoolean(EXPANDED, expanded);
+            return state;
+        }
     }
 
     private void addColorSwatch(LinearLayout card) {
@@ -498,24 +627,32 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         int saveVisibility = !requiresChanges || !options.equals(savedOptions) ? View.VISIBLE : View.GONE;
         boolean numberValid = transparency.value() != null;
         transparencyError.setVisibility(numberValid ? View.GONE : View.VISIBLE);
-        saveButton.setEnabled(numberValid);
+        saveButton.setEnabled(canSaveNumbers());
         saveButton.setVisibility(saveVisibility);
         saveGap.setVisibility(saveVisibility);
+        touchNote.setVisibility(tapAction == TapAction.NONE ? View.VISIBLE : View.GONE);
     }
 
-    private void renderDate(TextView view, CalendarDisplay calendar, int color) {
+    private boolean canSaveNumbers() {
+        return transparency.value() != null && hijri.size.isValid() && gregorian.size.isValid()
+                && prayerNames.isValid() && prayerTimes.isValid();
+    }
+
+    private void renderDate(TextView view, CalendarDisplay calendar, int color, String date) {
         view.setVisibility(calendar.visible() ? View.VISIBLE : View.GONE);
-        view.setTextSize(13 * calendar.size().scale);
+        view.setText(date);
+        view.setTextSize(13 * PrayerDayWidgetOptions.textScale(calendar.textSize()));
         view.setTextColor(color);
     }
 
     private PrayerDayWidgetOptions selectedOptions(int color) {
-        return new PrayerDayWidgetOptions(savedOptions.palette(), fontSize, showTitle.isChecked(), customTitle.getText().toString(),
-                hijri.selection(), gregorian.selection(), transparency.sliderValue(), color);
+        return new PrayerDayWidgetOptions(savedOptions.palette(), savedOptions.fontSize(), showTitle.isChecked(),
+                customTitle.getText().toString(), hijri.selection(), gregorian.selection(), transparency.sliderValue(),
+                color, prayerTimes.value(), prayerNames.value(), gregorian.month, hijri.month, tapAction);
     }
 
     private void saveOptions() {
-        if (transparency.value() == null) return;
+        if (!canSaveNumbers()) return;
         if (!isDayWidget()) {
             Toast.makeText(this, R.string.widget_day_unavailable, Toast.LENGTH_SHORT).show();
             finish();
@@ -538,7 +675,10 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         if (customTitle == null) return;
         state.putInt(BASE_COLOR, baseColor);
         if (colorPicker != null) state.putBundle(COLOR_EDIT, colorPicker.saveState());
-        state.putString(FONT_SIZE, fontSize.name());
+        state.putBundle(PRAYER_NAMES, prayerNames.state());
+        state.putBundle(PRAYER_TIMES, prayerTimes.state());
+        state.putString(TAP_ACTION, tapAction.name());
+        state.putInt(SCROLL, scroll.getScrollY());
         state.putBoolean(SHOW_TITLE, showTitle.isChecked());
         state.putString(TITLE, customTitle.getText().toString());
         state.putInt(TRANSPARENCY, transparency.sliderValue());
@@ -547,21 +687,12 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             state.putInt(TRANSPARENCY_CURSOR_START, transparency.field().getSelectionStart());
             state.putInt(TRANSPARENCY_CURSOR_END, transparency.field().getSelectionEnd());
         }
-        saveDate(state, HIJRI, hijri.selection());
-        saveDate(state, GREGORIAN, gregorian.selection());
+        state.putBundle(HIJRI, hijri.state());
+        state.putBundle(GREGORIAN, gregorian.state());
     }
 
-    private static void saveDate(Bundle state, String key, CalendarDisplay calendar) {
-        Bundle date = new Bundle();
-        date.putBoolean(VISIBLE, calendar.visible());
-        date.putString(SIZE, calendar.size().name());
-        state.putBundle(key, date);
-    }
-
-    private static CalendarDisplay restoreDate(Bundle state, String key, CalendarDisplay saved) {
-        Bundle date = state == null ? null : state.getBundle(key);
-        if (date == null) return saved;
-        return new CalendarDisplay(date.getBoolean(VISIBLE, saved.visible()),
-                AppSettings.readEnum(saved.size(), date.getString(SIZE, "")));
+    private static Bundle childState(Bundle state, String key) {
+        Bundle child = state == null ? null : state.getBundle(key);
+        return child == null ? Bundle.EMPTY : child;
     }
 }

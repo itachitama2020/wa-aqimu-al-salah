@@ -78,6 +78,8 @@
     <string name="backup_restored">استُعيدت بياناتك. راجع أذونات الإشعارات والصامت على هذا الجهاز.</string>
     <string name="backup_read_failed">تعذّرت قراءة النسخة. تحقّق من اتصالك وصلاحية الوصول ثم حاول مرة أخرى.</string>
     <string name="backup_write_failed">تعذّر الحفظ. تحقّق من اتصالك وإمكانية قراءة التسجيلات المضافة.</string>
+    <string name="backup_audio_unavailable">تعذّرت قراءة أحد أصوات الأذان المضافة. أضف الصوت من الهاتف مجددًا أو أزل التسجيل المفقود، ثم أعد الحفظ.</string>
+    <string name="backup_drive_bad_response">رفض Google Drive طلب النسخة الاحتياطية. بقيت بياناتك محفوظة على الهاتف.</string>
     <string name="backup_changed_elsewhere">تغيّرت نسخة Drive على جهاز آخر. استعد بياناتها قبل متابعة الحفظ.</string>
     <string name="backup_picker_unavailable">تعذّر فتح نافذة الملفات.</string>
     <string name="github_repository" translatable="false">itachitama2020/wa-aqimu-al-salah</string>

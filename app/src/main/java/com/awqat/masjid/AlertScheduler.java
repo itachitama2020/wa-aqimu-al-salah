@@ -625,7 +625,7 @@ public final class AlertScheduler {
                 LocalDate date = occurrence.date();
                 ZonedDateTime time = occurrence.time();
                 LocalDate deliveryDate = time.toLocalDate();
-                String label = reminder.gregorian ? DisplayFormat.gregorianLabel(deliveryDate)
+                String label = reminder.gregorian ? DisplayFormat.gregorianLabel(deliveryDate, settings)
                         : DisplayFormat.hijriLabel(reminder.date(deliveryDate, settings));
                 add(timeline, epoch(time), event(REMINDER, reminderKey(reminder, date),
                         reminder.title.isEmpty() ? tr("تذكير") : reminder.title, label + " • " + ClockFormat.time(settings, time)));

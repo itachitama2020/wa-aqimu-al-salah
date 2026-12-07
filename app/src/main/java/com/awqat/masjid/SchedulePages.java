@@ -20,7 +20,6 @@ import android.widget.TextView;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -31,7 +30,6 @@ final class SchedulePages {
     private static final DayOfWeek[] WEEK = {DayOfWeek.SUNDAY, DayOfWeek.MONDAY,
         DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY};
     private static final String[] WEEK_LABELS = {"الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"};
-    private static final DateTimeFormatter GREGORIAN_MONTH = DateTimeFormatter.ofPattern("MMMM uuuu", ARABIC);
 
     private final MainActivity activity;
     private final AppSettings settings;
@@ -111,7 +109,7 @@ final class SchedulePages {
         LinearLayout label = ui.column();
         HijriEngine.Date firstHijri = hijri(first);
         String monthName = hijriMode ? tr(firstHijri.monthLabel) + " " + digits(firstHijri.year) + tr(" هـ")
-            : digits(GREGORIAN_MONTH.withLocale(L10n.locale()).format(first));
+            : gregorianMonth(first, settings);
         TextView monthTitle = ui.text(monthName, 17, ACCENT, true);
         monthTitle.setGravity(Gravity.CENTER);
         label.addView(monthTitle);
@@ -150,7 +148,7 @@ final class SchedulePages {
         ui.gap(page, 13);
         HijriEngine.Date h = hijri(focus);
         ui.title(page, hijriLabel(h));
-        activity.note(page, gregorianLabel(focus));
+        activity.note(page, gregorianLabel(focus, settings));
         String occasion = PrayerExtras.occasion(h);
         if (!occasion.isEmpty()) activity.note(page, occasion);
         activity.prayerCard(page, settings.prayerTimes(focus), null, focus);
@@ -266,7 +264,7 @@ final class SchedulePages {
             LinearLayout row = ui.column();
             ui.pad(row, 12, 9, 9);
             row.addView(ui.text(occasion, 16, INK, true));
-            row.addView(ui.text(hijriLabel(h) + "  •  " + gregorianLabel(day), 12, SUB, false));
+            row.addView(ui.text(hijriLabel(h) + "  •  " + gregorianLabel(day, settings), 12, SUB, false));
             ui.action(row, PAPER, 8, () -> {
                 focus = day;
                 viewMode = ViewMode.CALENDAR;
@@ -285,7 +283,7 @@ final class SchedulePages {
         LocalDate first = weekly ? focus.minusDays(focus.getDayOfWeek().getValue() % 7) : monthStart(focus);
         LocalDate after = weekly ? first.plusWeeks(1) : monthEnd(first);
         String monthName = hijriMode ? tr(hijri(first).monthLabel) + " " + digits(hijri(first).year) + tr(" هـ")
-            : digits(GREGORIAN_MONTH.withLocale(L10n.locale()).format(first));
+            : gregorianMonth(first, settings);
         String span = weekly ? shortDate(first) + " – " + shortDate(after.minusDays(1)) : monthName;
         LinearLayout heading = ui.row();
         TextView previous = ui.quietButton(L10n.previousArrow(), () -> changeFocus(first.minusDays(1)));
@@ -384,7 +382,7 @@ final class SchedulePages {
             cell.addView(main);
             cell.addView(other);
             cell.setSelected(selected);
-            cell.setContentDescription(hijriLabel(h) + "، " + gregorianLabel(date) + (today ? tr("، اليوم") : ""));
+            cell.setContentDescription(hijriLabel(h) + "، " + gregorianLabel(date, settings) + (today ? tr("، اليوم") : ""));
             main.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             other.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             ui.action(cell, selected ? SOFT : today ? BG : Color.TRANSPARENT, 10, () -> {
@@ -426,7 +424,7 @@ final class SchedulePages {
             .append("\n").append(monthName).append("\n").append(L10n.method(settings.method))
             .append(" · ").append(L10n.calendar(settings.calendar)).append("\n");
         for (LocalDate date = start; date.isBefore(end); date = date.plusDays(1)) {
-            shared.append("\n").append(gregorianLabel(date)).append(" / ").append(hijriLabel(hijri(date)));
+            shared.append("\n").append(gregorianLabel(date, settings)).append(" / ").append(hijriLabel(hijri(date)));
             Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(date);
             for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
                 ZonedDateTime time = times.get(prayer);

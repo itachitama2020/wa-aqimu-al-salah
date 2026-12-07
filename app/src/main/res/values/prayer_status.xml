@@ -2,6 +2,7 @@
 <resources>
     <string name="status_next_prayer">الصلاة القادمة</string>
     <string name="status_iqama">الوقت حتى الإقامة</string>
+    <string name="widget_day_phase_iqama">إقامة</string>
     <string name="status_iqama_reached">حلّ موعد الإقامة</string>
     <color name="status_bar_track">#D6D8D9</color>
     <color name="status_bar_green">#26713E</color>

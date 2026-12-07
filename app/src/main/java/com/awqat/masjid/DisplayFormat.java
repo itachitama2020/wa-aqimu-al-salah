@@ -21,6 +21,9 @@ final class DisplayFormat {
         DateTimeFormatter.ofPattern("EEEE، d MMMM uuuu", ARABIC);
     private static final DateTimeFormatter DATE_ENGLISH =
         DateTimeFormatter.ofPattern("EEEE, d MMMM uuuu", Locale.ENGLISH);
+    private static final DateTimeFormatter NUMERIC_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
+    private static final DateTimeFormatter NUMERIC_MONTH = DateTimeFormatter.ofPattern("MM/uuuu", Locale.ROOT);
+    private static final DateTimeFormatter NAMED_MONTH = DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ROOT);
     private static volatile NumberStyle style = NumberStyle.SYSTEM;
     private static volatile DigitSet systemDigits = LATIN;
 
@@ -105,7 +108,27 @@ final class DisplayFormat {
     }
 
     static String gregorianLabel(LocalDate date) {
-        return digits(date.format(L10n.english() ? DATE_ENGLISH : DATE));
+        return gregorianLabel(date, false, style);
+    }
+
+    static String gregorianLabel(LocalDate date, AppSettings settings) {
+        return gregorianLabel(date, settings.widgetGregorianMonthName, settings.numberStyle);
+    }
+
+    private static String gregorianLabel(LocalDate date, boolean monthName, NumberStyle numbers) {
+        if (monthName) return digits(date.format(L10n.english() ? DATE_ENGLISH : DATE), numbers);
+        String weekday = date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, L10n.locale());
+        return weekday + (L10n.english() ? ", " : "، ") + numericLabel(date, NUMERIC_DATE, numbers);
+    }
+
+    static String gregorianMonth(LocalDate date, AppSettings settings) {
+        if (settings.widgetGregorianMonthName) return digits(date.format(NAMED_MONTH.withLocale(L10n.locale())), settings.numberStyle);
+        return numericLabel(date, NUMERIC_MONTH, settings.numberStyle);
+    }
+
+    private static String numericLabel(LocalDate date, DateTimeFormatter pattern, NumberStyle numbers) {
+        String value = digits(date.format(pattern), numbers);
+        return L10n.english() ? value : "\u2066" + value + "\u2069";
     }
 
     static String hijriLabel(HijriEngine.Date hijri) {

@@ -124,7 +124,7 @@ final class ReminderPages {
         ZonedDateTime next = reminder.enabled ? AlertScheduler.nextReminder(settings, reminder, now) : null;
         boolean ended = reminder.enabled && next == null && reminder.repeatCount > 0;
         if (next != null) {
-            String date = reminder.gregorian ? DisplayFormat.gregorianLabel(next.toLocalDate())
+            String date = reminder.gregorian ? DisplayFormat.gregorianLabel(next.toLocalDate(), settings)
                     : DisplayFormat.hijriLabel(reminder.date(next.toLocalDate(), settings));
             ui.gap(card, 4);
             card.addView(ui.text(tr("التالي  •  ") + date + " · " + activity.time(next), 12, ACCENT, false));

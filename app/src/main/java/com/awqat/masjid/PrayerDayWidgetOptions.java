@@ -4,8 +4,14 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
 record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
-                              CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor) {
+                              CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor,
+                              int prayerTimeSize, int prayerNameSize, MonthFormat gregorianMonthFormat,
+                              MonthFormat hijriMonthFormat, TapAction tapAction) {
     private static final String STORE = "prayer_day_widgets";
     private static final String PALETTE = "palette";
     private static final String FONT_SIZE = "font_size";
@@ -17,8 +23,19 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     private static final String GREGORIAN_SIZE = "gregorian_size";
     private static final String TRANSPARENCY = "transparency";
     private static final String BACKGROUND_RGB = "background_rgb";
+    private static final String PRAYER_TIME_SIZE = "prayer_time_size";
+    private static final String PRAYER_NAME_SIZE = "prayer_name_size";
+    private static final String HIJRI_TEXT_SIZE = "hijri_text_size";
+    private static final String GREGORIAN_TEXT_SIZE = "gregorian_text_size";
+    private static final String GREGORIAN_MONTH = "gregorian_month";
+    private static final String HIJRI_MONTH = "hijri_month";
+    private static final String TAP_ACTION = "tap_action";
+    private static final DateTimeFormatter NUMERIC_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
     static final int MAX_TITLE_LENGTH = 40;
     static final int MAX_TRANSPARENCY = 100;
+    static final int MIN_TEXT_SIZE = 1;
+    static final int MAX_TEXT_SIZE = 100;
+    static final int DEFAULT_TEXT_SIZE = 50;
 
     enum Palette {
         GOLD(0xFF28262A, 0xFFF3CE83, 0xFFFFF8E9, 0xFFD0C7BE, 0xFFF3CE83),
@@ -41,21 +58,50 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     }
 
     enum FontSize {
-        SMALL(R.string.widget_day_font_small, .9f),
-        DEFAULT(R.string.widget_day_font_default, 1f),
-        LARGE(R.string.widget_day_font_large, 1.13f);
+        SMALL(R.string.widget_day_font_small, .9f, 34),
+        DEFAULT(R.string.widget_day_font_default, 1f, DEFAULT_TEXT_SIZE),
+        LARGE(R.string.widget_day_font_large, 1.13f, 69);
 
         final int label;
         final float scale;
+        final int level;
 
-        FontSize(int label, float scale) {
+        FontSize(int label, float scale, int level) {
             this.label = label;
             this.scale = scale;
+            this.level = level;
         }
     }
 
-    record CalendarDisplay(boolean visible, FontSize size) {
+    enum MonthFormat {
+        NUMBER(R.string.widget_day_month_number),
+        NAME(R.string.widget_day_month_name),
+        BOTH(R.string.widget_day_month_both);
+
+        final int label;
+
+        MonthFormat(int label) { this.label = label; }
+    }
+
+    enum TapAction {
+        SETTINGS(R.string.widget_day_touch_settings),
+        NONE(R.string.widget_day_touch_none);
+
+        final int label;
+
+        TapAction(int label) { this.label = label; }
+    }
+
+    record CalendarDisplay(boolean visible, FontSize size, int textSize) {
         static final CalendarDisplay DEFAULT = new CalendarDisplay(true, FontSize.DEFAULT);
+
+        CalendarDisplay {
+            textSize = clampTextSize(textSize);
+        }
+
+        CalendarDisplay(boolean visible, FontSize size) {
+            this(visible, size, size.level);
+        }
     }
 
     record Appearance(int background, int title, int text, int secondary, int accent, boolean light) {}
@@ -64,6 +110,8 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
         customTitle = normalizeTitle(customTitle);
         transparency = Math.max(0, Math.min(MAX_TRANSPARENCY, transparency));
         baseColor |= Color.BLACK;
+        prayerTimeSize = clampTextSize(prayerTimeSize);
+        prayerNameSize = clampTextSize(prayerNameSize);
     }
 
     PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle) {
@@ -80,20 +128,37 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
         this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, palette.background);
     }
 
+    PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
+                           CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor) {
+        this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, baseColor,
+                fontSize.level, fontSize.level, MonthFormat.NUMBER, MonthFormat.NUMBER, TapAction.SETTINGS);
+    }
+
     static PrayerDayWidgetOptions load(Context context, int widgetId) {
         SharedPreferences values = store(context);
         Palette palette = AppSettings.readEnum(Palette.GOLD, values.getString(key(widgetId, PALETTE), ""));
+        FontSize font = AppSettings.readEnum(FontSize.DEFAULT, values.getString(key(widgetId, FONT_SIZE), ""));
+        FontSize lunar = AppSettings.readEnum(FontSize.DEFAULT, values.getString(key(widgetId, HIJRI_SIZE), ""));
+        FontSize solar = AppSettings.readEnum(FontSize.DEFAULT, values.getString(key(widgetId, GREGORIAN_SIZE), ""));
+        boolean usedGregorianName = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE)
+                .getBoolean("widgetGregorianMonthName", false);
         return new PrayerDayWidgetOptions(
                 palette,
-                AppSettings.readEnum(FontSize.DEFAULT, values.getString(key(widgetId, FONT_SIZE), "")),
+                font,
                 values.getBoolean(key(widgetId, SHOW_TITLE), false),
                 values.getString(key(widgetId, TITLE), ""),
                 new CalendarDisplay(values.getBoolean(key(widgetId, HIJRI_VISIBLE), true),
-                        AppSettings.readEnum(FontSize.DEFAULT, values.getString(key(widgetId, HIJRI_SIZE), ""))),
+                        lunar, values.getInt(key(widgetId, HIJRI_TEXT_SIZE), lunar.level)),
                 new CalendarDisplay(values.getBoolean(key(widgetId, GREGORIAN_VISIBLE), true),
-                        AppSettings.readEnum(FontSize.DEFAULT, values.getString(key(widgetId, GREGORIAN_SIZE), ""))),
+                        solar, values.getInt(key(widgetId, GREGORIAN_TEXT_SIZE), solar.level)),
                 values.getInt(key(widgetId, TRANSPARENCY), 0),
-                values.getInt(key(widgetId, BACKGROUND_RGB), palette.background));
+                values.getInt(key(widgetId, BACKGROUND_RGB), palette.background),
+                values.getInt(key(widgetId, PRAYER_TIME_SIZE), font.level),
+                values.getInt(key(widgetId, PRAYER_NAME_SIZE), font.level),
+                AppSettings.readEnum(usedGregorianName ? MonthFormat.NAME : MonthFormat.NUMBER,
+                        values.getString(key(widgetId, GREGORIAN_MONTH), "")),
+                AppSettings.readEnum(MonthFormat.NUMBER, values.getString(key(widgetId, HIJRI_MONTH), "")),
+                AppSettings.readEnum(TapAction.SETTINGS, values.getString(key(widgetId, TAP_ACTION), "")));
     }
 
     void save(Context context, int widgetId) {
@@ -108,6 +173,13 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 .putString(key(widgetId, GREGORIAN_SIZE), gregorian.size().name())
                 .putInt(key(widgetId, TRANSPARENCY), transparency)
                 .putInt(key(widgetId, BACKGROUND_RGB), baseColor)
+                .putInt(key(widgetId, PRAYER_TIME_SIZE), prayerTimeSize)
+                .putInt(key(widgetId, PRAYER_NAME_SIZE), prayerNameSize)
+                .putInt(key(widgetId, HIJRI_TEXT_SIZE), hijri.textSize())
+                .putInt(key(widgetId, GREGORIAN_TEXT_SIZE), gregorian.textSize())
+                .putString(key(widgetId, GREGORIAN_MONTH), gregorianMonthFormat.name())
+                .putString(key(widgetId, HIJRI_MONTH), hijriMonthFormat.name())
+                .putString(key(widgetId, TAP_ACTION), tapAction.name())
                 .apply();
     }
 
@@ -123,11 +195,50 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 .remove(key(widgetId, GREGORIAN_SIZE))
                 .remove(key(widgetId, TRANSPARENCY))
                 .remove(key(widgetId, BACKGROUND_RGB))
+                .remove(key(widgetId, PRAYER_TIME_SIZE))
+                .remove(key(widgetId, PRAYER_NAME_SIZE))
+                .remove(key(widgetId, HIJRI_TEXT_SIZE))
+                .remove(key(widgetId, GREGORIAN_TEXT_SIZE))
+                .remove(key(widgetId, GREGORIAN_MONTH))
+                .remove(key(widgetId, HIJRI_MONTH))
+                .remove(key(widgetId, TAP_ACTION))
                 .apply();
     }
 
     boolean hasVisibleTitle() {
         return showTitle && !customTitle.isEmpty();
+    }
+
+    static int clampTextSize(int value) {
+        return Math.max(MIN_TEXT_SIZE, Math.min(MAX_TEXT_SIZE, value));
+    }
+
+    static float textScale(int value) {
+        return value < DEFAULT_TEXT_SIZE ? 1f + (value - DEFAULT_TEXT_SIZE) * (.3f / 49)
+                : 1f + (value - DEFAULT_TEXT_SIZE) * (.35f / 50);
+    }
+
+    String gregorianLabel(AppSettings settings, LocalDate date) {
+        Locale locale = settings.english ? Locale.ENGLISH : DisplayFormat.ARABIC;
+        String label = switch (gregorianMonthFormat) {
+            case NUMBER -> NUMERIC_DATE.format(date);
+            case NAME -> date.format(DateTimeFormatter.ofPattern("d MMMM uuuu", locale));
+            case BOTH -> date.format(DateTimeFormatter.ofPattern("d MMMM (MM) uuuu", locale));
+        };
+        String digits = DisplayFormat.digits(label, settings.numberStyle);
+        return gregorianMonthFormat == MonthFormat.NUMBER && !settings.english ? "\u2066" + digits + "\u2069" : digits;
+    }
+
+    String hijriLabel(AppSettings settings, HijriEngine.Date date) {
+        String monthName = L10n.tr(date.monthLabel);
+        String label = switch (hijriMonthFormat) {
+            case NUMBER -> String.format(Locale.ROOT, "%02d/%02d/%d", date.day, date.month, date.year);
+            case NAME -> date.day + " " + monthName + " " + date.year;
+            case BOTH -> date.day + " " + monthName + " (" + date.month + ") " + date.year;
+        };
+        String digits = DisplayFormat.digits(label, settings.numberStyle);
+        if (hijriMonthFormat == MonthFormat.NUMBER && !settings.english) digits = "\u2066" + digits + "\u2069";
+        return digits + (settings.english ? " AH" : " هـ");
     }
 
     int backgroundColor() {

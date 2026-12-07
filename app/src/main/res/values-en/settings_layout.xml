@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_widget_gregorian_date">Gregorian date on widgets</string>
+    <string name="settings_widget_gregorian_date">Gregorian month display</string>
     <string name="settings_widget_month_number">Month number</string>
     <string name="settings_widget_month_name">Month name</string>
+    <string name="settings_edit_prayer_widgets">Customize today’s prayer widgets</string>
+    <string name="settings_prayer_widget_number">Today’s prayers widget %1$s</string>
     <string name="settings_group_prayer_calendar">Prayer and calendar</string>
     <string name="settings_group_preferences_data">App and data</string>
     <string name="settings_entry_prayers">Adhan, iqama and quiet mode</string>

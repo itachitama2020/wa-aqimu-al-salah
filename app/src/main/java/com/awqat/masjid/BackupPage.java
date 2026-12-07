@@ -194,14 +194,17 @@ final class BackupPage {
     }
 
     private void requestConsent(DriveBackups.CloudAction action, IntentSender sender) {
-        if (activity.isDestroyed() || activity.isFinishing() || content == null || pendingConsent != null) return;
+        if (activity.isDestroyed() || activity.isFinishing() || content == null || pendingConsent != null) {
+            backups.cancelConsent();
+            return;
+        }
         pendingConsent = action;
         refresh();
         try {
             activity.startIntentSenderForResult(sender, AUTHORIZE_DRIVE, null, 0, 0, 0);
         } catch (IntentSender.SendIntentException | RuntimeException unavailable) {
             pendingConsent = null;
-            refresh();
+            backups.cancelConsent();
             activity.toast(activity.getString(R.string.backup_access_required));
         }
     }
@@ -232,10 +235,12 @@ final class BackupPage {
     void handleResult(int request, Intent data) {
         if (request == AUTHORIZE_DRIVE) {
             DriveBackups.CloudAction action = pendingConsent;
+            if (action == null) return;
             pendingConsent = null;
-            if (data != null && action != null && content != null) {
+            if (data != null) {
                 backups.finishConsent(action, data);
             } else {
+                backups.cancelConsent();
                 refresh();
             }
         } else if (data != null && data.getData() != null && content != null) {
@@ -245,6 +250,7 @@ final class BackupPage {
 
     void cancelPendingRestore() {
         if (content != null) {
+            if (pendingConsent != null) backups.cancelConsent();
             pendingConsent = null;
             backups.cancelRestore();
         }
@@ -252,6 +258,6 @@ final class BackupPage {
 
     private String date(long date) {
         ZonedDateTime saved = Instant.ofEpochMilli(date).atZone(activity.settings.zone());
-        return DisplayFormat.gregorianLabel(saved.toLocalDate()) + " · " + activity.time(saved);
+        return DisplayFormat.gregorianLabel(saved.toLocalDate(), activity.settings) + " · " + activity.time(saved);
     }
 }

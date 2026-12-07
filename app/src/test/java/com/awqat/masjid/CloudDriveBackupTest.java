@@ -39,6 +39,10 @@ public final class CloudDriveBackupTest {
     private DriveBackups backups;
     private FakeDrive drive;
     private boolean authorized;
+    private int authorizationRequests;
+    private int tokensCleared;
+    private boolean holdAuthorization;
+    private Consumer<DriveAuthorization.Result> pendingAuthorization;
     private IntentSender consent;
 
     @Before public void prepare() throws Exception {
@@ -48,11 +52,21 @@ public final class CloudDriveBackupTest {
         authorized = true;
         backups = new DriveBackups(context, Runnable::run, new DriveAuthorization() {
             @Override public void request(Consumer<Result> callback) {
-                if (authorized) callback.accept(new Result("local-test", null));
+                authorizationRequests++;
+                if (holdAuthorization) {
+                    pendingAuthorization = callback;
+                    return;
+                }
+                if (authorized) callback.accept(new Result("local-test-" + authorizationRequests, null));
                 else callback.accept(consent == null ? null : new Result(null, consent));
             }
             @Override public Result resolve(Intent data) {
                 return authorized ? new Result("local-test", null) : null;
+            }
+            @Override public void invalidate(String token, Runnable finished) {
+                tokensCleared++;
+                drive.findFailure = null;
+                finished.run();
             }
         }, token -> drive);
     }
@@ -80,6 +94,7 @@ public final class CloudDriveBackupTest {
         assertEquals(id, drive.record.id);
         assertEquals("Manual update", storedCity());
         assertFalse(backups.dirty());
+        assertEquals(1, authorizationRequests);
     }
 
     @Test public void failedLookupDoesNotBindAProfileAndTransientSaveRetriesWithoutRelinking() throws Exception {
@@ -191,6 +206,7 @@ public final class CloudDriveBackupTest {
         backups.setAutomatic(false);
         city("Local changes");
         authorized = false;
+        drive.findFailure = new DriveAppData.HttpException(401);
 
         manualSave();
         assertTrue(backups.accessNeeded());
@@ -202,6 +218,41 @@ public final class CloudDriveBackupTest {
         assertFalse(backups.accessNeeded());
         assertFalse(backups.dirty());
         assertEquals("Local changes", storedCity());
+    }
+
+    @Test public void expiredTokenIsClearedAndRenewedSilentlyWithoutAnotherConsent() throws Exception {
+        city("First");
+        action(DriveBackups.CloudAction.LINK);
+        passDebounce();
+        assertEquals(1, authorizationRequests);
+        drive.findFailure = new DriveAppData.HttpException(401);
+        city("Saved after silent renewal");
+        passDebounce();
+        assertEquals(1, tokensCleared);
+        assertEquals(2, authorizationRequests);
+        assertFalse(backups.accessNeeded());
+        assertFalse(backups.dirty());
+        assertEquals("Saved after silent renewal", storedCity());
+        assertEquals(1, drive.creates);
+    }
+
+    @Test public void anExpiredAuthorizationRequestCannotOverrideTheNewAttempt() {
+        holdAuthorization = true;
+        action(DriveBackups.CloudAction.LINK);
+        assertTrue(backups.busy());
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31));
+        assertFalse(backups.busy());
+        assertEquals(R.string.backup_drive_network, backups.message());
+        assertFalse(backups.accessNeeded());
+        Consumer<DriveAuthorization.Result> stale = pendingAuthorization;
+
+        holdAuthorization = false;
+        action(DriveBackups.CloudAction.LINK);
+        assertTrue(backups.cloudLinked());
+        stale.accept(null);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(backups.accessNeeded());
+        assertTrue(backups.cloudLinked());
     }
 
     @Test public void switchingTheAuthorizedAccountDoesNotUploadOrReplaceLocalData() throws Exception {

@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -14,6 +15,15 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayDeque;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, manifest = Config.NONE)
@@ -56,6 +66,54 @@ public class DriveAppDataTest {
         assertEquals(Long.toString(SAVED_AT), update.getJSONObject("appProperties").getString("savedAt"));
         assertFalse(update.has("id"));
         assertFalse(update.has("parents"));
+    }
+
+    @Test public void emptyDriveThenFirstSaveUseThePrivateSpaceAndWholePropertiesMap() throws Exception {
+        var replies = new ArrayDeque<String>();
+        replies.add("{}");
+        replies.add(new JSONObject().put("ids", new JSONArray().put(FILE_ID)).toString());
+        replies.add(recordJson().put("size", "3").toString());
+        var requests = new java.util.ArrayList<FixtureConnection>();
+        DriveAppData drive = new DriveAppData("test-token", url -> {
+            FixtureConnection request = new FixtureConnection(url, replies.removeFirst());
+            requests.add(request);
+            return request;
+        });
+        assertNull(drive.find());
+        assertEquals(FILE_ID, drive.newId());
+        var staged = Files.createTempFile("awqat-drive-test", ".zip");
+        try {
+            Files.write(staged, new byte[]{1, 2, 3});
+            assertEquals(FILE_ID, drive.create(FILE_ID, staged.toFile(), HEADER).id);
+        } finally {
+            Files.deleteIfExists(staged);
+        }
+        String search = android.net.Uri.decode(requests.get(0).getURL().getQuery());
+        assertTrue(search.contains("spaces=appDataFolder"));
+        assertTrue(search.contains("files(id,name,mimeType,spaces,size,version,appProperties)"));
+        assertFalse(search.contains("appProperties("));
+        FixtureConnection upload = requests.get(2);
+        assertEquals("POST", upload.getRequestMethod());
+        assertEquals("Bearer test-token", upload.getRequestProperty("Authorization"));
+        assertTrue(upload.getRequestProperty("Content-Type").startsWith("multipart/related"));
+        assertTrue(upload.written.toString("UTF-8").contains("\"parents\":[\"appDataFolder\"]"));
+    }
+
+    private static final class FixtureConnection extends HttpURLConnection {
+        final ByteArrayOutputStream written = new ByteArrayOutputStream();
+        private final byte[] body;
+
+        FixtureConnection(URL url, String body) {
+            super(url);
+            this.body = body.getBytes(StandardCharsets.UTF_8);
+        }
+
+        @Override public int getResponseCode() { return HTTP_OK; }
+        @Override public InputStream getInputStream() { return new ByteArrayInputStream(body); }
+        @Override public OutputStream getOutputStream() { return written; }
+        @Override public void connect() {}
+        @Override public void disconnect() {}
+        @Override public boolean usingProxy() { return false; }
     }
 
     @Test public void validatesLookupMetadataBeforeAnyBackupCanBeDownloaded() throws Exception {

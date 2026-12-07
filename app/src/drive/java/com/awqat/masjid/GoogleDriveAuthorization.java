@@ -8,6 +8,7 @@ import android.content.Intent;
 import com.google.android.gms.auth.api.identity.AuthorizationClient;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.CommonStatusCodes;
@@ -41,6 +42,11 @@ public final class GoogleDriveAuthorization implements DriveAuthorization {
         } catch (ApiException | RuntimeException rejected) {
             return failure(rejected);
         }
+    }
+
+    @Override public void invalidate(String token, Runnable finished) {
+        client.clearToken(ClearTokenRequest.builder().setToken(token).build())
+                .addOnCompleteListener(ignored -> finished.run());
     }
 
     private static Result adapt(AuthorizationResult result) {

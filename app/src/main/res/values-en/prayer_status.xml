@@ -2,5 +2,6 @@
 <resources>
     <string name="status_next_prayer">Next prayer</string>
     <string name="status_iqama">Time until iqama</string>
+    <string name="widget_day_phase_iqama">Iqama</string>
     <string name="status_iqama_reached">Iqama time</string>
 </resources>

@@ -10,6 +10,7 @@ interface DriveAuthorization {
     void request(Consumer<Result> callback);
     default void request(String email, Consumer<Result> callback) { request(callback); }
     Result resolve(Intent data);
+    default void invalidate(String token, Runnable finished) { finished.run(); }
 
     static DriveAuthorization create(Context context) {
         try {

@@ -2,6 +2,8 @@ package com.awqat.masjid;
 
 import static com.awqat.masjid.PrayerDayWidgetOptions.CalendarDisplay;
 import static com.awqat.masjid.PrayerDayWidgetOptions.FontSize;
+import static com.awqat.masjid.PrayerDayWidgetOptions.MonthFormat;
+import static com.awqat.masjid.PrayerDayWidgetOptions.TapAction;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -93,11 +95,13 @@ public class PrayerDayWidgetSettingsTest {
             assertEquals(View.VISIBLE, gregorian.getVisibility());
             assertEquals(hijri.getTextSize(), gregorian.getTextSize(), 0f);
 
-            size(activity, R.string.widget_day_hijri_size_description, FontSize.LARGE).performClick();
-            size(activity, R.string.widget_day_gregorian_size_description, FontSize.SMALL).performClick();
+            summary(activity, R.string.widget_day_hijri_size).performClick();
+            textSize(activity, R.string.widget_day_hijri_size).setText("٩٢");
+            summary(activity, R.string.widget_day_gregorian_size).performClick();
+            textSize(activity, R.string.widget_day_gregorian_size).setText("٢٤");
             control(activity, R.string.widget_day_hijri_visible).performClick();
-            assertFalse(size(activity, R.string.widget_day_hijri_size_description, FontSize.LARGE).isEnabled());
-            assertTrue(size(activity, R.string.widget_day_gregorian_size_description, FontSize.SMALL).isEnabled());
+            assertFalse(summary(activity, R.string.widget_day_hijri_size).isEnabled());
+            assertTrue(summary(activity, R.string.widget_day_gregorian_size).isEnabled());
             assertEquals(View.GONE, hijri.getVisibility());
             assertEquals(View.VISIBLE, gregorian.getVisibility());
             assertEquals(CalendarDisplay.DEFAULT, PrayerDayWidgetOptions.load(app, WIDGET).hijri());
@@ -107,9 +111,9 @@ public class PrayerDayWidgetSettingsTest {
             hijri = activity.findViewById(R.id.widget_day_preview_hijri);
             gregorian = activity.findViewById(R.id.widget_day_preview_gregorian);
             assertEquals(View.GONE, hijri.getVisibility());
-            var largeHijri = size(activity, R.string.widget_day_hijri_size_description, FontSize.LARGE);
-            assertTrue(largeHijri.isSelected());
+            var largeHijri = summary(activity, R.string.widget_day_hijri_size);
             assertFalse(largeHijri.isEnabled());
+            assertEquals("٩٢", textSize(activity, R.string.widget_day_hijri_size).getText().toString());
             control(activity, R.string.widget_day_hijri_visible).performClick();
             assertTrue(largeHijri.isEnabled());
             assertEquals(View.VISIBLE, hijri.getVisibility());
@@ -121,10 +125,73 @@ public class PrayerDayWidgetSettingsTest {
             assertEquals(Activity.RESULT_OK, Shadows.shadowOf(activity).getResultCode());
         }
         PrayerDayWidgetOptions saved = PrayerDayWidgetOptions.load(app, WIDGET);
-        assertEquals(new CalendarDisplay(true, FontSize.LARGE), saved.hijri());
-        assertEquals(new CalendarDisplay(false, FontSize.SMALL), saved.gregorian());
+        assertEquals(new CalendarDisplay(true, FontSize.DEFAULT, 92), saved.hijri());
+        assertEquals(new CalendarDisplay(false, FontSize.DEFAULT, 24), saved.gregorian());
         assertEquals(CalendarDisplay.DEFAULT, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).hijri());
         assertEquals(CalendarDisplay.DEFAULT, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).gregorian());
+    }
+
+    @Test public void textSizesMonthFormatsAndTouchActionAreIndependentAndPersistOnlyOnSave() {
+        Context app = RuntimeEnvironment.getApplication();
+        bindWidget(app, WIDGET);
+        bindWidget(app, SECOND_WIDGET);
+        Intent edit = open(app, WIDGET).setAction(PrayerDayWidgetSettingsActivity.ACTION_EDIT_EXISTING);
+        try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, edit).setup()) {
+            var activity = controller.get();
+            TextView hijri = activity.findViewById(R.id.widget_day_preview_hijri);
+            TextView gregorian = activity.findViewById(R.id.widget_day_preview_gregorian);
+            assertTrue(hijri.getText().toString().contains("/"));
+            assertTrue(gregorian.getText().toString().contains("/"));
+            choice(activity, R.string.widget_day_gregorian_month, MonthFormat.BOTH.label).performClick();
+            choice(activity, R.string.widget_day_hijri_month, MonthFormat.NAME.label).performClick();
+            assertTrue(gregorian.getText().toString().contains("("));
+            assertFalse(hijri.getText().toString().contains("/"));
+            summary(activity, R.string.widget_day_prayer_names_size).performClick();
+            summary(activity, R.string.widget_day_prayer_times_size).performClick();
+            textSize(activity, R.string.widget_day_prayer_names_size).setText("٩٢");
+            textSize(activity, R.string.widget_day_prayer_times_size).setText("١٠١");
+            assertFalse(control(activity, R.string.settings_save).isEnabled());
+            summary(activity, R.string.widget_day_prayer_times_size).performClick();
+            assertFalse(control(activity, R.string.settings_save).isEnabled());
+            String range = activity.getString(R.string.prayer_inline_number_range,
+                    DisplayFormat.digits(1), DisplayFormat.digits(100));
+            assertNotNull(find(activity.getWindow().getDecorView(), view -> view instanceof TextView text
+                    && range.contentEquals(text.getText()) && view.getVisibility() == View.VISIBLE));
+            controller.recreate();
+            activity = controller.get();
+            assertEquals("١٠١", textSize(activity, R.string.widget_day_prayer_times_size).getText().toString());
+            summary(activity, R.string.widget_day_prayer_times_size).performClick();
+            textSize(activity, R.string.widget_day_prayer_times_size).setText("٢١");
+            TextView labels = activity.findViewById(R.id.widget_day_preview_prayer);
+            TextView times = activity.findViewById(R.id.widget_day_preview_time);
+            assertTrue(labels.getTextSize() > times.getTextSize());
+            choice(activity, R.string.widget_day_touch, TapAction.NONE.label).performClick();
+            assertEquals(View.VISIBLE, control(activity, R.string.widget_day_reconfigure).getVisibility());
+            assertEquals(TapAction.SETTINGS, PrayerDayWidgetOptions.load(app, WIDGET).tapAction());
+            control(activity, R.string.settings_save).performClick();
+        }
+        var saved = PrayerDayWidgetOptions.load(app, WIDGET);
+        assertEquals(92, saved.prayerNameSize());
+        assertEquals(21, saved.prayerTimeSize());
+        assertEquals(MonthFormat.NAME, saved.hijriMonthFormat());
+        assertEquals(MonthFormat.BOTH, saved.gregorianMonthFormat());
+        assertEquals(TapAction.NONE, saved.tapAction());
+        assertEquals(TapAction.SETTINGS, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).tapAction());
+    }
+
+    @Test public void oldRequestedGregorianNameAndLegacySizesRemainInEffectUntilOverridden() {
+        Context app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
+                .putBoolean("widgetGregorianMonthName", true).commit();
+        app.getSharedPreferences("prayer_day_widgets", Context.MODE_PRIVATE).edit()
+                .putString(WIDGET + ".font_size", "LARGE").putString(WIDGET + ".hijri_size", "SMALL").commit();
+        var old = PrayerDayWidgetOptions.load(app, WIDGET);
+        assertEquals(FontSize.LARGE.level, old.prayerNameSize());
+        assertEquals(FontSize.LARGE.level, old.prayerTimeSize());
+        assertEquals(FontSize.SMALL.level, old.hijri().textSize());
+        assertEquals(MonthFormat.NAME, old.gregorianMonthFormat());
+        assertEquals(MonthFormat.NAME, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).gregorianMonthFormat());
+        assertEquals(MonthFormat.NUMBER, old.hijriMonthFormat());
     }
 
     @Test public void cancelKeepsSavedDateChoicesAndDeletingWidgetRestoresDefaults() {
@@ -222,11 +289,28 @@ public class PrayerDayWidgetSettingsTest {
         Shadows.shadowOf(AppWidgetManager.getInstance(app)).addBoundWidget(widgetId, info);
     }
 
-    private static View size(Activity activity, int description, FontSize size) {
-        String label = activity.getString(description, activity.getString(size.label));
+    private static View choice(Activity activity, int group, int option) {
+        String label = activity.getString(R.string.widget_day_named_choice,
+                activity.getString(group), activity.getString(option));
         View control = find(activity.getWindow().getDecorView(), view -> TextUtils.equals(label, view.getContentDescription()));
         assertNotNull(label, control);
         return control;
+    }
+
+    private static View summary(Activity activity, int resource) {
+        String label = activity.getString(resource);
+        View control = find(activity.getWindow().getDecorView(), view -> view instanceof TextView text
+                && text.getText().toString().startsWith(label + " · "));
+        assertNotNull(label, control);
+        return control;
+    }
+
+    private static EditText textSize(Activity activity, int resource) {
+        String label = activity.getString(resource);
+        View control = find(activity.getWindow().getDecorView(), view -> view instanceof EditText
+                && TextUtils.equals(label, view.getContentDescription()));
+        assertNotNull(label, control);
+        return (EditText) control;
     }
 
     private static View control(Activity activity, int resource) {

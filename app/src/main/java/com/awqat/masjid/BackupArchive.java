@@ -59,7 +59,7 @@ final class BackupArchive {
                 long remaining = TOTAL_AUDIO_LIMIT;
                 for (var recording : recordings.entrySet()) {
                     zip.putNextEntry(new ZipEntry(recording.getValue()));
-                    try (InputStream source = BackupData.openAudio(context, recording.getKey())) {
+                    try (InputStream source = openRecording(context, recording.getKey())) {
                         remaining -= transfer(source, zip, Math.min(remaining, AUDIO_LIMIT));
                     }
                     zip.closeEntry();
@@ -69,6 +69,18 @@ final class BackupArchive {
             throw new IOException("Could not encode backup", invalid);
         }
         return header;
+    }
+
+    private static InputStream openRecording(Context context, String path) throws IOException {
+        try {
+            return BackupData.openAudio(context, path);
+        } catch (IOException | SecurityException unavailable) {
+            throw new RecordingUnavailable(unavailable);
+        }
+    }
+
+    static final class RecordingUnavailable extends IOException {
+        RecordingUnavailable(Exception cause) { super("A local recording could not be read", cause); }
     }
 
     static Header readHeader(InputStream input) throws IOException {

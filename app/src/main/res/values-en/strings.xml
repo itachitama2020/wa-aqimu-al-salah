@@ -77,6 +77,8 @@
     <string name="backup_restored">Data restored. Check notification and Do Not Disturb permissions on this device.</string>
     <string name="backup_read_failed">Could not read the backup. Check your connection and access and try again.</string>
     <string name="backup_write_failed">Could not save. Check your connection and access to imported recordings.</string>
+    <string name="backup_audio_unavailable">An imported adhan recording could not be read. Add it again from your phone or remove the missing recording, then save again.</string>
+    <string name="backup_drive_bad_response">Google Drive rejected the backup request. Your settings are still on this phone.</string>
     <string name="backup_changed_elsewhere">The Drive backup changed on another device. Restore it before saving again.</string>
     <string name="backup_picker_unavailable">Could not open the file picker.</string>
     <string name="share_app">Share app</string>

@@ -351,6 +351,11 @@ final class SettingsPages {
         option(display, widgetDate, dateStyles[settings.widgetGregorianMonthName ? 1 : 0], () ->
                 choose(widgetDate, dateStyles, settings.widgetGregorianMonthName ? 1 : 0,
                         label -> label, index -> settings.widgetGregorianMonthName = index == 1));
+        int[] widgets = placedPrayerWidgets();
+        if (widgets.length > 0) {
+            navigation(display, activity.getString(R.string.settings_edit_prayer_widgets), "",
+                    () -> choosePrayerWidget(widgets));
+        }
         String twelveHours = tr("١٢ ساعة");
         String twentyFourHours = tr("٢٤ ساعة");
         ui.gap(page, 16);
@@ -365,6 +370,40 @@ final class SettingsPages {
         option(language, numberStyle, numberStyleLabel(settings.numberStyle), () ->
                 choose(numberStyle, AppSettings.NumberStyle.values(), settings.numberStyle.ordinal(),
                         this::numberStyleLabel, index -> settings.numberStyle = AppSettings.NumberStyle.values()[index]));
+    }
+
+    private int[] placedPrayerWidgets() {
+        var manager = android.appwidget.AppWidgetManager.getInstance(activity);
+        if (manager == null) return new int[0];
+        try {
+            int[] ids = manager.getAppWidgetIds(new android.content.ComponentName(activity, PrayerDayWidget.class));
+            Arrays.sort(ids);
+            return ids;
+        } catch (SecurityException | IllegalStateException unavailable) {
+            return new int[0];
+        }
+    }
+
+    private void choosePrayerWidget(int[] ids) {
+        if (ids.length == 1) {
+            editPlacedPrayerWidget(ids[0]);
+            return;
+        }
+        String[] labels = new String[ids.length];
+        for (int index = 0; index < ids.length; index++) {
+            var options = PrayerDayWidgetOptions.load(activity, ids[index]);
+            labels[index] = options.hasVisibleTitle() ? options.customTitle()
+                    : activity.getString(R.string.settings_prayer_widget_number, digits(index + 1));
+        }
+        ui.showDialog(new AlertDialog.Builder(activity).setTitle(R.string.settings_edit_prayer_widgets)
+                .setItems(labels, (dialog, index) -> editPlacedPrayerWidget(ids[index]))
+                .setNegativeButton(android.R.string.cancel, null).create());
+    }
+
+    private void editPlacedPrayerWidget(int id) {
+        activity.startActivity(new Intent(activity, PrayerDayWidgetSettingsActivity.class)
+                .setAction(PrayerDayWidgetSettingsActivity.ACTION_EDIT_EXISTING)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id));
     }
 
     private String numberStyleLabel(AppSettings.NumberStyle style) {
@@ -965,7 +1004,7 @@ final class SettingsPages {
     }
 
     private String prayerScheduleSummary(Prayer prayer, LocalDate date, ZonedDateTime at) {
-        StringBuilder summary = new StringBuilder(gregorianLabel(date))
+        StringBuilder summary = new StringBuilder(gregorianLabel(date, settings))
                 .append("\n").append(L10n.city(settings.city)).append(" · ").append(L10n.method(settings.method));
         if (at == null) return summary.toString();
         int early = settings.earlyMinutesFor(prayer);

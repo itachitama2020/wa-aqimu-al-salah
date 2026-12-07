@@ -499,10 +499,12 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void widgetGregorianMonthNamesAreOptInAndRestoredFromBackup() throws Exception {
+    @Test public void gregorianMonthNamesAreOptInAndRestoredFromBackup() throws Exception {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
+            var date = java.time.LocalDate.of(2026, 12, 7);
             assertFalse(activity.settings.widgetGregorianMonthName);
+            assertTrue(DisplayFormat.asciiNumber(DisplayFormat.gregorianLabel(date, activity.settings)).contains("07/12/2026"));
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.settings_appearance));
             tapText(activity, activity.getString(R.string.settings_widget_gregorian_date));
@@ -511,12 +513,32 @@ public class PrayerSettingsTest {
             assertTrue(activity.settings.widgetGregorianMonthName);
             assertFalse(new AppSettings(activity).widgetGregorianMonthName);
             tapText(activity, activity.getString(R.string.settings_save));
+            assertFalse(DisplayFormat.gregorianLabel(date, new AppSettings(activity)).contains("/"));
             var snapshot = BackupData.decode(BackupData.capture(activity).encode());
             AppSettings persisted = new AppSettings(activity);
             persisted.widgetGregorianMonthName = false;
             persisted.save();
             snapshot.restore(activity);
             assertTrue(new AppSettings(activity).widgetGregorianMonthName);
+        }
+    }
+
+    @Test public void widgetWithDisabledTapCanBeEditedFromAppearanceSettings() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            var manager = android.appwidget.AppWidgetManager.getInstance(activity);
+            int widget = Shadows.shadowOf(manager).createWidget(PrayerDayWidget.class, R.layout.prayer_day_widget);
+            var options = PrayerDayWidgetOptions.load(activity, widget);
+            new PrayerDayWidgetOptions(options.palette(), options.fontSize(), options.showTitle(), options.customTitle(),
+                    options.hijri(), options.gregorian(), options.transparency(), options.baseColor(),
+                    options.prayerTimeSize(), options.prayerNameSize(), options.gregorianMonthFormat(),
+                    options.hijriMonthFormat(), PrayerDayWidgetOptions.TapAction.NONE).save(activity, widget);
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.settings_appearance));
+            tapText(activity, activity.getString(R.string.settings_edit_prayer_widgets));
+            var settings = Shadows.shadowOf(activity).getNextStartedActivity();
+            assertEquals(PrayerDayWidgetSettingsActivity.ACTION_EDIT_EXISTING, settings.getAction());
+            assertEquals(widget, settings.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0));
         }
     }
 

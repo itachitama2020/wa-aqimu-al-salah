@@ -9,8 +9,11 @@ import android.app.AlarmManager;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
+import android.widget.Chronometer;
 import android.widget.TextView;
 
 import java.time.Instant;
@@ -155,8 +158,8 @@ public class PrayerWidgetTest {
         var shadow = Shadows.shadowOf(manager);
         int real = shadow.createWidget(PrayerDayWidget.class, R.layout.prayer_day_widget);
         Bundle size = new Bundle();
-        size.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 220);
-        size.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 226);
+        size.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 124);
+        size.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120);
         manager.updateAppWidgetOptions(real, size);
         new PrayerDayWidget().onAppWidgetOptionsChanged(context, manager, real, size);
         assertTrue(text(shadow.getViewFor(real), R.id.widget_day_sunrise_time).contains(":"));
@@ -211,6 +214,28 @@ public class PrayerWidgetTest {
                 .contains("Automatic silence"));
     }
 
+    @Test public void changingTapActionClearsAndRestoresTheExistingLauncherClick() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        int widgetId = 719;
+        var open = PrayerDayWidgetOptions.load(context, widgetId);
+        var original = PrayerDayWidget.render(context, settings, SAMPLE, 124, 120, widgetId);
+        View widget = original.apply(context, null);
+        assertTrue(widget.hasOnClickListeners());
+
+        new PrayerDayWidgetOptions(open.palette(), open.fontSize(), false, "", open.hijri(), open.gregorian(),
+                open.transparency(), open.baseColor(), open.prayerTimeSize(), open.prayerNameSize(),
+                open.gregorianMonthFormat(), open.hijriMonthFormat(), PrayerDayWidgetOptions.TapAction.NONE)
+                .save(context, widgetId);
+        PrayerDayWidget.render(context, settings, SAMPLE, 124, 120, widgetId).reapply(context, widget);
+        assertFalse(widget.hasOnClickListeners());
+        assertFalse(widget.performClick());
+
+        open.save(context, widgetId);
+        PrayerDayWidget.render(context, settings, SAMPLE, 124, 120, widgetId).reapply(context, widget);
+        assertTrue(widget.hasOnClickListeners());
+    }
+
     @Test public void widgetProgressRefillsForIqamaAndMovesOnAsSoonAsIqamaEnds() {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings settings = new AppSettings(context);
@@ -229,25 +254,35 @@ public class PrayerWidgetTest {
         assertEquals(100, start.progress);
         assertEquals(adhan.plusSeconds(120), start.nextVisualUpdate);
         assertEquals(50, PrayerStatusWindow.forWidget(settings, adhan.plusSeconds(600)).progress);
-        View duringIqama = PrayerDayWidget.render(context, settings, adhan, 220, 226, 711).apply(context, null);
-        assertEquals(View.VISIBLE, duringIqama.findViewById(R.id.widget_day_asr_progress).getVisibility());
-        assertEquals(View.INVISIBLE, duringIqama.findViewById(R.id.widget_day_maghrib_progress).getVisibility());
+        View duringIqama = PrayerDayWidget.render(context, settings, adhan, 124, 120, 711).apply(context, null);
+        assertTrue(highlighted(duringIqama, R.id.widget_day_asr));
+        assertFalse(highlighted(duringIqama, R.id.widget_day_maghrib));
+        assertEquals(View.VISIBLE, duringIqama.findViewById(R.id.widget_day_progress).getVisibility());
+        assertEquals(View.VISIBLE, duringIqama.findViewById(R.id.widget_day_phase).getVisibility());
+        Chronometer elapsed = duringIqama.findViewById(R.id.widget_day_countdown);
+        assertTrue(elapsed.isCountDown());
+        assertEquals(1_200_000, elapsed.getBase() - SystemClock.elapsedRealtime(), 2_000);
 
         Instant iqama = adhan.plusSeconds(1200);
         var after = PrayerStatusWindow.forWidget(settings, iqama);
         assertEquals(PrayerEngine.Prayer.MAGHRIB, after.slot.prayer);
         assertFalse(after.iqama);
-        View afterIqama = PrayerDayWidget.render(context, settings, iqama, 220, 226, 711).apply(context, null);
-        assertEquals(View.INVISIBLE, afterIqama.findViewById(R.id.widget_day_asr_progress).getVisibility());
-        assertEquals(View.VISIBLE, afterIqama.findViewById(R.id.widget_day_maghrib_progress).getVisibility());
+        View afterIqama = PrayerDayWidget.render(context, settings, iqama, 124, 120, 711).apply(context, null);
+        assertFalse(highlighted(afterIqama, R.id.widget_day_asr));
+        assertTrue(highlighted(afterIqama, R.id.widget_day_maghrib));
+        assertEquals(View.GONE, afterIqama.findViewById(R.id.widget_day_phase).getVisibility());
+        Chronometer nextElapsed = afterIqama.findViewById(R.id.widget_day_countdown);
+        assertEquals(java.time.Duration.between(iqama, after.until).toMillis(),
+                nextElapsed.getBase() - SystemClock.elapsedRealtime(), 2_000);
 
         Instant afterIsha = times.get(PrayerEngine.Prayer.ISHA).toInstant().plusSeconds(1200);
         var tomorrow = PrayerStatusWindow.forWidget(settings, afterIsha);
         assertEquals(PrayerEngine.Prayer.FAJR, tomorrow.slot.prayer);
         assertEquals(date.plusDays(1), tomorrow.slot.date);
         View nextDay = PrayerDayWidget.render(context, settings, afterIsha, 220, 226, 711).apply(context, null);
-        assertEquals(PrayerWidget.gregorianDate(settings, date.plusDays(1)), text(nextDay, R.id.widget_day_gregorian));
-        assertEquals(View.VISIBLE, nextDay.findViewById(R.id.widget_day_fajr_progress).getVisibility());
+        assertEquals(PrayerDayWidgetOptions.load(context, 711).gregorianLabel(settings, date.plusDays(1)),
+                text(nextDay, R.id.widget_day_gregorian));
+        assertTrue(highlighted(nextDay, R.id.widget_day_fajr));
     }
 
     @Test public void placedDayWidgetHasItsOwnNonWakingProgressSchedule() {
@@ -272,6 +307,10 @@ public class PrayerWidgetTest {
 
     private static boolean isWidgetProgress(android.app.PendingIntent operation) {
         return AlertScheduler.ACTION_WIDGET_VISUAL.equals(Shadows.shadowOf(operation).getSavedIntent().getAction());
+    }
+
+    private static boolean highlighted(View widget, int id) {
+        return ((ColorDrawable) widget.findViewById(id).getBackground()).getColor() != Color.TRANSPARENT;
     }
 
     private static View widget(Context context, AppSettings settings, Class<?> provider) {

@@ -86,7 +86,7 @@ public final class MoonActivity extends LocalizedActivity {
         });
         previous.setContentDescription(tr("الفترة السابقة"));
         controls.addView(previous, new LinearLayout.LayoutParams(ui.dp(44), WRAP));
-        String date = month ? digits(focus.getMonthValue()) + " / " + digits(focus.getYear()) : gregorianLabel(focus);
+        String date = month ? DisplayFormat.gregorianMonth(focus, settings) : gregorianLabel(focus, settings);
         ui.weighted(controls, ui.button(date, false, () -> ui.showDialog(new DatePickerDialog(this, (picker, year, index, day) -> {
             focus = LocalDate.of(year, index + 1, day);
             render();
@@ -187,7 +187,7 @@ public final class MoonActivity extends LocalizedActivity {
 
     private String timestamp(Instant at) {
         ZonedDateTime time = at.atZone(settings.zone());
-        return gregorianLabel(time.toLocalDate()) + "  ·  " + ClockFormat.time(settings, time);
+        return gregorianLabel(time.toLocalDate(), settings) + "  ·  " + ClockFormat.time(settings, time);
     }
 
     private String showTime(ZonedDateTime value) {

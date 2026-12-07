@@ -29,7 +29,7 @@ final class DriveAppData implements DriveCloudStorage {
     private static final String SPACE = "appDataFolder";
     private static final String NAME = "wa-aqimu-al-salah-backup.zip";
     private static final String ZIP = "application/zip";
-    private static final String FIELDS = "id,name,mimeType,spaces,size,version,appProperties(revision,savedAt)";
+    private static final String FIELDS = "id,name,mimeType,spaces,size,version,appProperties";
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,256}");
     private static final Pattern REVISION = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final int TIMEOUT_MS = 12_000;
@@ -39,12 +39,18 @@ final class DriveAppData implements DriveCloudStorage {
     private static final long TRANSFER_LIMIT_NANOS = TimeUnit.MINUTES.toNanos(2);
 
     private final String token;
+    private final ConnectionOpener openConnection;
 
     DriveAppData(String token) {
+        this(token, url -> (HttpURLConnection) url.openConnection());
+    }
+
+    DriveAppData(String token, ConnectionOpener openConnection) {
         if (token == null || !token.matches("[A-Za-z0-9_+/.=~-]{1,4096}")) {
             throw new IllegalArgumentException("Invalid Drive access token");
         }
         this.token = token;
+        this.openConnection = openConnection;
     }
 
     @Override public String accountId() throws IOException {
@@ -72,8 +78,8 @@ final class DriveAppData implements DriveCloudStorage {
         for (int index = 0; index < PAGE_LIMIT; index++) {
             JSONObject result = getJson(query + (page.isEmpty() ? "" : "&pageToken=" + Uri.encode(page)), false);
             JSONArray files = result.optJSONArray("files");
-            if (files == null) throw new IOException("Missing Drive file list");
-            if (files.length() > 0) return record(files.optJSONObject(0));
+            if (result.has("files") && files == null) throw new IOException("Invalid Drive file list");
+            if (files != null && files.length() > 0) return record(files.optJSONObject(0));
             String next = result.optString("nextPageToken");
             if (next.isEmpty()) return null;
             if (next.equals(page) || next.length() > 2048) throw new IOException("Invalid Drive page token");
@@ -85,7 +91,7 @@ final class DriveAppData implements DriveCloudStorage {
     @Override public String newId() throws IOException {
         JSONObject result = getJson(API + "/files/generateIds?count=1&type=files&space=" + SPACE, false);
         JSONArray ids = result.optJSONArray("ids");
-        if (!SPACE.equals(result.optString("space")) || ids == null || ids.length() != 1) {
+        if (!SPACE.equals(result.optString("space", SPACE)) || ids == null || ids.length() != 1) {
             throw new IOException("Invalid generated Drive file ID");
         }
         return validId(ids.optString(0));
@@ -273,7 +279,7 @@ final class DriveAppData implements DriveCloudStorage {
     }
 
     private HttpURLConnection connect(String method, String path, String media) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(HOST + path).openConnection();
+        HttpURLConnection connection = openConnection.open(new URL(HOST + path));
         connection.setRequestMethod(method);
         connection.setConnectTimeout(TIMEOUT_MS);
         connection.setReadTimeout(TIMEOUT_MS);
@@ -388,6 +394,7 @@ final class DriveAppData implements DriveCloudStorage {
         int backupMessage() {
             if (status == 429 || status >= 500) return R.string.backup_drive_network;
             if (status == 401) return R.string.backup_access_required;
+            if (status == 400) return R.string.backup_drive_bad_response;
             if (status != 403) return 0;
             return switch (reason) {
                 case "accessNotConfigured", "SERVICE_DISABLED", "API_DISABLED" -> R.string.backup_drive_configuration;
@@ -397,5 +404,9 @@ final class DriveAppData implements DriveCloudStorage {
                 default -> R.string.backup_access_required;
             };
         }
+    }
+
+    interface ConnectionOpener {
+        HttpURLConnection open(URL url) throws IOException;
     }
 }
