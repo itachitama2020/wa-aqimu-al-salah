@@ -245,13 +245,15 @@ final class Ui {
     }
 
     void field(TextView field) {
+        int focusStroke = 2;
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, bordered(PAPER, CONTROL_RADIUS_DP, ACCENT, 2));
+        states.addState(new int[]{android.R.attr.state_focused}, bordered(PAPER, CONTROL_RADIUS_DP, ACCENT, focusStroke));
         states.addState(new int[]{}, bordered(silver(false), CONTROL_RADIUS_DP, silver(true), 1));
         field.setBackground(states);
         int inset = context.getResources().getDimensionPixelSize(R.dimen.text_field_inset);
         field.setIncludeFontPadding(false);
-        field.setPaddingRelative(inset, inset, inset, inset);
+        int horizontalInset = inset + dp(focusStroke);
+        field.setPaddingRelative(horizontalInset, inset, horizontalInset, inset);
         field.setMinHeight(dp(TOUCH_TARGET_DP));
     }
 
