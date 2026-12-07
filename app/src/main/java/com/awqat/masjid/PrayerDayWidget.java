@@ -266,6 +266,8 @@ public final class PrayerDayWidget extends PrayerWidget {
         views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size);
         long timeLeft = Math.max(0, Duration.between(now, window.until).toMillis());
         views.setChronometerCountDown(id, true);
+        // Chronometer renders immediately when setBase runs, before setChronometer applies its format.
+        if (format != null) views.setString(id, "setFormat", format);
         views.setChronometer(id, SystemClock.elapsedRealtime() + timeLeft, format, true);
     }
 
