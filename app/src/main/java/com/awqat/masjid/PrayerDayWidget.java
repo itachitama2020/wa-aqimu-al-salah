@@ -31,7 +31,7 @@ public final class PrayerDayWidget extends PrayerWidget {
     private record Hours(String[] names, String[] times) {}
 
     private record TextSizes(float prayer, float clock, float lunar, float solar, float title, float status,
-                             int rowMinimum) {}
+                             int rowMinimum, int iqamaWidthDp) {}
     record RowSizes(float prayer, float clock) {}
 
     private static final Row[] ROWS = {
@@ -137,6 +137,9 @@ public final class PrayerDayWidget extends PrayerWidget {
                 if (showsIqama) {
                     views.setInt(row.railBalance, "setHeight", iqamaHeight);
                     views.setInt(row.iqama, "setHeight", iqamaHeight);
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        views.setViewLayoutWidth(row.iqama, sizes.iqamaWidthDp, TypedValue.COMPLEX_UNIT_DIP);
+                    }
                 }
                 renderCountdown(views, row.iqama, showsIqama ? window : null, now, iqamaColor, sizes.status, iqamaFormat);
             }
@@ -194,8 +197,9 @@ public final class PrayerDayWidget extends PrayerWidget {
         float status = compact ? 10 : 13;
         float density = context.getResources().getDisplayMetrics().density;
         float contentWidth = (widthDp - 16) * density;
-        int railWidth = iqamaSample == null ? MIN_PROGRESS_WIDTH_DP
-                : Math.max(IQAMA_MIN_WIDTH_DP, Math.min(IQAMA_MAX_WIDTH_DP, widthDp / 3));
+        int iqamaWidthDp = Build.VERSION.SDK_INT >= 31
+                ? Math.max(IQAMA_MIN_WIDTH_DP, Math.min(IQAMA_MAX_WIDTH_DP, widthDp / 3)) : IQAMA_MIN_WIDTH_DP;
+        int railWidth = iqamaSample == null ? MIN_PROGRESS_WIDTH_DP : Math.max(26, iqamaWidthDp - 12);
         float fixedRowWidth = (27 + railWidth + (showPrayerGlyphs ? 18 : 0)) * density;
         RowSizes row = fitRow(context, prayer, clock, maxWidth(textPaint(context, prayer, true, false), hours.names),
                 maxWidth(textPaint(context, clock, false, true), hours.times), Math.max(1, contentWidth - fixedRowWidth));
@@ -213,7 +217,7 @@ public final class PrayerDayWidget extends PrayerWidget {
         if (iqamaSample != null) {
             float width = Math.max(textPaint(context, status, false, true).measureText(iqamaSample),
                     textPaint(context, status, false, true).measureText(iqamaSample.replace('٠', '0')));
-            status = scaleText(context, status, (railWidth * density - 2) / width);
+            status = scaleText(context, status, (iqamaWidthDp * density - 2) / width);
         }
         lunar = fitLine(context, lunar, headerLimit);
         solar = fitLine(context, solar, headerLimit);
@@ -232,7 +236,7 @@ public final class PrayerDayWidget extends PrayerWidget {
         float rowHeight = Math.max(1, availableHeight / ROWS.length);
         float preferredMinimum = Math.max(0, heightDp - (iqamaSample == null ? 32 : 45)) * density / 7.5f;
         return new TextSizes(fitLine(context, row.prayer, rowHeight), fitLine(context, row.clock, rowHeight), lunar, solar,
-                title, status, (int) Math.min(preferredMinimum, rowHeight));
+                title, status, (int) Math.min(preferredMinimum, rowHeight), iqamaWidthDp);
     }
 
     static RowSizes fitRow(Context context, float prayer, float clock, float nameWidth, float clockWidth, float budget) {

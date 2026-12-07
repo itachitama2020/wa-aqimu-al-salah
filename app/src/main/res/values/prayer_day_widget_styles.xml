@@ -12,6 +12,7 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">horizontal</item>
+        <item name="android:clipChildren">false</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingStart">2dp</item>
         <item name="android:paddingEnd">0dp</item>
@@ -50,6 +51,7 @@
         <item name="android:layout_marginStart">@dimen/text_field_inset</item>
         <item name="android:layout_marginEnd">@dimen/text_field_inset</item>
         <item name="android:orientation">vertical</item>
+        <item name="android:clipChildren">false</item>
         <item name="android:gravity">center</item>
     </style>
 
@@ -71,7 +73,7 @@
     </style>
 
     <style name="AwqatDayWidgetIqama" parent="AwqatDayWidgetStatusLabel">
-        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_width">44dp</item>
         <item name="android:gravity">center</item>
         <item name="android:maxLines">1</item>
         <item name="android:textDirection">firstStrong</item>
