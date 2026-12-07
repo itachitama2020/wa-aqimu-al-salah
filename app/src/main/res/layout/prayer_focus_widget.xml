@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root" style="@style/AwqatWidgetContainer"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:paddingStart="6dp" android:paddingEnd="6dp"
+    android:paddingStart="@dimen/text_field_inset" android:paddingEnd="@dimen/text_field_inset"
     android:paddingTop="@dimen/text_field_inset" android:paddingBottom="@dimen/text_field_inset">
 
     <include layout="@layout/prayer_widget_dates" />

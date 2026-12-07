@@ -32,30 +32,14 @@ final class NumberControl extends LinearLayout {
 
     NumberControl(Context context, Ui ui, String label, int low, int high, int sliderValue, String initialText,
                   boolean showBounds) {
-        this(context, ui, label, low, high, sliderValue, initialText, showBounds, false);
-    }
-
-    static NumberControl inline(Context context, Ui ui, String label, int low, int high, int sliderValue,
-                                String initialText) {
-        return new NumberControl(context, ui, label, low, high, sliderValue, initialText, true, true);
-    }
-
-    private NumberControl(Context context, Ui ui, String label, int low, int high, int sliderValue, String initialText,
-                          boolean showBounds, boolean showLabel) {
         super(context);
         minimum = low;
         maximum = high;
         setLayoutDirection(L10n.layout());
         setOrientation(VERTICAL);
 
-        if (showLabel) {
-            TextView title = ui.text(label, 15, INK, true);
-            title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            ui.pad(title, 2, 2, 5);
-            addView(title);
-        }
         LinearLayout controls = ui.row();
-        controls.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         addView(controls, new LayoutParams(MATCH, WRAP));
 
         field = new EditText(context);
@@ -66,7 +50,7 @@ final class NumberControl extends LinearLayout {
         field.setTextDirection(View.TEXT_DIRECTION_LTR);
         field.setSelectAllOnFocus(true);
         field.setTextColor(INK);
-        field.setTextSize(showLabel ? 18 : 24);
+        field.setTextSize(24);
         field.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         field.setFontFeatureSettings("tnum");
         field.setContentDescription(label);
@@ -86,7 +70,8 @@ final class NumberControl extends LinearLayout {
         controls.addView(plus, new LayoutParams(target, WRAP));
 
         slider = new SeekBar(context);
-        slider.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        ui.keepSliderDrag(slider);
+        slider.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         slider.setMax(maximum);
         slider.setMin(minimum);
         slider.setKeyProgressIncrement(1);
@@ -106,13 +91,13 @@ final class NumberControl extends LinearLayout {
 
     private void addBounds(Ui ui) {
         LinearLayout bounds = ui.row();
-        bounds.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        bounds.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         int labelInset = ui.dp(12);
         bounds.setPadding(labelInset, 0, labelInset, 0);
         lowerBound = ui.number(format(minimum), 12, SUB);
         upperBound = ui.number(format(maximum), 12, SUB);
-        lowerBound.setGravity(Gravity.RIGHT);
-        upperBound.setGravity(Gravity.LEFT);
+        lowerBound.setGravity(Gravity.LEFT);
+        upperBound.setGravity(Gravity.RIGHT);
         ui.weighted(bounds, lowerBound);
         ui.weighted(bounds, upperBound);
         bounds.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);

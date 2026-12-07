@@ -51,8 +51,9 @@ final class WidgetColorPicker extends LinearLayout {
         square.gravity = Gravity.CENTER;
         addView(plane, square);
         hue = new SeekBar(context);
+        ui.keepSliderDrag(hue);
         hue.setId(R.id.widget_color_hue);
-        hue.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        hue.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         hue.setContentDescription(context.getString(R.string.widget_day_hue));
         hue.setMax(359);
         hue.setProgressDrawable(new HueTrack(ui.dp(5)));

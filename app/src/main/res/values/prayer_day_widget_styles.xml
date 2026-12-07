@@ -14,7 +14,7 @@
         <item name="android:orientation">horizontal</item>
         <item name="android:clipChildren">false</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingStart">@dimen/text_field_inset</item>
         <item name="android:paddingEnd">0dp</item>
         <item name="android:paddingTop">@dimen/text_field_inset</item>
         <item name="android:paddingBottom">@dimen/text_field_inset</item>
@@ -41,7 +41,6 @@
 
     <style name="AwqatDayWidgetName" parent="AwqatDayWidgetText">
         <item name="android:ellipsize">end</item>
-        <item name="android:textStyle">bold</item>
     </style>
 
     <style name="AwqatDayWidgetRail">
@@ -72,7 +71,7 @@
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
-    <style name="AwqatDayWidgetIqama" parent="AwqatDayWidgetStatusLabel">
+    <style name="AwqatDayWidgetCountdown" parent="AwqatDayWidgetStatusLabel">
         <item name="android:layout_width">44dp</item>
         <item name="android:gravity">center</item>
         <item name="android:maxLines">1</item>

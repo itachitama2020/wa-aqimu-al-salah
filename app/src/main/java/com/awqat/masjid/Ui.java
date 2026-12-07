@@ -14,6 +14,7 @@ import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -21,6 +22,7 @@ import android.view.WindowInsets;
 import android.os.Build;
 import android.widget.LinearLayout;
 import android.widget.Button;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 final class Ui {
@@ -250,11 +252,21 @@ final class Ui {
         states.addState(new int[]{android.R.attr.state_focused}, bordered(PAPER, CONTROL_RADIUS_DP, ACCENT, focusStroke));
         states.addState(new int[]{}, bordered(silver(false), CONTROL_RADIUS_DP, silver(true), 1));
         field.setBackground(states);
-        int inset = context.getResources().getDimensionPixelSize(R.dimen.text_field_inset);
         field.setIncludeFontPadding(false);
-        int horizontalInset = inset + dp(focusStroke);
-        field.setPaddingRelative(horizontalInset, inset, horizontalInset, inset);
+        field.setPadding(0, 0, 0, 0);
         field.setMinHeight(dp(TOUCH_TARGET_DP));
+    }
+
+    void keepSliderDrag(SeekBar slider) {
+        slider.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN -> view.getParent().requestDisallowInterceptTouchEvent(true);
+                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        view.getParent().requestDisallowInterceptTouchEvent(false);
+                default -> { }
+            }
+            return false;
+        });
     }
 
     void showDialog(AlertDialog dialog) {

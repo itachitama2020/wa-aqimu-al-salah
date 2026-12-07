@@ -17,13 +17,18 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.SeekBar;
+import android.widget.CheckBox;
+import android.widget.ScrollView;
 import android.widget.EditText;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -44,6 +49,111 @@ import org.robolectric.shadows.ShadowAlertDialog;
 public class PrayerDayWidgetSettingsTest {
     private static final int WIDGET = 51;
     private static final int SECOND_WIDGET = 52;
+
+    @Test public void fullPreviewStaysPinnedAndEachBoldChoiceSurvivesSaveAndRestore() {
+        Context app = RuntimeEnvironment.getApplication();
+        bindWidget(app, WIDGET);
+        bindWidget(app, SECOND_WIDGET);
+        Intent edit = open(app, WIDGET).setAction(PrayerDayWidgetSettingsActivity.ACTION_EDIT_EXISTING);
+        try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, edit).setup()) {
+            var activity = controller.get();
+            View root = activity.findViewById(android.R.id.content);
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, 360, 800);
+            ScrollView settings = (ScrollView) find(root, view -> view instanceof ScrollView);
+            View preview = root.findViewById(R.id.widget_day_root);
+            assertNotNull(preview.findViewById(R.id.widget_day_sunrise_label));
+            assertNotNull(preview.findViewById(R.id.widget_day_isha_time));
+            int[] before = new int[2];
+            preview.getLocationOnScreen(before);
+            int height = preview.getHeight();
+            settings.scrollTo(0, 270);
+            assertTrue(settings.getScrollY() > 0);
+            int[] after = new int[2];
+            preview.getLocationOnScreen(after);
+            assertEquals(before[1], after[1]);
+            assertEquals(height, preview.getHeight());
+
+            int[] groups = {R.string.widget_day_prayer_names_size, R.string.widget_day_prayer_times_size,
+                    R.string.widget_day_hijri_size, R.string.widget_day_gregorian_size};
+            int[] labels = {R.id.widget_day_fajr_label, R.id.widget_day_fajr_time, R.id.widget_day_hijri,
+                    R.id.widget_day_gregorian};
+            for (int i = 0; i < groups.length; i++) {
+                CheckBox check = boldCheck(activity, groups[i]);
+                boolean enabled = !check.isChecked();
+                check.performClick();
+                assertEquals(enabled, hasBoldSpan(activity.findViewById(labels[i])));
+                check.performClick();
+                assertEquals(!enabled, hasBoldSpan(activity.findViewById(labels[i])));
+            }
+            boldCheck(activity, R.string.widget_day_gregorian_size).performClick();
+            controller.recreate();
+            activity = controller.get();
+            assertTrue(boldCheck(activity, R.string.widget_day_gregorian_size).isChecked());
+            control(activity, R.string.settings_save).performClick();
+        }
+        var changed = PrayerDayWidgetOptions.load(app, WIDGET);
+        assertTrue(changed.fontWeights().gregorian());
+        assertFalse(PrayerDayWidgetOptions.load(app, SECOND_WIDGET).fontWeights().gregorian());
+        try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, edit).setup()) {
+            control(controller.get(), R.string.widget_day_reset).performClick();
+            assertEquals(changed, PrayerDayWidgetOptions.load(app, WIDGET));
+            controller.recreate();
+            assertFalse(boldCheck(controller.get(), R.string.widget_day_gregorian_size).isChecked());
+            control(controller.get(), R.string.settings_save).performClick();
+        }
+        assertEquals(PrayerDayWidgetOptions.load(app, SECOND_WIDGET), PrayerDayWidgetOptions.load(app, WIDGET));
+    }
+
+    private static CheckBox boldCheck(Activity activity, int group) {
+        String label = activity.getString(R.string.widget_day_bold_named, activity.getString(group));
+        View view = find(activity.getWindow().getDecorView(), candidate -> candidate instanceof CheckBox
+                && TextUtils.equals(label, candidate.getContentDescription()));
+        assertNotNull(label, view);
+        return (CheckBox) view;
+    }
+
+    private static boolean hasBoldSpan(TextView view) {
+        CharSequence text = view.getText();
+        return text instanceof Spanned styled && styled.getSpans(0, text.length(), StyleSpan.class).length > 0;
+    }
+
+    @Test public void diagonalSliderDragChangesTheValueWithoutMovingTheSettingsList() {
+        Context app = RuntimeEnvironment.getApplication();
+        bindWidget(app, WIDGET);
+        try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, open(app, WIDGET)).setup()) {
+            var activity = controller.get();
+            View root = activity.findViewById(android.R.id.content);
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, 360, 800);
+            ScrollView list = (ScrollView) find(root, view -> view instanceof ScrollView);
+            SeekBar slider = sizeSlider(activity, R.string.widget_day_hijri_size);
+            Rect bounds = new Rect(0, 0, slider.getWidth(), slider.getHeight());
+            list.offsetDescendantRectToMyCoords(slider, bounds);
+            list.scrollTo(0, bounds.top - 100);
+            int before = list.getScrollY();
+            assertTrue(before > 0);
+            int previousSize = slider.getProgress();
+            float startX = bounds.left + bounds.width() * .2f;
+            float endX = bounds.left + bounds.width() * .8f;
+            float startY = bounds.centerY() - before;
+            assertTrue(startY > 0 && startY < list.getHeight());
+            long downTime = android.os.SystemClock.uptimeMillis();
+            dispatch(list, downTime, 0, MotionEvent.ACTION_DOWN, startX, startY);
+            dispatch(list, downTime, 25, MotionEvent.ACTION_MOVE, endX, startY + 65);
+            dispatch(list, downTime, 60, MotionEvent.ACTION_UP, endX, startY + 65);
+            assertEquals(before, list.getScrollY());
+            assertTrue(slider.getProgress() > previousSize);
+        }
+    }
+
+    private static void dispatch(View receiver, long downTime, long offset, int action, float x, float y) {
+        MotionEvent event = MotionEvent.obtain(downTime, downTime + offset, action, x, y, 0);
+        receiver.dispatchTouchEvent(event);
+        event.recycle();
+    }
 
     @Test public void colorPickerStagesAnyRgbAndSurvivesRotationWithoutSavingEarly() {
         Context app = RuntimeEnvironment.getApplication();
@@ -90,8 +200,8 @@ public class PrayerDayWidgetSettingsTest {
         bindWidget(app, SECOND_WIDGET);
         try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, open(app, WIDGET)).setup()) {
             PrayerDayWidgetSettingsActivity activity = controller.get();
-            TextView hijri = activity.findViewById(R.id.widget_day_preview_hijri);
-            TextView gregorian = activity.findViewById(R.id.widget_day_preview_gregorian);
+            TextView hijri = activity.findViewById(R.id.widget_day_hijri);
+            TextView gregorian = activity.findViewById(R.id.widget_day_gregorian);
             assertEquals(View.VISIBLE, hijri.getVisibility());
             assertEquals(View.VISIBLE, gregorian.getVisibility());
             assertEquals(hijri.getTextSize(), gregorian.getTextSize(), 0f);
@@ -108,8 +218,8 @@ public class PrayerDayWidgetSettingsTest {
 
             controller.recreate();
             activity = controller.get();
-            hijri = activity.findViewById(R.id.widget_day_preview_hijri);
-            gregorian = activity.findViewById(R.id.widget_day_preview_gregorian);
+            hijri = activity.findViewById(R.id.widget_day_hijri);
+            gregorian = activity.findViewById(R.id.widget_day_gregorian);
             assertEquals(View.GONE, hijri.getVisibility());
             var largeHijri = textSize(activity, R.string.widget_day_hijri_size);
             assertFalse(largeHijri.isEnabled());
@@ -138,8 +248,8 @@ public class PrayerDayWidgetSettingsTest {
         Intent edit = open(app, WIDGET).setAction(PrayerDayWidgetSettingsActivity.ACTION_EDIT_EXISTING);
         try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, edit).setup()) {
             var activity = controller.get();
-            TextView hijri = activity.findViewById(R.id.widget_day_preview_hijri);
-            TextView gregorian = activity.findViewById(R.id.widget_day_preview_gregorian);
+            TextView hijri = activity.findViewById(R.id.widget_day_hijri);
+            TextView gregorian = activity.findViewById(R.id.widget_day_gregorian);
             assertTrue(hijri.getText().toString().contains("/"));
             assertTrue(gregorian.getText().toString().contains("/"));
             choice(activity, R.string.widget_day_gregorian_month, MonthFormat.BOTH.label).performClick();
@@ -157,8 +267,8 @@ public class PrayerDayWidgetSettingsTest {
             activity = controller.get();
             assertEquals("١٠١", textSize(activity, R.string.widget_day_prayer_times_size).getText().toString());
             textSize(activity, R.string.widget_day_prayer_times_size).setText("٢١");
-            TextView labels = activity.findViewById(R.id.widget_day_preview_prayer);
-            TextView times = activity.findViewById(R.id.widget_day_preview_time);
+            TextView labels = activity.findViewById(R.id.widget_day_fajr_label);
+            TextView times = activity.findViewById(R.id.widget_day_fajr_time);
             assertTrue(labels.getTextSize() > times.getTextSize());
             choice(activity, R.string.widget_day_touch, TapAction.NONE.label).performClick();
             assertEquals(View.VISIBLE, control(activity, R.string.widget_day_reconfigure).getVisibility());
@@ -174,7 +284,7 @@ public class PrayerDayWidgetSettingsTest {
         assertEquals(TapAction.SETTINGS, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).tapAction());
     }
 
-    @Test public void everyFontSliderIsVisibleWithoutDisclosureAndGrowsToTheLeftInArabic() {
+    @Test public void everyFontSliderIsVisibleWithoutDisclosureAndGrowsToTheRightInArabic() {
         Context app = RuntimeEnvironment.getApplication();
         bindWidget(app, WIDGET);
         try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, open(app, WIDGET)).setup()) {
@@ -190,24 +300,27 @@ public class PrayerDayWidgetSettingsTest {
                 assertTrue(field.isShown());
                 assertTrue(slider.isShown());
                 assertTrue(field.isEnabled());
-                assertEquals(1, field.getPaddingTop());
-                assertEquals(1, field.getPaddingBottom());
-                assertEquals(View.LAYOUT_DIRECTION_RTL, slider.getLayoutDirection());
+                assertEquals(0, field.getPaddingTop() + field.getPaddingBottom());
+                assertEquals(0, field.getPaddingLeft() + field.getPaddingRight());
+                assertEquals(View.LAYOUT_DIRECTION_LTR, slider.getLayoutDirection());
                 assertEquals(1, slider.getMin());
                 assertEquals(100, slider.getMax());
-                assertTrue(touchProgress(slider, .15f) > touchProgress(slider, .85f));
+                assertTrue(touchProgress(slider, .85f) > touchProgress(slider, .15f));
                 assertEquals(slider.getProgress(), Integer.parseInt(DisplayFormat.asciiNumber(field.getText().toString())));
                 int beforeStep = slider.getProgress();
-                stepButton(activity, label, R.string.number_control_increase).performClick();
+                View plus = stepButton(activity, label, R.string.number_control_increase);
+                View minus = stepButton(activity, label, R.string.number_control_decrease);
+                assertTrue(minus.getRight() <= field.getLeft() && field.getRight() <= plus.getLeft());
+                plus.performClick();
                 assertEquals(beforeStep + 1, slider.getProgress());
-                stepButton(activity, label, R.string.number_control_decrease).performClick();
+                minus.performClick();
                 assertEquals(beforeStep, slider.getProgress());
             }
             SeekBar opacity = sizeSlider(activity, R.string.widget_day_opacity);
-            assertEquals(View.LAYOUT_DIRECTION_RTL, opacity.getLayoutDirection());
-            assertEquals(100, touchProgress(opacity, 0));
+            assertEquals(View.LAYOUT_DIRECTION_LTR, opacity.getLayoutDirection());
+            assertEquals(100, touchProgress(opacity, 1));
             assertFalse(stepButton(activity, R.string.widget_day_opacity, R.string.number_control_increase).isEnabled());
-            assertEquals(0, touchProgress(opacity, 1));
+            assertEquals(0, touchProgress(opacity, 0));
             assertFalse(stepButton(activity, R.string.widget_day_opacity, R.string.number_control_decrease).isEnabled());
             control(activity, R.string.settings_save).performClick();
         }

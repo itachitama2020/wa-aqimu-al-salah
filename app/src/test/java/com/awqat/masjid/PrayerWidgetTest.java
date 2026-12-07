@@ -248,6 +248,11 @@ public class PrayerWidgetTest {
         var nearing = PrayerStatusWindow.forWidget(settings, adhan.minusSeconds(900));
         assertEquals(PrayerStatusWindow.YELLOW, nearing.phase);
         assertEquals(.5f, nearing.yellowAmount, .001f);
+        View widget = PrayerDayWidget.render(context, settings, adhan.minusSeconds(900), 124, 120, 711).apply(context, null);
+        Chronometer asr = widget.findViewById(R.id.widget_day_asr_countdown);
+        assertEquals(View.VISIBLE, asr.getVisibility());
+        assertEquals(widget.findViewById(R.id.widget_day_asr_progress).getParent(), asr.getParent());
+        assertEquals(null, asr.getFormat());
 
         var start = PrayerStatusWindow.forWidget(settings, adhan);
         assertEquals(PrayerStatusWindow.RED, start.phase);
@@ -261,10 +266,10 @@ public class PrayerWidgetTest {
         assertEquals(View.VISIBLE, iqamaProgress.getVisibility());
         assertEquals(duringIqama.findViewById(R.id.widget_day_asr), iqamaProgress.getParent().getParent());
         assertEquals(View.INVISIBLE, duringIqama.findViewById(R.id.widget_day_maghrib_progress).getVisibility());
-        Chronometer elapsed = duringIqama.findViewById(R.id.widget_day_asr_iqama);
+        Chronometer elapsed = duringIqama.findViewById(R.id.widget_day_asr_countdown);
         assertEquals(View.VISIBLE, elapsed.getVisibility());
         assertEquals(iqamaProgress.getParent(), elapsed.getParent());
-        assertEquals(View.GONE, duringIqama.findViewById(R.id.widget_day_countdown).getVisibility());
+        assertTrue(elapsed.getFormat().contains("%s"));
         assertTrue(elapsed.isCountDown());
         assertEquals(1_200_000, elapsed.getBase() - SystemClock.elapsedRealtime(), 2_000);
 
@@ -272,13 +277,20 @@ public class PrayerWidgetTest {
         var after = PrayerStatusWindow.forWidget(settings, iqama);
         assertEquals(PrayerEngine.Prayer.MAGHRIB, after.slot.prayer);
         assertFalse(after.iqama);
-        View afterIqama = PrayerDayWidget.render(context, settings, iqama, 124, 120, 711).apply(context, null);
+        PrayerDayWidget.render(context, settings, adhan, 124, 120, 711).reapply(context, widget);
+        assertTrue(asr.getFormat().contains("%s"));
+        PrayerDayWidget.render(context, settings, adhan.minusSeconds(900), 124, 120, 711).reapply(context, widget);
+        assertEquals(null, asr.getFormat());
+        PrayerDayWidget.render(context, settings, iqama, 124, 120, 711).reapply(context, widget);
+        View afterIqama = widget;
         assertFalse(highlighted(afterIqama, R.id.widget_day_asr));
         assertTrue(highlighted(afterIqama, R.id.widget_day_maghrib));
         assertEquals(View.INVISIBLE, afterIqama.findViewById(R.id.widget_day_asr_progress).getVisibility());
         assertEquals(View.VISIBLE, afterIqama.findViewById(R.id.widget_day_maghrib_progress).getVisibility());
-        assertEquals(View.GONE, afterIqama.findViewById(R.id.widget_day_asr_iqama).getVisibility());
-        Chronometer nextElapsed = afterIqama.findViewById(R.id.widget_day_countdown);
+        assertEquals(View.GONE, afterIqama.findViewById(R.id.widget_day_asr_countdown).getVisibility());
+        Chronometer nextElapsed = afterIqama.findViewById(R.id.widget_day_maghrib_countdown);
+        assertEquals(View.VISIBLE, nextElapsed.getVisibility());
+        assertEquals(afterIqama.findViewById(R.id.widget_day_maghrib_progress).getParent(), nextElapsed.getParent());
         assertEquals(java.time.Duration.between(iqama, after.until).toMillis(),
                 nextElapsed.getBase() - SystemClock.elapsedRealtime(), 2_000);
 

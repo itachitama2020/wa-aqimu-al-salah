@@ -11,7 +11,7 @@ import java.util.Locale;
 record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
                               CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor,
                               int prayerTimeSize, int prayerNameSize, MonthFormat gregorianMonthFormat,
-                              MonthFormat hijriMonthFormat, TapAction tapAction) {
+                              MonthFormat hijriMonthFormat, TapAction tapAction, FontWeights fontWeights) {
     private static final String STORE = "prayer_day_widgets";
     private static final String PALETTE = "palette";
     private static final String FONT_SIZE = "font_size";
@@ -34,6 +34,10 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     private static final String GREGORIAN_MONTH = "gregorian_month";
     private static final String HIJRI_MONTH = "hijri_month";
     private static final String TAP_ACTION = "tap_action";
+    private static final String PRAYER_NAMES_BOLD = "prayer_names_bold";
+    private static final String PRAYER_TIMES_BOLD = "prayer_times_bold";
+    private static final String HIJRI_BOLD = "hijri_bold";
+    private static final String GREGORIAN_BOLD = "gregorian_bold";
     private static final DateTimeFormatter NUMERIC_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
     static final int MAX_TITLE_LENGTH = 40;
     static final int MAX_OPACITY = 100;
@@ -107,6 +111,10 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
 
     record Appearance(int background, int title, int text, int secondary, int accent, boolean light) {}
 
+    record FontWeights(boolean names, boolean times, boolean hijri, boolean gregorian) {
+        static final FontWeights DEFAULT = new FontWeights(true, false, true, false);
+    }
+
     PrayerDayWidgetOptions {
         customTitle = normalizeTitle(customTitle);
         transparency = Math.max(0, Math.min(MAX_OPACITY, transparency));
@@ -127,6 +135,14 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
                            CalendarDisplay hijri, CalendarDisplay gregorian, int transparency) {
         this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, palette.background);
+    }
+
+    PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
+                           CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor,
+                           int prayerTimeSize, int prayerNameSize, MonthFormat gregorianMonthFormat,
+                           MonthFormat hijriMonthFormat, TapAction tapAction) {
+        this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, baseColor, prayerTimeSize,
+                prayerNameSize, gregorianMonthFormat, hijriMonthFormat, tapAction, FontWeights.DEFAULT);
     }
 
     PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
@@ -160,7 +176,11 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 AppSettings.readEnum(usedGregorianName ? MonthFormat.NAME : MonthFormat.NUMBER,
                         values.getString(key(widgetId, GREGORIAN_MONTH), "")),
                 AppSettings.readEnum(MonthFormat.NUMBER, values.getString(key(widgetId, HIJRI_MONTH), "")),
-                AppSettings.readEnum(TapAction.SETTINGS, values.getString(key(widgetId, TAP_ACTION), "")));
+                AppSettings.readEnum(TapAction.SETTINGS, values.getString(key(widgetId, TAP_ACTION), "")),
+                new FontWeights(values.getBoolean(key(widgetId, PRAYER_NAMES_BOLD), FontWeights.DEFAULT.names()),
+                        values.getBoolean(key(widgetId, PRAYER_TIMES_BOLD), FontWeights.DEFAULT.times()),
+                        values.getBoolean(key(widgetId, HIJRI_BOLD), FontWeights.DEFAULT.hijri()),
+                        values.getBoolean(key(widgetId, GREGORIAN_BOLD), FontWeights.DEFAULT.gregorian())));
     }
 
     void save(Context context, int widgetId) {
@@ -182,6 +202,10 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 .putString(key(widgetId, GREGORIAN_MONTH), gregorianMonthFormat.name())
                 .putString(key(widgetId, HIJRI_MONTH), hijriMonthFormat.name())
                 .putString(key(widgetId, TAP_ACTION), tapAction.name())
+                .putBoolean(key(widgetId, PRAYER_NAMES_BOLD), fontWeights.names())
+                .putBoolean(key(widgetId, PRAYER_TIMES_BOLD), fontWeights.times())
+                .putBoolean(key(widgetId, HIJRI_BOLD), fontWeights.hijri())
+                .putBoolean(key(widgetId, GREGORIAN_BOLD), fontWeights.gregorian())
                 .apply();
     }
 
@@ -208,6 +232,10 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 .remove(key(widgetId, GREGORIAN_MONTH))
                 .remove(key(widgetId, HIJRI_MONTH))
                 .remove(key(widgetId, TAP_ACTION))
+                .remove(key(widgetId, PRAYER_NAMES_BOLD))
+                .remove(key(widgetId, PRAYER_TIMES_BOLD))
+                .remove(key(widgetId, HIJRI_BOLD))
+                .remove(key(widgetId, GREGORIAN_BOLD))
                 .apply();
     }
 
