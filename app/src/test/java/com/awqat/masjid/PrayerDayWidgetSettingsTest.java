@@ -190,6 +190,8 @@ public class PrayerDayWidgetSettingsTest {
                 assertTrue(field.isShown());
                 assertTrue(slider.isShown());
                 assertTrue(field.isEnabled());
+                assertEquals(1, field.getPaddingTop());
+                assertEquals(1, field.getPaddingBottom());
                 assertEquals(View.LAYOUT_DIRECTION_RTL, slider.getLayoutDirection());
                 assertEquals(1, slider.getMin());
                 assertEquals(100, slider.getMax());

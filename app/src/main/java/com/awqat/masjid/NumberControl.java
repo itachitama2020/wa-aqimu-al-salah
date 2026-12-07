@@ -70,7 +70,7 @@ final class NumberControl extends LinearLayout {
         field.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         field.setFontFeatureSettings("tnum");
         field.setContentDescription(label);
-        ui.field(field, true);
+        ui.field(field);
 
         int target = ui.dp(TOUCH_TARGET_DP);
         minus = ui.button("−", false, () -> step(-1));

@@ -237,7 +237,7 @@ final class ReminderEditor {
         field.setContentDescription(label);
         field.setText(draft.getString("title", ""));
         field.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        ui.field(field, false);
+        ui.field(field);
         watch(field, "title");
         return field;
     }
@@ -262,7 +262,7 @@ final class ReminderEditor {
         count.setRawInputType(InputType.TYPE_CLASS_NUMBER);
         count.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
         count.setContentDescription(label);
-        ui.field(count, true);
+        ui.field(count);
         String current = draft.getString("count", "");
         count.setText(UNLIMITED.equals(current) ? "" : current);
         watch(count, "count");

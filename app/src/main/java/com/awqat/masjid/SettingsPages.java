@@ -2050,7 +2050,7 @@ final class SettingsPages {
         view.setTextSize(numeric ? 19 : 15);
         view.setTextColor(INK);
         view.setHintTextColor(SUB);
-        ui.field(view, numeric);
+        ui.field(view);
         return view;
     }
 

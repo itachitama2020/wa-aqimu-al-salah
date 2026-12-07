@@ -244,12 +244,14 @@ final class Ui {
         action(button, selected ? SOFT : Color.TRANSPARENT, 10, run);
     }
 
-    void field(TextView field, boolean numeric) {
+    void field(TextView field) {
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_focused}, bordered(PAPER, CONTROL_RADIUS_DP, ACCENT, 2));
         states.addState(new int[]{}, bordered(silver(false), CONTROL_RADIUS_DP, silver(true), 1));
         field.setBackground(states);
-        field.setPaddingRelative(dp(numeric ? 7 : 12), dp(7), dp(numeric ? 7 : 12), dp(7));
+        int inset = context.getResources().getDimensionPixelSize(R.dimen.text_field_inset);
+        field.setIncludeFontPadding(false);
+        field.setPaddingRelative(inset, inset, inset, inset);
         field.setMinHeight(dp(TOUCH_TARGET_DP));
     }
 

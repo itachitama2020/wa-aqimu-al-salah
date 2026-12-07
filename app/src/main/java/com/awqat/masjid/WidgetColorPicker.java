@@ -73,12 +73,12 @@ final class WidgetColorPicker extends LinearLayout {
         code.setContentDescription(context.getString(R.string.widget_day_hex));
         code.setTextColor(Ui.INK);
         code.setTextSize(16);
-        ui.field(code, false);
+        ui.field(code);
         code.setText(hex(color));
         code.setVisibility(GONE);
         codeReadout = ui.number(hex(color), 16, Ui.INK);
         codeReadout.setGravity(Gravity.CENTER);
-        ui.field(codeReadout, false);
+        ui.field(codeReadout);
         codeReadout.setFocusable(true);
         codeReadout.setOnClickListener(view -> showCodeEditor());
         var label = ui.text(context.getString(R.string.widget_day_hex), 13, Ui.SUB, false);

@@ -3,13 +3,12 @@
     android:id="@+id/widget_root" style="@style/AwqatWidgetContainer"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:paddingStart="6dp" android:paddingEnd="6dp"
-    android:paddingTop="3dp" android:paddingBottom="3dp">
+    android:paddingTop="@dimen/text_field_inset" android:paddingBottom="@dimen/text_field_inset">
 
     <include layout="@layout/prayer_widget_dates" />
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:layout_marginTop="3dp"
-        android:paddingTop="2dp" android:background="@drawable/widget_divider">
+        android:orientation="vertical" android:paddingTop="@dimen/text_field_inset" android:background="@drawable/widget_divider">
         <TextView android:id="@+id/widget_focus_title" style="@style/AwqatWidgetHeaderDate"
             android:textColor="@color/accent_dark" android:textSize="11sp" android:visibility="gone" />
         <TextView android:id="@+id/widget_focus_value" style="@style/AwqatWidgetHeaderDate"

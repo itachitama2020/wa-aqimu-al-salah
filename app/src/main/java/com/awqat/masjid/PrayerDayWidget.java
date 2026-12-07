@@ -80,8 +80,13 @@ public final class PrayerDayWidget extends PrayerWidget {
         boolean stackedIqama = widthDp < IQAMA_SINGLE_LINE_WIDTH_DP;
         TextSizes sizes = sizeText(context, options, hours, hijri, gregorian, widthDp, heightDp, showPrayerGlyphs,
                 window != null, iqama, stackedIqama);
+        float density = context.getResources().getDisplayMetrics().density;
+        int dateHeight = Math.round(Math.min(14, heightDp / 12f) * density);
+        int rowHeight = Math.round(Math.min(18, heightDp / 10f) * density);
         setText(views, R.id.widget_day_hijri, hijri, palette.title(), sizes.lunar);
         setText(views, R.id.widget_day_gregorian, gregorian, palette.secondary(), sizes.solar);
+        views.setInt(R.id.widget_day_hijri, "setMinHeight", dateHeight);
+        views.setInt(R.id.widget_day_gregorian, "setMinHeight", dateHeight);
         views.setViewVisibility(R.id.widget_day_hijri, options.hijri().visible() ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_day_gregorian, options.gregorian().visible() ? View.VISIBLE : View.GONE);
         setText(views, R.id.widget_day_title, options.customTitle(), palette.title(), sizes.title);
@@ -112,6 +117,7 @@ public final class PrayerDayWidget extends PrayerWidget {
             String name = hours.names[index];
             String clock = hours.times[index];
             int foreground = active && backdropOpacity > .5f ? activeText : palette.text();
+            views.setInt(row.view, "setMinimumHeight", rowHeight);
             views.setInt(row.view, "setBackgroundColor", active ? activeTint : Color.TRANSPARENT);
             views.setViewVisibility(row.icon, showPrayerGlyphs ? View.VISIBLE : View.GONE);
             if (showPrayerGlyphs) views.setImageViewBitmap(row.icon, icon(ui, row.glyph, active ? activeText : palette.secondary()));

@@ -626,7 +626,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         customTitle.setHint(getString(R.string.widget_day_custom_title_hint));
         customTitle.setTextSize(15);
         customTitle.setText(title);
-        ui.field(customTitle, false);
+        ui.field(customTitle);
         TextView titleLabel = ui.text(getString(R.string.widget_day_custom_title), 13, Ui.SUB, true);
         titleLabel.setLabelFor(customTitle.getId());
         ui.pad(titleLabel, 1, 3, 5);
