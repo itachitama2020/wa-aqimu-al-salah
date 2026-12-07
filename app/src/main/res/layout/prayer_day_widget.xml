@@ -30,7 +30,7 @@
                 <ImageView android:id="@+id/widget_day_fajr_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_fajr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_fajr_label" style="@style/AwqatDayWidgetName" />
-                <FrameLayout style="@style/AwqatDayWidgetRowGap" />
+                <ImageView android:id="@+id/widget_day_fajr_progress" style="@style/AwqatDayWidgetProgress" />
                 <TextView android:id="@+id/widget_day_fajr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_sunrise" style="@style/AwqatDayWidgetRow">
@@ -38,35 +38,35 @@
                     android:visibility="invisible" />
                 <ImageView android:id="@+id/widget_day_sunrise_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_sunrise_label" style="@style/AwqatDayWidgetName" />
-                <FrameLayout style="@style/AwqatDayWidgetRowGap" />
+                <ImageView android:id="@+id/widget_day_sunrise_progress" style="@style/AwqatDayWidgetProgress" />
                 <TextView android:id="@+id/widget_day_sunrise_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_dhuhr" style="@style/AwqatDayWidgetRow">
                 <ImageView android:id="@+id/widget_day_dhuhr_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_dhuhr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_dhuhr_label" style="@style/AwqatDayWidgetName" />
-                <FrameLayout style="@style/AwqatDayWidgetRowGap" />
+                <ImageView android:id="@+id/widget_day_dhuhr_progress" style="@style/AwqatDayWidgetProgress" />
                 <TextView android:id="@+id/widget_day_dhuhr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_asr" style="@style/AwqatDayWidgetRow">
                 <ImageView android:id="@+id/widget_day_asr_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_asr_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_asr_label" style="@style/AwqatDayWidgetName" />
-                <FrameLayout style="@style/AwqatDayWidgetRowGap" />
+                <ImageView android:id="@+id/widget_day_asr_progress" style="@style/AwqatDayWidgetProgress" />
                 <TextView android:id="@+id/widget_day_asr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_maghrib" style="@style/AwqatDayWidgetRow">
                 <ImageView android:id="@+id/widget_day_maghrib_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_maghrib_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_maghrib_label" style="@style/AwqatDayWidgetName" />
-                <FrameLayout style="@style/AwqatDayWidgetRowGap" />
+                <ImageView android:id="@+id/widget_day_maghrib_progress" style="@style/AwqatDayWidgetProgress" />
                 <TextView android:id="@+id/widget_day_maghrib_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
             <LinearLayout android:id="@+id/widget_day_isha" style="@style/AwqatDayWidgetRow">
                 <ImageView android:id="@+id/widget_day_isha_quiet_icon" style="@style/AwqatDayWidgetIcon" />
                 <ImageView android:id="@+id/widget_day_isha_icon" style="@style/AwqatDayWidgetIcon" />
                 <TextView android:id="@+id/widget_day_isha_label" style="@style/AwqatDayWidgetName" />
-                <FrameLayout style="@style/AwqatDayWidgetRowGap" />
+                <ImageView android:id="@+id/widget_day_isha_progress" style="@style/AwqatDayWidgetProgress" />
                 <TextView android:id="@+id/widget_day_isha_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
         </LinearLayout>
@@ -74,7 +74,6 @@
         <LinearLayout android:id="@+id/widget_day_status"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="3dp" android:orientation="vertical">
-            <ImageView android:id="@+id/widget_day_progress" style="@style/AwqatDayWidgetProgress" />
             <LinearLayout
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="1dp" android:orientation="horizontal" android:gravity="center">

@@ -27,6 +27,10 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     private static final String PRAYER_NAME_SIZE = "prayer_name_size";
     private static final String HIJRI_TEXT_SIZE = "hijri_text_size";
     private static final String GREGORIAN_TEXT_SIZE = "gregorian_text_size";
+    private static final String PRAYER_TIME_SP = "prayer_time_sp";
+    private static final String PRAYER_NAME_SP = "prayer_name_sp";
+    private static final String HIJRI_SP = "hijri_sp";
+    private static final String GREGORIAN_SP = "gregorian_sp";
     private static final String GREGORIAN_MONTH = "gregorian_month";
     private static final String HIJRI_MONTH = "hijri_month";
     private static final String TAP_ACTION = "tap_action";
@@ -35,7 +39,10 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     static final int MAX_OPACITY = 100;
     static final int MIN_TEXT_SIZE = 1;
     static final int MAX_TEXT_SIZE = 100;
-    static final int DEFAULT_TEXT_SIZE = 50;
+    private static final int DEFAULT_DATE_SP = 13;
+    private static final int DEFAULT_PRAYER_SP = 14;
+    private static final int DEFAULT_CLOCK_SP = 15;
+    private static final int LEGACY_DEFAULT_LEVEL = 50;
 
     enum Palette {
         GOLD(0xFF28262A, 0xFFF3CE83, 0xFFFFF8E9, 0xFFD0C7BE, 0xFFF3CE83),
@@ -58,17 +65,11 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     }
 
     enum FontSize {
-        SMALL(R.string.widget_day_font_small, .9f, 34),
-        DEFAULT(R.string.widget_day_font_default, 1f, DEFAULT_TEXT_SIZE),
-        LARGE(R.string.widget_day_font_large, 1.13f, 69);
+        SMALL(34), DEFAULT(LEGACY_DEFAULT_LEVEL), LARGE(69);
 
-        final int label;
-        final float scale;
         final int level;
 
-        FontSize(int label, float scale, int level) {
-            this.label = label;
-            this.scale = scale;
+        FontSize(int level) {
             this.level = level;
         }
     }
@@ -100,7 +101,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
         }
 
         CalendarDisplay(boolean visible, FontSize size) {
-            this(visible, size, size.level);
+            this(visible, size, legacyTextSize(DEFAULT_DATE_SP, size.level));
         }
     }
 
@@ -131,7 +132,8 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
                            CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor) {
         this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, baseColor,
-                fontSize.level, fontSize.level, MonthFormat.NUMBER, MonthFormat.NUMBER, TapAction.SETTINGS);
+                legacyTextSize(DEFAULT_CLOCK_SP, fontSize.level), legacyTextSize(DEFAULT_PRAYER_SP, fontSize.level),
+                MonthFormat.NUMBER, MonthFormat.NUMBER, TapAction.SETTINGS);
     }
 
     static PrayerDayWidgetOptions load(Context context, int widgetId) {
@@ -148,13 +150,13 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 values.getBoolean(key(widgetId, SHOW_TITLE), false),
                 values.getString(key(widgetId, TITLE), ""),
                 new CalendarDisplay(values.getBoolean(key(widgetId, HIJRI_VISIBLE), true),
-                        lunar, values.getInt(key(widgetId, HIJRI_TEXT_SIZE), lunar.level)),
+                        lunar, readTextSize(values, widgetId, HIJRI_SP, HIJRI_TEXT_SIZE, DEFAULT_DATE_SP, lunar)),
                 new CalendarDisplay(values.getBoolean(key(widgetId, GREGORIAN_VISIBLE), true),
-                        solar, values.getInt(key(widgetId, GREGORIAN_TEXT_SIZE), solar.level)),
+                        solar, readTextSize(values, widgetId, GREGORIAN_SP, GREGORIAN_TEXT_SIZE, DEFAULT_DATE_SP, solar)),
                 values.getInt(key(widgetId, TRANSPARENCY), 0),
                 values.getInt(key(widgetId, BACKGROUND_RGB), palette.background),
-                values.getInt(key(widgetId, PRAYER_TIME_SIZE), font.level),
-                values.getInt(key(widgetId, PRAYER_NAME_SIZE), font.level),
+                readTextSize(values, widgetId, PRAYER_TIME_SP, PRAYER_TIME_SIZE, DEFAULT_CLOCK_SP, font),
+                readTextSize(values, widgetId, PRAYER_NAME_SP, PRAYER_NAME_SIZE, DEFAULT_PRAYER_SP, font),
                 AppSettings.readEnum(usedGregorianName ? MonthFormat.NAME : MonthFormat.NUMBER,
                         values.getString(key(widgetId, GREGORIAN_MONTH), "")),
                 AppSettings.readEnum(MonthFormat.NUMBER, values.getString(key(widgetId, HIJRI_MONTH), "")),
@@ -173,10 +175,10 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 .putString(key(widgetId, GREGORIAN_SIZE), gregorian.size().name())
                 .putInt(key(widgetId, TRANSPARENCY), transparency)
                 .putInt(key(widgetId, BACKGROUND_RGB), baseColor)
-                .putInt(key(widgetId, PRAYER_TIME_SIZE), prayerTimeSize)
-                .putInt(key(widgetId, PRAYER_NAME_SIZE), prayerNameSize)
-                .putInt(key(widgetId, HIJRI_TEXT_SIZE), hijri.textSize())
-                .putInt(key(widgetId, GREGORIAN_TEXT_SIZE), gregorian.textSize())
+                .putInt(key(widgetId, PRAYER_TIME_SP), prayerTimeSize)
+                .putInt(key(widgetId, PRAYER_NAME_SP), prayerNameSize)
+                .putInt(key(widgetId, HIJRI_SP), hijri.textSize())
+                .putInt(key(widgetId, GREGORIAN_SP), gregorian.textSize())
                 .putString(key(widgetId, GREGORIAN_MONTH), gregorianMonthFormat.name())
                 .putString(key(widgetId, HIJRI_MONTH), hijriMonthFormat.name())
                 .putString(key(widgetId, TAP_ACTION), tapAction.name())
@@ -199,6 +201,10 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 .remove(key(widgetId, PRAYER_NAME_SIZE))
                 .remove(key(widgetId, HIJRI_TEXT_SIZE))
                 .remove(key(widgetId, GREGORIAN_TEXT_SIZE))
+                .remove(key(widgetId, PRAYER_TIME_SP))
+                .remove(key(widgetId, PRAYER_NAME_SP))
+                .remove(key(widgetId, HIJRI_SP))
+                .remove(key(widgetId, GREGORIAN_SP))
                 .remove(key(widgetId, GREGORIAN_MONTH))
                 .remove(key(widgetId, HIJRI_MONTH))
                 .remove(key(widgetId, TAP_ACTION))
@@ -213,9 +219,16 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
         return Math.max(MIN_TEXT_SIZE, Math.min(MAX_TEXT_SIZE, value));
     }
 
-    static float textScale(int value) {
-        return value < DEFAULT_TEXT_SIZE ? 1f + (value - DEFAULT_TEXT_SIZE) * (.3f / 49)
-                : 1f + (value - DEFAULT_TEXT_SIZE) * (.35f / 50);
+    private static int readTextSize(SharedPreferences values, int widgetId, String spKey, String levelKey,
+                                    int baseSp, FontSize fallback) {
+        int level = values.getInt(key(widgetId, levelKey), fallback.level);
+        return values.getInt(key(widgetId, spKey), legacyTextSize(baseSp, level));
+    }
+
+    private static int legacyTextSize(int baseSp, int level) {
+        int offset = Math.max(1, Math.min(100, level)) - LEGACY_DEFAULT_LEVEL;
+        float scale = 1f + offset * (offset < 0 ? .3f / 49 : .35f / 50);
+        return Math.round(baseSp * scale);
     }
 
     String gregorianLabel(AppSettings settings, LocalDate date) {

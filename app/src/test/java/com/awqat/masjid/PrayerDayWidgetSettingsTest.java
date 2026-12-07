@@ -174,7 +174,7 @@ public class PrayerDayWidgetSettingsTest {
         assertEquals(TapAction.SETTINGS, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).tapAction());
     }
 
-    @Test public void everyFontSliderIsVisibleWithoutDisclosureAndGrowsToTheRightInArabic() {
+    @Test public void everyFontSliderIsVisibleWithoutDisclosureAndGrowsToTheLeftInArabic() {
         Context app = RuntimeEnvironment.getApplication();
         bindWidget(app, WIDGET);
         try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, open(app, WIDGET)).setup()) {
@@ -190,10 +190,10 @@ public class PrayerDayWidgetSettingsTest {
                 assertTrue(field.isShown());
                 assertTrue(slider.isShown());
                 assertTrue(field.isEnabled());
-                assertEquals(View.LAYOUT_DIRECTION_LTR, slider.getLayoutDirection());
+                assertEquals(View.LAYOUT_DIRECTION_RTL, slider.getLayoutDirection());
                 assertEquals(1, slider.getMin());
                 assertEquals(100, slider.getMax());
-                assertTrue(touchProgress(slider, .85f) > touchProgress(slider, .15f));
+                assertTrue(touchProgress(slider, .15f) > touchProgress(slider, .85f));
                 assertEquals(slider.getProgress(), Integer.parseInt(DisplayFormat.asciiNumber(field.getText().toString())));
                 int beforeStep = slider.getProgress();
                 stepButton(activity, label, R.string.number_control_increase).performClick();
@@ -202,10 +202,10 @@ public class PrayerDayWidgetSettingsTest {
                 assertEquals(beforeStep, slider.getProgress());
             }
             SeekBar opacity = sizeSlider(activity, R.string.widget_day_opacity);
-            assertEquals(View.LAYOUT_DIRECTION_LTR, opacity.getLayoutDirection());
-            assertEquals(100, touchProgress(opacity, 1));
+            assertEquals(View.LAYOUT_DIRECTION_RTL, opacity.getLayoutDirection());
+            assertEquals(100, touchProgress(opacity, 0));
             assertFalse(stepButton(activity, R.string.widget_day_opacity, R.string.number_control_increase).isEnabled());
-            assertEquals(0, touchProgress(opacity, 0));
+            assertEquals(0, touchProgress(opacity, 1));
             assertFalse(stepButton(activity, R.string.widget_day_opacity, R.string.number_control_decrease).isEnabled());
             control(activity, R.string.settings_save).performClick();
         }
@@ -229,15 +229,20 @@ public class PrayerDayWidgetSettingsTest {
         Context app = RuntimeEnvironment.getApplication();
         app.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
                 .putBoolean("widgetGregorianMonthName", true).commit();
-        app.getSharedPreferences("prayer_day_widgets", Context.MODE_PRIVATE).edit()
-                .putString(WIDGET + ".font_size", "LARGE").putString(WIDGET + ".hijri_size", "SMALL").commit();
+        var stored = app.getSharedPreferences("prayer_day_widgets", Context.MODE_PRIVATE);
+        stored.edit().putString(WIDGET + ".font_size", "LARGE").putString(WIDGET + ".hijri_size", "SMALL")
+                .putInt(WIDGET + ".prayer_time_size", 1).putInt(WIDGET + ".gregorian_text_size", 100).commit();
         var old = PrayerDayWidgetOptions.load(app, WIDGET);
-        assertEquals(FontSize.LARGE.level, old.prayerNameSize());
-        assertEquals(FontSize.LARGE.level, old.prayerTimeSize());
-        assertEquals(FontSize.SMALL.level, old.hijri().textSize());
+        assertEquals(16, old.prayerNameSize());
+        assertEquals(11, old.prayerTimeSize());
+        assertEquals(12, old.hijri().textSize());
+        assertEquals(18, old.gregorian().textSize());
         assertEquals(MonthFormat.NAME, old.gregorianMonthFormat());
         assertEquals(MonthFormat.NAME, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).gregorianMonthFormat());
         assertEquals(MonthFormat.NUMBER, old.hijriMonthFormat());
+        old.save(app, WIDGET);
+        stored.edit().putInt(WIDGET + ".prayer_time_size", 100).commit();
+        assertEquals(old, PrayerDayWidgetOptions.load(app, WIDGET));
     }
 
     @Test public void cancelKeepsSavedDateChoicesAndDeletingWidgetRestoresDefaults() {

@@ -16,7 +16,7 @@ final class PrayerProgressBar {
         return window.phase == PrayerStatusWindow.RED ? red : (int) COLORS.evaluate(window.yellowAmount, green, yellow);
     }
 
-    static Bitmap render(int progress, int color, int track, boolean rightToLeft) {
+    static Bitmap remaining(int progress, int color, int track) {
         Bitmap bar = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bar);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -25,8 +25,8 @@ final class PrayerProgressBar {
         canvas.drawRoundRect(0, 0, WIDTH, HEIGHT, radius, radius, paint);
         paint.setColor(color);
         float width = (float) WIDTH * progress / PrayerStatusWindow.MAX_PROGRESS;
-        float start = rightToLeft ? WIDTH - width : 0;
-        canvas.drawRoundRect(start, 0, start + width, HEIGHT, radius, radius, paint);
+        // Remove the elapsed portion from the physical right edge in every language.
+        canvas.drawRoundRect(0, 0, width, HEIGHT, radius, radius, paint);
         return bar;
     }
 }

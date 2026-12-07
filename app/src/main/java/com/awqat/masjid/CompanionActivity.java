@@ -566,6 +566,8 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
 
     private ProgressBar progressBar(int max) {
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        bar.setScaleX(-1f);
         bar.setMax(max);
         bar.setProgressTintList(ColorStateList.valueOf(accent));
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.LINE));

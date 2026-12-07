@@ -55,7 +55,7 @@ final class NumberControl extends LinearLayout {
             addView(title);
         }
         LinearLayout controls = ui.row();
-        controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        controls.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         addView(controls, new LayoutParams(MATCH, WRAP));
 
         field = new EditText(context);
@@ -86,7 +86,7 @@ final class NumberControl extends LinearLayout {
         controls.addView(plus, new LayoutParams(target, WRAP));
 
         slider = new SeekBar(context);
-        slider.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        slider.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         slider.setMax(maximum);
         slider.setMin(minimum);
         slider.setKeyProgressIncrement(1);
@@ -106,13 +106,13 @@ final class NumberControl extends LinearLayout {
 
     private void addBounds(Ui ui) {
         LinearLayout bounds = ui.row();
-        bounds.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        bounds.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         int labelInset = ui.dp(12);
         bounds.setPadding(labelInset, 0, labelInset, 0);
         lowerBound = ui.number(format(minimum), 12, SUB);
         upperBound = ui.number(format(maximum), 12, SUB);
-        lowerBound.setGravity(Gravity.LEFT);
-        upperBound.setGravity(Gravity.RIGHT);
+        lowerBound.setGravity(Gravity.RIGHT);
+        upperBound.setGravity(Gravity.LEFT);
         ui.weighted(bounds, lowerBound);
         ui.weighted(bounds, upperBound);
         bounds.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);

@@ -221,7 +221,7 @@ final class PrayerNotifications {
     private static Bitmap progressBar(Context context, PrayerStatusWindow window) {
         int color = PrayerProgressBar.color(window, context.getColor(R.color.status_bar_green),
                 context.getColor(R.color.status_bar_yellow), context.getColor(R.color.status_bar_red));
-        return PrayerProgressBar.render(window.progress, color, context.getColor(R.color.status_bar_track), !L10n.english());
+        return PrayerProgressBar.remaining(window.progress, color, context.getColor(R.color.status_bar_track));
     }
 
     static PendingIntent openApp(Context context) {

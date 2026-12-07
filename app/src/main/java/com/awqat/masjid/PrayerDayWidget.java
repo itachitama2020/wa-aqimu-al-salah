@@ -12,6 +12,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.View;
@@ -24,37 +25,39 @@ import java.time.ZonedDateTime;
 import java.util.Map;
 
 public final class PrayerDayWidget extends PrayerWidget {
-    private record Row(PrayerEngine.Prayer prayer, int view, int icon, int quietIcon, int label, int time,
+    private record Row(PrayerEngine.Prayer prayer, int view, int icon, int quietIcon, int label, int time, int progress,
                        String glyph) {}
 
     private record Hours(String[] names, String[] times) {}
 
     private record TextSizes(float prayer, float clock, float lunar, float solar, float title, float status) {}
+    record RowSizes(float prayer, float clock) {}
 
     private static final Row[] ROWS = {
             new Row(PrayerEngine.Prayer.FAJR, R.id.widget_day_fajr, R.id.widget_day_fajr_icon,
                     R.id.widget_day_fajr_quiet_icon, R.id.widget_day_fajr_label,
-                    R.id.widget_day_fajr_time, "sunrise"),
+                    R.id.widget_day_fajr_time, R.id.widget_day_fajr_progress, "sunrise"),
             new Row(PrayerEngine.Prayer.SUNRISE, R.id.widget_day_sunrise, R.id.widget_day_sunrise_icon,
                     0, R.id.widget_day_sunrise_label,
-                    R.id.widget_day_sunrise_time, "sunrise"),
+                    R.id.widget_day_sunrise_time, R.id.widget_day_sunrise_progress, "sunrise"),
             new Row(PrayerEngine.Prayer.DHUHR, R.id.widget_day_dhuhr, R.id.widget_day_dhuhr_icon,
                     R.id.widget_day_dhuhr_quiet_icon, R.id.widget_day_dhuhr_label,
-                    R.id.widget_day_dhuhr_time, "sun"),
+                    R.id.widget_day_dhuhr_time, R.id.widget_day_dhuhr_progress, "sun"),
             new Row(PrayerEngine.Prayer.ASR, R.id.widget_day_asr, R.id.widget_day_asr_icon,
                     R.id.widget_day_asr_quiet_icon, R.id.widget_day_asr_label,
-                    R.id.widget_day_asr_time, "sun"),
+                    R.id.widget_day_asr_time, R.id.widget_day_asr_progress, "sun"),
             new Row(PrayerEngine.Prayer.MAGHRIB, R.id.widget_day_maghrib, R.id.widget_day_maghrib_icon,
                     R.id.widget_day_maghrib_quiet_icon, R.id.widget_day_maghrib_label,
-                    R.id.widget_day_maghrib_time, "sunset"),
+                    R.id.widget_day_maghrib_time, R.id.widget_day_maghrib_progress, "sunset"),
             new Row(PrayerEngine.Prayer.ISHA, R.id.widget_day_isha, R.id.widget_day_isha_icon,
                     R.id.widget_day_isha_quiet_icon, R.id.widget_day_isha_label,
-                    R.id.widget_day_isha_time, "moon")
+                    R.id.widget_day_isha_time, R.id.widget_day_isha_progress, "moon")
     };
     private static final int BACKGROUND_PIXELS = 112;
     private static final int CORNER_RADIUS_DP = 21;
     private static final int ICON_DP = 14;
     private static final int PRAYER_GLYPH_MIN_WIDTH_DP = 178;
+    private static final int MIN_PROGRESS_WIDTH_DP = 14;
 
     static RemoteViews render(Context context, AppSettings settings, Instant now, int widthDp, int heightDp,
                               int widgetId) {
@@ -71,7 +74,8 @@ public final class PrayerDayWidget extends PrayerWidget {
         views.setImageViewBitmap(R.id.widget_day_background, background(options.backgroundColor(), widthDp, heightDp));
 
         boolean showPrayerGlyphs = widthDp >= PRAYER_GLYPH_MIN_WIDTH_DP;
-        TextSizes sizes = sizeText(context, options, hours, hijri, gregorian, widthDp, heightDp, showPrayerGlyphs);
+        TextSizes sizes = sizeText(context, options, hours, hijri, gregorian, widthDp, heightDp, showPrayerGlyphs,
+                window != null);
         setText(views, R.id.widget_day_hijri, hijri, palette.title(), sizes.lunar);
         setText(views, R.id.widget_day_gregorian, gregorian, palette.secondary(), sizes.solar);
         views.setViewVisibility(R.id.widget_day_hijri, options.hijri().visible() ? View.VISIBLE : View.GONE);
@@ -91,7 +95,11 @@ public final class PrayerDayWidget extends PrayerWidget {
         Bitmap quiet = silenceIcon(context, ui, true, light, palette.background(), activeBackground);
         Bitmap audible = silenceIcon(context, ui, false, light, palette.background(), activeBackground);
         int activeText = legacy ? palette.accent() : PrayerDayWidgetOptions.accessibleText(activeBackground, palette.accent());
-        Paint clockPaint = textPaint(context, sizes.clock, false, true);
+        int clockWidth = (int) Math.ceil(maxWidth(textPaint(context, sizes.clock, false, true), hours.times)) + ui.dp(3);
+        Context colors = progressColors(context, light);
+        int progressColor = window == null ? 0 : PrayerProgressBar.color(window, colors.getColor(R.color.status_bar_green),
+                colors.getColor(R.color.status_bar_yellow), colors.getColor(R.color.status_bar_red));
+        int track = colors.getColor(R.color.status_bar_track);
         for (int index = 0; index < ROWS.length; index++) {
             Row row = ROWS[index];
             boolean active = window != null && window.slot.prayer == row.prayer;
@@ -103,7 +111,9 @@ public final class PrayerDayWidget extends PrayerWidget {
             if (showPrayerGlyphs) views.setImageViewBitmap(row.icon, icon(ui, row.glyph, active ? activeText : palette.secondary()));
             setText(views, row.label, name, foreground, sizes.prayer);
             setText(views, row.time, clock, foreground, sizes.clock);
-            views.setInt(row.time, "setMinWidth", (int) Math.ceil(clockPaint.measureText(clock)) + ui.dp(3));
+            views.setInt(row.time, "setMinWidth", clockWidth);
+            views.setViewVisibility(row.progress, active ? View.VISIBLE : View.INVISIBLE);
+            if (active) views.setImageViewBitmap(row.progress, PrayerProgressBar.remaining(window.progress, progressColor, track));
             String spoken = name + " " + clock;
             if (active) {
                 if (window.iqama) {
@@ -118,7 +128,7 @@ public final class PrayerDayWidget extends PrayerWidget {
             views.setContentDescription(row.view, spoken);
         }
 
-        renderStatus(context, labels, views, window, now, palette, legacy, sizes.status);
+        renderStatus(labels, views, window, now, palette, progressColor, sizes.status);
         views.setOnClickPendingIntent(R.id.widget_day_root, options.tapAction() == PrayerDayWidgetOptions.TapAction.NONE
                 ? null : settingsLink(context, widgetId));
         return views;
@@ -146,40 +156,72 @@ public final class PrayerDayWidget extends PrayerWidget {
     }
 
     private static TextSizes sizeText(Context context, PrayerDayWidgetOptions options, Hours hours, String hijri,
-                                      String gregorian, int widthDp, int heightDp, boolean showPrayerGlyphs) {
+                                      String gregorian, int widthDp, int heightDp, boolean showPrayerGlyphs,
+                                      boolean showsStatus) {
         boolean compact = widthDp < 200 || heightDp < 200;
-        boolean midsize = !compact && (widthDp < 250 || heightDp < 260);
-        float dateBase = compact ? 10 : midsize ? 11 : 13;
-        float prayer = (compact ? 11 : midsize ? 12 : 14) * PrayerDayWidgetOptions.textScale(options.prayerNameSize());
-        float clock = (compact ? 11 : midsize ? 12 : 15) * PrayerDayWidgetOptions.textScale(options.prayerTimeSize());
-        float lunar = dateBase * PrayerDayWidgetOptions.textScale(options.hijri().textSize());
-        float solar = dateBase * PrayerDayWidgetOptions.textScale(options.gregorian().textSize());
+        float prayer = options.prayerNameSize();
+        float clock = options.prayerTimeSize();
+        float lunar = options.hijri().textSize();
+        float solar = options.gregorian().textSize();
         float title = compact ? 11 : 15;
-        float status = compact ? 11 : 13;
+        float status = compact ? 10 : 13;
         float density = context.getResources().getDisplayMetrics().density;
-        float rowWidth = maxWidth(textPaint(context, prayer, true, false), hours.names)
-                + maxWidth(textPaint(context, clock, false, true), hours.times);
         float contentWidth = (widthDp - 16) * density;
-        float fixedRowWidth = (27 + (showPrayerGlyphs ? 18 : 0)) * density;
-        float rowFit = Math.min(1, Math.max(1, contentWidth - fixedRowWidth) / rowWidth);
-        prayer *= rowFit;
-        clock *= rowFit;
-        lunar *= Math.min(1, contentWidth / textPaint(context, lunar, true, false).measureText(hijri));
-        solar *= Math.min(1, contentWidth / textPaint(context, solar, false, false).measureText(gregorian));
+        float fixedRowWidth = (27 + MIN_PROGRESS_WIDTH_DP + (showPrayerGlyphs ? 18 : 0)) * density;
+        RowSizes row = fitRow(context, prayer, clock, maxWidth(textPaint(context, prayer, true, false), hours.names),
+                maxWidth(textPaint(context, clock, false, true), hours.times), Math.max(1, contentWidth - fixedRowWidth));
+        lunar = scaleText(context, lunar, contentWidth / textPaint(context, lunar, true, false).measureText(hijri));
+        solar = scaleText(context, solar, contentWidth / textPaint(context, solar, false, false).measureText(gregorian));
+        float availableHeight = Math.max(1, heightDp - 17) * density;
+        int headerRows = (options.hijri().visible() ? 1 : 0) + (options.gregorian().visible() ? 1 : 0)
+                + (options.hasVisibleTitle() ? 1 : 0);
+        float headerLimit = availableHeight * .37f / Math.max(1, headerRows);
+        if (heightDp < 150) {
+            // At minimum launcher height, decorative headings cannot take space from the six prayer rows.
+            headerLimit = Math.min(headerLimit, 12.5f * density);
+            status = fitLine(context, status, 13 * density);
+        }
+        lunar = fitLine(context, lunar, headerLimit);
+        solar = fitLine(context, solar, headerLimit);
+        title = fitLine(context, title, headerLimit);
         if (options.hijri().visible() && options.gregorian().visible()
                 && options.hijri().textSize() == options.gregorian().textSize()) {
             lunar = Math.min(lunar, solar);
             solar = lunar;
         }
 
-        float totalText = ROWS.length * Math.max(sp(context, prayer), sp(context, clock)) + sp(context, status);
-        if (options.hijri().visible()) totalText += sp(context, lunar);
-        if (options.gregorian().visible()) totalText += sp(context, solar);
-        if (options.hasVisibleTitle()) totalText += sp(context, title);
-        // Account for line metrics and the fixed header and progress margins.
-        float heightFit = Math.min(1, Math.max(1, heightDp - 23) * density / (totalText * 1.18f));
-        return new TextSizes(prayer * heightFit, clock * heightFit, lunar * heightFit, solar * heightFit,
-                title * heightFit, status * heightFit);
+        if (options.hijri().visible()) availableHeight -= lineHeight(context, lunar);
+        if (options.gregorian().visible()) availableHeight -= lineHeight(context, solar);
+        if (options.hasVisibleTitle()) availableHeight -= lineHeight(context, title);
+        if (showsStatus) availableHeight -= lineHeight(context, status);
+        float rowHeight = Math.max(1, availableHeight / ROWS.length);
+        return new TextSizes(fitLine(context, row.prayer, rowHeight), fitLine(context, row.clock, rowHeight), lunar, solar,
+                title, status);
+    }
+
+    static RowSizes fitRow(Context context, float prayer, float clock, float nameWidth, float clockWidth, float budget) {
+        // Each value gets a column. A long name can use spare clock width without shrinking a clock that already fits.
+        float nameBudget = Math.max(budget * .46f, budget - clockWidth);
+        float clockBudget = Math.max(budget * .54f, budget - nameWidth);
+        return new RowSizes(scaleText(context, prayer, nameBudget / nameWidth),
+                scaleText(context, clock, clockBudget / clockWidth));
+    }
+
+    private static float fitLine(Context context, float size, float availablePixels) {
+        return scaleText(context, size, availablePixels / lineHeight(context, size));
+    }
+
+    static float scaleText(Context context, float size, float factor) {
+        if (factor >= 1) return size;
+        if (Build.VERSION.SDK_INT >= 34) {
+            return TypedValue.deriveDimension(TypedValue.COMPLEX_UNIT_SP, sp(context, size) * factor,
+                    context.getResources().getDisplayMetrics());
+        }
+        return size * factor;
+    }
+
+    private static float lineHeight(Context context, float size) {
+        return (float) Math.ceil(sp(context, size) * 1.2f);
     }
 
     private static float maxWidth(Paint paint, String[] texts) {
@@ -196,24 +238,19 @@ public final class PrayerDayWidget extends PrayerWidget {
         return paint;
     }
 
-    private static float sp(Context context, float size) {
+    static float sp(Context context, float size) {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, context.getResources().getDisplayMetrics());
     }
 
-    private static void renderStatus(Context context, Context labels, RemoteViews views, PrayerStatusWindow window,
-                                     Instant now, PrayerDayWidgetOptions.Appearance palette, boolean legacy, float size) {
+    private static void renderStatus(Context labels, RemoteViews views, PrayerStatusWindow window, Instant now,
+                                     PrayerDayWidgetOptions.Appearance palette, int progressColor, float size) {
         views.setViewVisibility(R.id.widget_day_status, window == null ? View.GONE : View.VISIBLE);
         if (window == null) {
             views.setChronometer(R.id.widget_day_countdown, SystemClock.elapsedRealtime(), null, false);
             return;
         }
-        boolean light = palette.light();
-        int color = phaseColor(context, window, light);
-        int track = legacy ? PrayerDayWidgetOptions.blend(palette.background(), palette.secondary(), light ? 16 : 12)
-                : (light ? 0xFFF3F1EE : 0xFF262529);
-        views.setImageViewBitmap(R.id.widget_day_progress, PrayerProgressBar.render(window.progress, color, track, false));
         views.setViewVisibility(R.id.widget_day_phase, window.iqama ? View.VISIBLE : View.GONE);
-        int timerColor = window.iqama ? PrayerDayWidgetOptions.accessibleText(palette.background(), color) : palette.text();
+        int timerColor = window.iqama ? PrayerDayWidgetOptions.accessibleText(palette.background(), progressColor) : palette.text();
         setText(views, R.id.widget_day_phase, labels.getString(R.string.widget_day_phase_iqama), timerColor, size);
         views.setTextColor(R.id.widget_day_countdown, timerColor);
         views.setTextViewTextSize(R.id.widget_day_countdown, TypedValue.COMPLEX_UNIT_SP, size);
@@ -272,13 +309,11 @@ public final class PrayerDayWidget extends PrayerWidget {
         return bitmap;
     }
 
-    private static int phaseColor(Context context, PrayerStatusWindow window, boolean light) {
+    static Context progressColors(Context context, boolean light) {
         Configuration config = new Configuration(context.getResources().getConfiguration());
         config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
                 | (light ? Configuration.UI_MODE_NIGHT_NO : Configuration.UI_MODE_NIGHT_YES);
-        Context colors = context.createConfigurationContext(config);
-        return PrayerProgressBar.color(window, colors.getColor(R.color.status_bar_green),
-                colors.getColor(R.color.status_bar_yellow), colors.getColor(R.color.status_bar_red));
+        return context.createConfigurationContext(config);
     }
 
 }

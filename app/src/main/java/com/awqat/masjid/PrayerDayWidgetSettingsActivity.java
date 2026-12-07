@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -19,6 +20,7 @@ import android.view.WindowManager;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -53,7 +55,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     private static final String OPACITY_CURSOR_START = "preview_opacity_cursor_start";
     private static final String OPACITY_CURSOR_END = "preview_opacity_cursor_end";
     private static final String VISIBLE = "visible";
-    private static final String SIZE = "size";
+    private static final String SIZE = "size_sp";
     private static final String INPUT = "input";
     private static final String CURSOR_START = "cursor_start";
     private static final String CURSOR_END = "cursor_end";
@@ -237,6 +239,9 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
                 fajr == null ? "—" : ClockFormat.time(settings, fajr));
         preview = new WidgetPreview(previewContent);
         page.addView(preview, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        TextView fitNote = ui.text(getString(R.string.widget_day_text_fit), 13, Ui.SUB, false);
+        ui.pad(fitNote, 1, 6, 0);
+        page.addView(fitNote);
     }
 
     private record PreviewContent(AppSettings settings, HijriEngine.Date hijri, LocalDate gregorian,
@@ -249,7 +254,9 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         private final TextView title;
         private final TextView prayer;
         private final TextView time;
+        private final ImageView progress;
         private final PreviewContent labels;
+        private PrayerDayWidgetOptions options;
 
         WidgetPreview(PreviewContent labels) {
             super(PrayerDayWidgetSettingsActivity.this);
@@ -265,11 +272,19 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             title = header("", true);
             LinearLayout times = ui.row();
             ui.pad(times, 1, 4, 1);
+            times.setGravity(Gravity.CENTER_VERTICAL);
             prayer = ui.text(labels.prayer(), 14, Ui.INK, true);
             prayer.setId(R.id.widget_day_preview_prayer);
-            ui.weighted(times, prayer);
+            prayer.setSingleLine(true);
+            times.addView(prayer);
+            progress = new ImageView(PrayerDayWidgetSettingsActivity.this);
+            progress.setScaleType(ImageView.ScaleType.FIT_XY);
+            LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(4), 1);
+            track.setMargins(ui.dp(6), 0, ui.dp(6), 0);
+            times.addView(progress, track);
             time = ui.number(labels.time(), 14, Ui.SUB);
             time.setId(R.id.widget_day_preview_time);
+            time.setSingleLine(true);
             times.addView(time);
             surface.addView(times);
         }
@@ -284,6 +299,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         }
 
         void render(PrayerDayWidgetOptions options) {
+            this.options = options;
             var appearance = options.appearance();
             showSampleBackdrop(options, appearance.light());
             renderDate(hijriDate, options.hijri(), appearance.title(), options.hijriLabel(labels.settings(), labels.hijri()));
@@ -292,11 +308,40 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             title.setVisibility(options.hasVisibleTitle() ? View.VISIBLE : View.GONE);
             title.setText(options.customTitle());
             title.setTextColor(appearance.title());
-            title.setTextSize(16 * PrayerDayWidgetOptions.textScale(options.prayerNameSize()));
+            title.setTextSize(15);
             prayer.setTextColor(appearance.text());
-            prayer.setTextSize(14 * PrayerDayWidgetOptions.textScale(options.prayerNameSize()));
+            prayer.setTextSize(options.prayerNameSize());
             time.setTextColor(appearance.secondary());
-            time.setTextSize(14 * PrayerDayWidgetOptions.textScale(options.prayerTimeSize()));
+            time.setTextSize(options.prayerTimeSize());
+            var colors = PrayerDayWidget.progressColors(getContext(), appearance.light());
+            progress.setImageBitmap(PrayerProgressBar.remaining(65, colors.getColor(R.color.status_bar_green),
+                    colors.getColor(R.color.status_bar_track)));
+            requestLayout();
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            if (options != null) {
+                int width = Math.max(1, MeasureSpec.getSize(widthSpec) - surface.getPaddingLeft() - surface.getPaddingRight());
+                fitPreviewLine(hijriDate, options.hijri().textSize(), width);
+                fitPreviewLine(gregorianDate, options.gregorian().textSize(), width);
+                var row = PrayerDayWidget.fitRow(getContext(), options.prayerNameSize(), options.prayerTimeSize(),
+                        textWidth(prayer, options.prayerNameSize()), textWidth(time, options.prayerTimeSize()),
+                        Math.max(1, width - ui.dp(30)));
+                prayer.setTextSize(row.prayer());
+                time.setTextSize(row.clock());
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+
+        private void fitPreviewLine(TextView view, int size, int width) {
+            float factor = width / textWidth(view, size);
+            view.setTextSize(PrayerDayWidget.scaleText(getContext(), size, factor));
+        }
+
+        private float textWidth(TextView view, int size) {
+            Paint paint = new Paint(view.getPaint());
+            paint.setTextSize(PrayerDayWidget.sp(getContext(), size));
+            return paint.measureText(view.getText().toString());
         }
 
         private void showSampleBackdrop(PrayerDayWidgetOptions options, boolean light) {
@@ -441,7 +486,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         SizeControl(LinearLayout parent, int labelResource, int savedValue, Bundle draft) {
             numeric = NumberControl.inline(PrayerDayWidgetSettingsActivity.this, ui, getString(labelResource),
                     PrayerDayWidgetOptions.MIN_TEXT_SIZE, PrayerDayWidgetOptions.MAX_TEXT_SIZE,
-                    draft.getInt(SIZE, savedValue), draft.getString(INPUT));
+                    draft.getInt(SIZE, savedValue), draft.containsKey(SIZE) ? draft.getString(INPUT) : null);
             parent.addView(numeric, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
             error = ui.text(getString(R.string.prayer_inline_number_range,
                     DisplayFormat.digits(PrayerDayWidgetOptions.MIN_TEXT_SIZE),
@@ -627,7 +672,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     private void renderDate(TextView view, CalendarDisplay calendar, int color, String date) {
         view.setVisibility(calendar.visible() ? View.VISIBLE : View.GONE);
         view.setText(date);
-        view.setTextSize(13 * PrayerDayWidgetOptions.textScale(calendar.textSize()));
+        view.setTextSize(calendar.textSize());
         view.setTextColor(color);
     }
 
