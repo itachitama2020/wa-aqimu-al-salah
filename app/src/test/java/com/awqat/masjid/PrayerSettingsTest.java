@@ -130,7 +130,9 @@ public class PrayerSettingsTest {
             tapText(activity, "كل الصلوات");
             tapText(activity, "التنبيه المبكر والإقامة");
             tapText(activity, "دقائق التنبيه قبل الأذان");
-            View editor = ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView();
+            assertNull(ShadowAlertDialog.getLatestAlertDialog());
+            View editor = findView(content(activity), NumberControl.class::isInstance);
+            assertNotNull(editor);
             EditText input = findEditor(editor);
             assertNotNull(input);
             input.setText("٢٧");
@@ -144,12 +146,11 @@ public class PrayerSettingsTest {
             assertEquals("٢٧", input.getText().toString());
             controller.recreate();
 
-            var restored = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(restored.isShowing());
-            EditText draft = findEditor(restored.getWindow().getDecorView());
+            assertNull(ShadowAlertDialog.getLatestAlertDialog());
+            EditText draft = findEditor(content(controller.get()));
             assertNotNull(draft);
             assertEquals("٢٧", draft.getText().toString());
-            restored.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            tapText(controller.get(), controller.get().getString(R.string.settings_apply_value));
             assertEquals(storedMinutes, new AppSettings(controller.get()).earlyMinutes);
             assertFixedSave(controller.get());
             tapText(controller.get(), "حفظ");
@@ -172,11 +173,12 @@ public class PrayerSettingsTest {
             assertNoVisibleSave(activity);
             tapText(activity, "الأذان");
             tapText(activity, "التنبيه المبكر والإقامة");
-            tapText(activity, "الصامت التلقائي");
             assertDisabledOption(activity, "نغمة الأذان");
             assertDisabledOption(activity, "مستوى صوت الأذان");
             assertDisabledOption(activity, "تنبيه الإقامة");
-            assertDisabledOption(activity, "تفعيل الصامت التلقائي");
+            assertFalse(byDescription(activity, "تفعيل الصامت التلقائي").isEnabled());
+            assertNotNull(findText(content(activity), activity.getString(R.string.prayer_quiet_before_short)));
+            assertNotNull(findText(content(activity), activity.getString(R.string.prayer_quiet_after_short)));
             assertEquals(activity.time(originalAdhan), centeredAdhanTime(activity));
 
             View plus = findAction(content(activity), "+");
@@ -262,10 +264,10 @@ public class PrayerSettingsTest {
             tapText(activity, "العصر");
             tapText(activity, "+");
             tapText(activity, "الأذان");
-            tapText(activity, "الأذان عند دخول الوقت");
-            AlertDialog choices = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(choices.isShowing());
-            selectChoice(choices.getListView(), "متوقف لهذه الصلاة");
+            View adhan = findAction(content(activity), "الأذان عند دخول الوقت");
+            assertTrue(adhan instanceof android.widget.Switch);
+            adhan.performClick();
+            assertNull(ShadowAlertDialog.getLatestAlertDialog());
             assertEquals(0, new AppSettings(activity).optionFor(ASR, ADHAN_ENABLED));
             assertEquals(1, new AppSettings(activity).optionFor(FAJR, ADHAN_ENABLED));
             assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
@@ -273,6 +275,42 @@ public class PrayerSettingsTest {
             tapText(activity, "حفظ");
             assertEquals(1, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertNoVisibleSave(activity);
+        }
+    }
+
+    @Test public void quietValuesStayVisibleAndCanBeCustomizedInlineWhileOff() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.customPrayerSettings = true;
+        settings.quietEnabled = false;
+        settings.quietAfterMinutes = 15;
+        settings.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "الفجر");
+            View toggle = byDescription(activity, "تفعيل الصامت التلقائي");
+            assertFalse(((android.widget.Switch) toggle).isChecked());
+            assertNotNull(findText(content(activity), activity.getString(R.string.prayer_quiet_before_short)));
+            View after = findView(content(activity), view -> view.isClickable() && view.getContentDescription() != null
+                    && view.getContentDescription().toString().startsWith("إنهاء الصامت بعد الأذان"));
+            assertNotNull(after);
+            assertTrue(after.performClick());
+            assertNull(ShadowAlertDialog.getLatestAlertDialog());
+            assertNotNull(findEditor(content(activity)));
+            tapText(activity, activity.getString(R.string.settings_apply_value));
+            assertEquals(Integer.valueOf(15), activity.settings.prayerOverride(FAJR, AppSettings.PrayerOption.QUIET_AFTER));
+            assertNull(new AppSettings(activity).prayerOverride(FAJR, AppSettings.PrayerOption.QUIET_AFTER));
+            assertFalse(activity.settings.quietFor(FAJR));
+            tapText(activity, activity.getString(R.string.settings_save));
+            assertEquals(Integer.valueOf(15), new AppSettings(activity).prayerOverride(FAJR, AppSettings.PrayerOption.QUIET_AFTER));
+            after = findView(content(activity), view -> view.isClickable() && view.getContentDescription() != null
+                    && view.getContentDescription().toString().startsWith("إنهاء الصامت بعد الأذان"));
+            assertNotNull(after);
+            assertTrue(after.performClick());
+            tapDescription(activity, R.string.prayer_use_shared_for, "إنهاء الصامت بعد الأذان");
+            assertNull(activity.settings.prayerOverride(FAJR, AppSettings.PrayerOption.QUIET_AFTER));
         }
     }
 
@@ -673,11 +711,10 @@ public class PrayerSettingsTest {
             tapText(activity, "كل الصلوات");
             tapText(activity, "الأذان");
             tapText(activity, "تسجيل الأذان");
-            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "اختيار تسجيل محفوظ");
-            AlertDialog library = ShadowAlertDialog.getLatestAlertDialog();
-            ListView recordings = (ListView) findView(library.getWindow().getDecorView(), ListView.class::isInstance);
-            selectChoice(recordings, name);
-            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            tapText(activity, "التسجيلات المحفوظة");
+            tapText(activity, "إزالة");
+            tapText(activity, activity.getString(R.string.prayer_remove_recording));
+            assertNull(ShadowAlertDialog.getLatestAlertDialog());
             idle();
             assertFalse(activity.settings.voices.containsKey(path));
             assertTrue(recording.isFile());
@@ -725,11 +762,10 @@ public class PrayerSettingsTest {
             assertDisabledOption(activity, "مستوى صوت الأذان");
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
-            assertDisabledOption(activity, "إعدادات كل الصلوات");
+            assertFalse(findText(content(activity), activity.getString(R.string.prayer_shared_mode)).isEnabled());
             tapText(activity, "كل الصلوات");
             assertDisabledOption(activity, "وقت الشروق");
-            tapText(activity, "الصامت التلقائي");
-            assertDisabledOption(activity, "تفعيل الصامت التلقائي");
+            assertFalse(byDescription(activity, "تفعيل الصامت التلقائي").isEnabled());
             tapSelectedSettingsTab(activity);
             tapText(activity, "الإشعارات");
             tapText(activity, activity.getString(R.string.settings_panel_quiet));
@@ -810,12 +846,18 @@ public class PrayerSettingsTest {
         return control;
     }
 
+    private static View byDescription(MainActivity activity, String description) {
+        View view = findView(content(activity), candidate -> TextUtils.equals(description, candidate.getContentDescription()));
+        assertNotNull(description, view);
+        return view;
+    }
+
     private static void tapText(MainActivity activity, String label) {
         tapText(content(activity), label);
     }
 
-    private static void tapDescription(MainActivity activity, int description) {
-        String label = activity.getString(description);
+    private static void tapDescription(MainActivity activity, int description, Object... arguments) {
+        String label = activity.getString(description, arguments);
         View action = findView(content(activity), view -> view.isClickable()
                 && TextUtils.equals(label, view.getContentDescription()));
         assertNotNull(label, action);

@@ -22,4 +22,14 @@
     <string name="prayer_settings_alert_summary">التذكير قبل الأذان وموعد الإقامة</string>
     <string name="prayer_settings_quiet_summary">قبل الأذان وبعده</string>
     <string name="prayer_back_to_notifications">رجوع إلى الإشعارات</string>
+    <string name="prayer_back_directory">رجوع إلى إعدادات الصلوات</string>
+    <string name="prayer_shared_mode">إعدادات موحّدة</string>
+    <string name="prayer_quiet_enable_short">تفعيل</string>
+    <string name="prayer_quiet_before_short">قبل الأذان</string>
+    <string name="prayer_quiet_after_short">بعد الأذان</string>
+    <string name="prayer_uses_shared">من الإعدادات العامة</string>
+    <string name="prayer_use_shared">استخدام الإعداد العام</string>
+    <string name="prayer_use_shared_for">استخدام الإعداد العام لخيار %1$s</string>
+    <string name="prayer_inline_number_range">أدخل رقمًا من %1$s إلى %2$s.</string>
+    <string name="prayer_remove_recording">تأكيد الإزالة</string>
 </resources>

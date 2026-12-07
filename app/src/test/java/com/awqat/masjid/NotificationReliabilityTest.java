@@ -275,7 +275,9 @@ public final class NotificationReliabilityTest {
 
             tapRow(content, "صامت الصلوات اليومية");
             content = activity.findViewById(android.R.id.content);
-            assertNotNull(label(content, "تفعيل الصامت التلقائي"));
+            assertNotNull(label(content, activity.getString(R.string.prayer_quiet_enable_short)));
+            assertNotNull(label(content, activity.getString(R.string.prayer_quiet_before_short)));
+            assertNotNull(label(content, activity.getString(R.string.prayer_quiet_after_short)));
             assertNull(label(content, "صامت الصلوات اليومية"));
 
             tapRow(content, activity.getString(R.string.prayer_back_to_notifications));
@@ -298,6 +300,7 @@ public final class NotificationReliabilityTest {
 
     private static View label(View view, String title) {
         if (view instanceof TextView && title.contentEquals(((TextView) view).getText())) return view;
+        if (view.getContentDescription() != null && title.contentEquals(view.getContentDescription())) return view;
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {

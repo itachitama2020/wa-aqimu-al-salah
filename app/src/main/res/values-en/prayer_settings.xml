@@ -22,4 +22,14 @@
     <string name="prayer_settings_alert_summary">Advance alert and iqama timing</string>
     <string name="prayer_settings_quiet_summary">Before and after the adhan</string>
     <string name="prayer_back_to_notifications">Back to notifications</string>
+    <string name="prayer_back_directory">Back to prayer settings</string>
+    <string name="prayer_shared_mode">Shared settings</string>
+    <string name="prayer_quiet_enable_short">Enable</string>
+    <string name="prayer_quiet_before_short">Before adhan</string>
+    <string name="prayer_quiet_after_short">After adhan</string>
+    <string name="prayer_uses_shared">From shared settings</string>
+    <string name="prayer_use_shared">Use shared setting</string>
+    <string name="prayer_use_shared_for">Use shared setting for %1$s</string>
+    <string name="prayer_inline_number_range">Enter a number from %1$s to %2$s.</string>
+    <string name="prayer_remove_recording">Confirm removal</string>
 </resources>

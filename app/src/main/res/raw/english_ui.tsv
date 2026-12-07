@@ -103,7 +103,7 @@
 مدة صامت التراويح	Tarawih silence duration
 \sدقيقة	\smin
 اضبط المدة التقريبية لصلاة مسجدك.	Set the approximate duration at your mosque.
-بدء الصامت قبل الصلاة	Silence starts before prayer
+بدء الصامت قبل الأذان	Silence starts before adhan
 إذا بدأ الصامت عند الأذان، يبقى الأذان والإقامة مكتومَين أثناءه.	Adhan and iqama are muted while the quiet period is active.
 إنهاء الصامت بعد الأذان	Silence ends after adhan
 تُستعاد حالة الصوت بعد نهاية نوافذ الصامت المتداخلة.	Sound is restored after all overlapping quiet periods end.

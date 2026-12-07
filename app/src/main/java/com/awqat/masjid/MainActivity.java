@@ -384,6 +384,7 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     private void clearSchedulePrayer() {
+        if (schedulePrayer != null) preferences.onDirectPrayerClosed();
         schedulePrayer = null;
         schedulePrayerDate = null;
     }
@@ -397,7 +398,7 @@ public final class MainActivity extends LocalizedActivity {
         settingsSaveFooter = null;
         root.setBackgroundColor(BG);
         Ui.insetPage(getWindow(), root, initialDark);
-        addHeader();
+        if (schedulePrayer == null && !(tab == 3 && preferences.hasPrayerPage())) addHeader();
         scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
