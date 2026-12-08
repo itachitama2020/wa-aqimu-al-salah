@@ -262,6 +262,9 @@ final class SettingsPages {
         ui.gap(page, 18);
         LinearLayout preferences = settingsGroup(page, R.string.settings_group_preferences_data);
         directoryLink(preferences, Section.APPEARANCE, R.string.settings_entry_appearance);
+        navigation(preferences, activity.getString(R.string.widget_settings_entry_title),
+                activity.getString(R.string.widget_settings_entry_summary),
+                () -> activity.startActivity(new Intent(activity, WidgetSettingsActivity.class)));
         directoryLink(preferences, Section.BACKUP, R.string.settings_entry_backup);
         directoryLink(preferences, Section.ABOUT, R.string.settings_entry_about);
     }
@@ -489,6 +492,9 @@ final class SettingsPages {
 
     private void renderNextPrayerStatus(LinearLayout status) {
         toggle(status, activity.getString(R.string.settings_status_show), settings.ongoingPrayer, value -> settings.ongoingPrayer = value);
+        toggle(status, activity.getString(R.string.settings_other_notifications), settings.otherNotifications,
+                value -> settings.otherNotifications = value);
+        activity.note(status, activity.getString(R.string.settings_other_notifications_scope));
         if (settings.ongoingPrayer) {
             toggle(status, activity.getString(R.string.settings_status_on_lock_screen), settings.ongoingOnLockScreen,
                     value -> settings.ongoingOnLockScreen = value);

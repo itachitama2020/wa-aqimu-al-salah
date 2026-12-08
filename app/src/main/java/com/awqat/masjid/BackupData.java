@@ -29,7 +29,7 @@ final class BackupData {
     static final String RESTORED_AUDIO = "backup_audio";
     private static final Set<String> BOOLEANS = names("hanafi", "quietEnabled",
             "customPrayerSettings", "earlyEnabled", "adhanEnabled", "iqamaEnabled", "showNightTimes", "popupAdhan",
-            "ongoingPrayer", "ongoingOnLockScreen", "flipToSilence", "sunriseAlarm", "suhoorAlarm", "fastingWeekdays",
+            "ongoingPrayer", "otherNotifications", "ongoingOnLockScreen", "flipToSilence", "sunriseAlarm", "suhoorAlarm", "fastingWeekdays",
             "fastingWhiteDays", "fastingOccasions", "darkTheme", "english", "use24Hour", "quietFriday", "quietTarawih",
             "quietFajr", "quietDhuhr", "quietAsr", "quietMaghrib", "quietIsha", "remindersGrid", "widgetGregorianMonthName",
             AppSettings.PRAYERS_LOCKED_KEY);
@@ -38,7 +38,8 @@ final class BackupData {
             "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
             "fridayQuietAfterMinutes", "tarawihDelayMinutes", "tarawihDurationMinutes", "tarawihQuietBeforeMinutes");
     private static final Set<String> STRINGS = names("city", "zone", "method", "highLatitude", "calendar", "fajrAngle",
-            "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "reminders", "savedPlaces", "voiceLibrary");
+            "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "quietStartSound", "quietEndSound",
+            "reminders", "savedPlaces", "voiceLibrary");
     private static final Set<String> COUNTERS = names("tasbih", "tahmid", "takbir", "freeDhikr");
 
     private static Set<String> names(String... keys) {
@@ -171,6 +172,9 @@ final class BackupData {
             if (AppSettings.canLockPrayer(prayer)
                     && (AppSettings.lockKey(prayer).equals(key) || AppSettings.quickQuietKey(prayer).equals(key))) {
                 return value instanceof Boolean;
+            }
+            if (AppSettings.canLockPrayer(prayer) && AppSettings.quickQuietModeKey(prayer).equals(key)) {
+                return value instanceof String && AppSettings.readEnum(AppSettings.MuteMode.class, (String) value, null) != null;
             }
             String prefix = "profile_" + prayer.name() + "_";
             if (!key.startsWith(prefix)) continue;

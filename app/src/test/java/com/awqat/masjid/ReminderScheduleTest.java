@@ -254,7 +254,8 @@ public final class ReminderScheduleTest {
         channel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI,
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
         manager.createNotificationChannel(channel);
-        assertEquals(base, ReminderAudio.channel(context, AppSettings.ReminderSound.DEFAULT, "", base, "Test"));
+        String click = ReminderAudio.channel(context, AppSettings.ReminderSound.DEFAULT, "", base, "Test");
+        assertEquals(ReminderAudio.uri(context, AppSettings.ReminderSound.DEFAULT, ""), manager.getNotificationChannel(click).getSound());
         assertEquals(AlertScheduler.QUIET_CHANNEL,
                 ReminderAudio.channel(context, AppSettings.ReminderSound.SILENT, "", base, "Test"));
         String picked = "content://media/internal/audio/media/42?canonical=1&title=Test";
@@ -272,6 +273,7 @@ public final class ReminderScheduleTest {
     }
 
     @Test public void dueAlarmUsesCurrentReminderSoundAndSkipsAnEntryDisabledAfterScheduling() {
+        settings.otherNotifications = true;
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
         settings.adhanEnabled = false;
         settings.ongoingPrayer = false;

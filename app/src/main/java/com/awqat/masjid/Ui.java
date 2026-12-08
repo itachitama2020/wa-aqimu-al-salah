@@ -381,6 +381,14 @@ final class Ui {
                     path(c, 4, 17, 6, 14, 6, 9, 8, 5, 12, 4, 16, 5, 18, 9, 18, 14, 20, 17, 4, 17);
                     c.drawArc(9, 16, 15, 22, 20, 140, false, paint);
                     break;
+                case "alerts-blocked": {
+                    float width = paint.getStrokeWidth();
+                    paint.setStrokeWidth(3);
+                    c.drawCircle(12, 12, 8.5f, paint);
+                    c.drawLine(6, 6, 18, 18, paint);
+                    paint.setStrokeWidth(width);
+                    break;
+                }
                 case "speaker":
                 case "speaker-muted":
                     path(c, 3, 9, 7, 9, 12, 5, 12, 19, 7, 15, 3, 15, 3, 9);
@@ -393,6 +401,12 @@ final class Ui {
                         path(c, 5, 4, 20, 20);
                         paint.setStrokeWidth(width);
                     }
+                    break;
+                case "phone-vibrate":
+                    c.drawRoundRect(7.5f, 3, 16.5f, 21, 2, 2, paint);
+                    path(c, 10.4f, 17.5f, 13.6f, 17.5f);
+                    path(c, 4.5f, 7, 2.5f, 10, 4.5f, 14, 2.5f, 17);
+                    path(c, 19.5f, 7, 21.5f, 10, 19.5f, 14, 21.5f, 17);
                     break;
                 case "settings":
                     c.drawCircle(12, 12, 4, paint);
@@ -451,7 +465,22 @@ final class Ui {
                     moon.cubicTo(14, 19, 7, 11, 13, 3);
                     c.drawPath(moon, paint);
                     break;
+                case "morning-star":
+                    paint.setStyle(Paint.Style.FILL);
+                    path(c, 12, 1, 14.6f, 8.2f, 20.5f, 3.5f, 15.8f, 9.4f,
+                            23, 12, 15.8f, 14.6f, 20.5f, 20.5f, 14.6f, 15.8f, 12, 23,
+                            9.4f, 15.8f, 3.5f, 20.5f, 8.2f, 14.6f, 1, 12, 8.2f, 9.4f,
+                            3.5f, 3.5f, 9.4f, 8.2f, 12, 1);
+                    paint.setStyle(Paint.Style.STROKE);
+                    break;
                 case "sunrise":
+                    c.drawArc(6.7f, 10.7f, 17.3f, 21.3f, 180, 180, false, paint);
+                    path(c, 2, 16, 22, 16);
+                    path(c, 5, 20, 19, 20);
+                    path(c, 12, 4, 12, 7);
+                    path(c, 4, 7.5f, 6, 10);
+                    path(c, 20, 7.5f, 18, 10);
+                    break;
                 case "sunset":
                     c.drawArc(6, 9, 18, 21, 180, 180, false, paint);
                     path(c, 2, 16, 22, 16);

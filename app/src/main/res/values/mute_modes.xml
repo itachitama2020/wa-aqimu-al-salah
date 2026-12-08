@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prayer_quiet_mode_off">الصامت متوقف</string>
+    <string name="prayer_quiet_mode_vibrate">صامت مع اهتزاز</string>
+    <string name="prayer_quiet_mode_silent">صامت بلا اهتزاز</string>
+    <string name="prayer_quiet_mode_permission_pending">بانتظار إذن عدم الإزعاج</string>
+</resources>

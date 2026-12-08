@@ -44,4 +44,6 @@
     <string name="settings_group_sharing">المشاركة والمصدر</string>
     <string name="settings_group_backup_mode">طريقة الحفظ</string>
     <string name="settings_group_backup_actions">الربط والاستعادة</string>
+    <string name="settings_other_notifications">عرض إشعارات أخرى</string>
+    <string name="settings_other_notifications_scope">يتحكم بإشعارات التنبيه المبكر والإقامة والتذكيرات والتحديث، وبأصوات إشعاراتها.</string>
 </resources>

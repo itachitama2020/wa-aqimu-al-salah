@@ -44,6 +44,14 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+        <activity android:name=".WidgetSettingsActivity" android:exported="false"
+            android:excludeFromRecents="true" android:label="@string/widget_settings_title" />
+        <activity android:name=".PrayerWidgetSettingsActivity" android:exported="true"
+            android:excludeFromRecents="true" android:label="@string/widget_settings_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <activity android:name=".AdhanScreen" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="com.awqat.masjid.adhan" />
         <service android:name=".AdhanService" android:exported="false"

@@ -77,6 +77,8 @@ public final class AppSettings {
         IQAMA_ENABLED, IQAMA_MINUTES, QUIET_ENABLED, QUIET_BEFORE, QUIET_AFTER
     }
 
+    enum MuteMode { OFF, VIBRATE, SILENT }
+
     static final class PrayerProfile {
         final Map<PrayerOption, Integer> overrides = new EnumMap<>(PrayerOption.class);
         Tone tone = Tone.DEFAULT;
@@ -208,7 +210,7 @@ public final class AppSettings {
     public final int[] prayerOffsets = new int[PrayerEngine.Prayer.values().length];
     static final String PRAYERS_LOCKED_KEY = "prayersLocked";
     private boolean prayersLocked;
-    private final Map<PrayerEngine.Prayer, Boolean> quickQuiet = new EnumMap<>(PrayerEngine.Prayer.class);
+    private final Map<PrayerEngine.Prayer, MuteMode> quickQuiet = new EnumMap<>(PrayerEngine.Prayer.class);
     boolean customPrayerSettings;
     int allPrayerOffset;
     boolean quietEnabled;
@@ -232,6 +234,8 @@ public final class AppSettings {
     boolean widgetGregorianMonthName;
     public boolean popupAdhan;
     public boolean ongoingPrayer;
+    static final String OTHER_NOTIFICATIONS_KEY = "otherNotifications";
+    boolean otherNotifications;
     public boolean ongoingOnLockScreen;
     public boolean flipToSilence;
     public boolean sunriseAlarm;
@@ -334,8 +338,16 @@ public final class AppSettings {
             prayerOffsets[prayer.ordinal()] = values.getInt(offsetKey(prayer), 0);
             if (canLockPrayer(prayer)) {
                 oldLock |= values.getBoolean(lockKey(prayer), false);
-                Object quiet = values.get(quickQuietKey(prayer));
-                if (quiet instanceof Boolean enabled) quickQuiet.put(prayer, enabled);
+                Object mode = values.get(quickQuietModeKey(prayer));
+                if (mode instanceof String name) {
+                    MuteMode parsed = readEnum(MuteMode.class, name, null);
+                    if (parsed != null) quickQuiet.put(prayer, parsed);
+                } else {
+                    Object legacyQuiet = values.get(quickQuietKey(prayer));
+                    if (legacyQuiet instanceof Boolean enabled) {
+                        quickQuiet.put(prayer, enabled ? MuteMode.SILENT : MuteMode.OFF);
+                    }
+                }
             }
             PrayerProfile profile = new PrayerProfile();
             prayerProfiles.put(prayer, profile);
@@ -368,6 +380,7 @@ public final class AppSettings {
         widgetGregorianMonthName = values.getBoolean("widgetGregorianMonthName", false);
         popupAdhan = values.getBoolean("popupAdhan", false);
         ongoingPrayer = values.getBoolean("ongoingPrayer", true);
+        otherNotifications = values.getBoolean(OTHER_NOTIFICATIONS_KEY, false);
         ongoingOnLockScreen = values.getBoolean("ongoingOnLockScreen", true);
         flipToSilence = values.getBoolean("flipToSilence", false);
         sunriseAlarm = values.getBoolean("sunriseAlarm", false);
@@ -448,6 +461,7 @@ public final class AppSettings {
         values.putBoolean("widgetGregorianMonthName", widgetGregorianMonthName);
         values.putBoolean("popupAdhan", popupAdhan);
         values.putBoolean("ongoingPrayer", ongoingPrayer);
+        values.putBoolean(OTHER_NOTIFICATIONS_KEY, otherNotifications);
         values.putBoolean("ongoingOnLockScreen", ongoingOnLockScreen);
         values.putBoolean("flipToSilence", flipToSilence);
         values.putBoolean("sunriseAlarm", sunriseAlarm);
@@ -485,9 +499,10 @@ public final class AppSettings {
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             values.putInt(offsetKey(prayer), prayerOffsets[prayer.ordinal()]);
             if (canLockPrayer(prayer)) {
-                Boolean quiet = quickQuiet.get(prayer);
-                if (quiet == null) values.putString(quickQuietKey(prayer), null);
-                else values.putBoolean(quickQuietKey(prayer), quiet);
+                MuteMode quiet = quickQuiet.get(prayer);
+                values.putString(quickQuietKey(prayer), null);
+                if (quiet == null) values.putString(quickQuietModeKey(prayer), null);
+                else values.putString(quickQuietModeKey(prayer), quiet.name());
             }
             writeProfile(values, prayer, profile(prayer));
         }
@@ -620,9 +635,14 @@ public final class AppSettings {
 
     boolean toggleQuickQuiet(PrayerEngine.Prayer prayer) {
         if (prayersLocked || !canLockPrayer(prayer)) return false;
-        boolean enabled = !quietFor(prayer);
-        quickQuiet.remove(prayer);
-        if (enabled != quietFor(prayer)) quickQuiet.put(prayer, enabled);
+        MuteMode next = switch (quickQuietModeFor(prayer)) {
+            case OFF -> MuteMode.VIBRATE;
+            case VIBRATE -> MuteMode.SILENT;
+            case SILENT -> MuteMode.OFF;
+        };
+        MuteMode configured = configuredQuietMode(prayer);
+        if (next == configured) quickQuiet.remove(prayer);
+        else quickQuiet.put(prayer, next);
         return true;
     }
 
@@ -632,6 +652,18 @@ public final class AppSettings {
 
     boolean hasQuickQuietOverride(PrayerEngine.Prayer prayer) {
         return quickQuiet.containsKey(prayer);
+    }
+
+    MuteMode quickQuietModeFor(PrayerEngine.Prayer prayer) {
+        if (prayer == null || prayer == PrayerEngine.Prayer.SUNRISE) return MuteMode.OFF;
+        MuteMode override = quickQuiet.get(prayer);
+        return override == null ? configuredQuietMode(prayer) : override;
+    }
+
+    private MuteMode configuredQuietMode(PrayerEngine.Prayer prayer) {
+        Integer override = customPrayerSettings ? profile(prayer).overrides.get(PrayerOption.QUIET_ENABLED) : null;
+        int value = override == null ? generalOption(PrayerOption.QUIET_ENABLED) : override;
+        return value != 0 ? MuteMode.SILENT : MuteMode.OFF;
     }
 
     public int earlyMinutesFor(PrayerEngine.Prayer prayer) {
@@ -748,7 +780,7 @@ public final class AppSettings {
 
     Integer prayerOverride(PrayerEngine.Prayer prayer, PrayerOption option) {
         if (option == PrayerOption.QUIET_ENABLED && quickQuiet.containsKey(prayer)) {
-            return Boolean.TRUE.equals(quickQuiet.get(prayer)) ? 1 : 0;
+            return quickQuiet.get(prayer) == MuteMode.OFF ? 0 : 1;
         }
         return customPrayerSettings && prayer != null ? profile(prayer).overrides.get(option) : null;
     }
@@ -805,6 +837,10 @@ public final class AppSettings {
 
     static String quickQuietKey(PrayerEngine.Prayer prayer) {
         return "quickQuiet_" + prayer.name();
+    }
+
+    static String quickQuietModeKey(PrayerEngine.Prayer prayer) {
+        return "quickQuietMode_" + prayer.name();
     }
 
     static <E extends Enum<E>> E readEnum(E fallback, String name) {

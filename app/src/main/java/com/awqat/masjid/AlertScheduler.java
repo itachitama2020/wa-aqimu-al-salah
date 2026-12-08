@@ -110,6 +110,7 @@ public final class AlertScheduler {
         AppSettings settings = new AppSettings(context);
         AlarmManager alarmManager = context.getSystemService(AlarmManager.class);
         if (alarmManager == null) return;
+        if (!settings.otherNotifications) clearExtraNotices(context);
         registerChannels(context);
         boolean notificationsEnabled = PrayerNotifications.allowed(context);
         LocalDate today = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
@@ -254,10 +255,11 @@ public final class AlertScheduler {
 
     private static boolean synchronizeQuiet(Context context, Plan plan, long now) {
         long quietEnd = plan.quietEnd(now);
-        boolean active = QuietMode.setActive(context, quietEnd > now);
+        AppSettings.MuteMode mode = plan.quietModeAt(now);
+        boolean applied = QuietMode.setActive(context, mode);
         AlarmManager manager = context.getSystemService(AlarmManager.class);
         if (manager != null) inexactCheck(context, manager, ACTION_QUIET_CHECK, quietEnd);
-        return active;
+        return mode != AppSettings.MuteMode.OFF && applied;
     }
 
     static void deliver(Context context, Intent intent) {
@@ -320,10 +322,11 @@ public final class AlertScheduler {
 
     private static boolean showAlert(Context context, AppSettings settings, Bundle event, boolean quiet,
                                      boolean timelyAudio, long at, long now) {
+        int type = event.getInt("type");
+        if (!settings.otherNotifications && type != ADHAN && type != IQAMA) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return false;
         String key = event.getString("key", "");
-        int type = event.getInt("type");
         AppSettings.Reminder personal = null;
         if (type == REMINDER && key.startsWith("hijri/")) {
             personal = currentReminder(settings, key, at);
@@ -364,8 +367,8 @@ public final class AlertScheduler {
             }
         }
         if (tone == AppSettings.Tone.OFF) return false;
-        boolean audioAllowed = !quiet && timelyAudio && tone != AppSettings.Tone.SILENT && selected.getSound() != null;
-        PendingIntent screen = type == ADHAN && audioAllowed && settings.popupFor(prayer)
+        boolean audioAllowed = !quiet && timelyAudio && tone != AppSettings.Tone.SILENT;
+        PendingIntent screen = settings.otherNotifications && type == ADHAN && audioAllowed && settings.popupFor(prayer)
                 ? adhanScreenIntent(context, manager, key, title, body) : null;
         if (prayerAudio && audioAllowed &&
                 selected.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT) {
@@ -427,6 +430,7 @@ public final class AlertScheduler {
     }
 
     private static void notify(Context context, String key, String title, String body, String channel, PendingIntent screen) {
+        if (!PrayerNotifications.extraNoticesEnabled(context)) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return;
         try {
@@ -437,6 +441,21 @@ public final class AlertScheduler {
             manager.notify(key, NOTIFICATION_ID, notice.build());
         } catch (SecurityException ignored) {
             // Notification permission may change while an alarm is being delivered.
+        }
+    }
+
+    static void clearExtraNotices(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        try {
+            for (android.service.notification.StatusBarNotification notification : manager.getActiveNotifications()) {
+                if (notification.getId() == NOTIFICATION_ID && notification.getTag() != null) {
+                    manager.cancel(notification.getTag(), NOTIFICATION_ID);
+                }
+            }
+            AppUpdateNotice.clear(context);
+        } catch (SecurityException | IllegalStateException restricted) {
+            Log.w("PrayerAlerts", "Android did not clear previous event notices", restricted);
         }
     }
 
@@ -475,6 +494,12 @@ public final class AlertScheduler {
         channels.add(popup);
         NotificationChannel status = new NotificationChannel(PrayerNotifications.STATUS_CHANNEL, tr("إشعار الصلاة القادمة"), NotificationManager.IMPORTANCE_LOW);
         status.setSound(null, null);
+        inheritChannelPreferences(manager, status, PrayerNotifications.LEGACY_STATUS_CHANNEL);
+        status.setImportance(status.getImportance() == NotificationManager.IMPORTANCE_NONE
+                ? NotificationManager.IMPORTANCE_NONE : NotificationManager.IMPORTANCE_LOW);
+        status.setBypassDnd(false);
+        status.enableVibration(false);
+        status.setShowBadge(false);
         channels.add(status);
         inheritChannelPreferences(manager, adhan, "adhan_notification");
         inheritChannelPreferences(manager, iqama, "iqama_notification");
@@ -517,9 +542,10 @@ public final class AlertScheduler {
                 PrayerEngine.Prayer prayer = slot.getKey();
                 if (prayer == PrayerEngine.Prayer.SUNRISE) continue;
                 if (includeNotifications) addPrayerEvents(plan.timeline, settings, day, prayer, slot.getValue());
-                if (settings.quietFor(prayer)) {
+                AppSettings.MuteMode quietMode = settings.quickQuietModeFor(prayer);
+                if (quietMode != AppSettings.MuteMode.OFF) {
                     addPrayerQuiet(plan, slot.getValue(), settings.optionFor(prayer, AppSettings.PrayerOption.QUIET_BEFORE),
-                            settings.optionFor(prayer, AppSettings.PrayerOption.QUIET_AFTER));
+                            settings.optionFor(prayer, AppSettings.PrayerOption.QUIET_AFTER), quietMode);
                 }
                 if (widget) {
                     addWidgetEvent(plan.timeline, slot.getValue());
@@ -537,12 +563,13 @@ public final class AlertScheduler {
             if (settings.quietFriday && day.getDayOfWeek() == DayOfWeek.FRIDAY) {
                 ZonedDateTime friday = settings.fridayHour < 0 ? times.get(PrayerEngine.Prayer.DHUHR) :
                         day.atTime(Math.min(23, settings.fridayHour), clampMinute(settings.fridayMinute)).atZone(zone);
-                addPrayerQuiet(plan, friday, settings.fridayQuietBefore(), settings.fridayQuietAfter());
+                addPrayerQuiet(plan, friday, settings.fridayQuietBefore(), settings.fridayQuietAfter(), AppSettings.MuteMode.SILENT);
             }
             // The Ramadan night begins at sunset before the next displayed civil Hijri day.
             if (settings.quietTarawih && HijriEngine.date(day.plusDays(1), settings.calendar, settings.hijriAdjustment).month == 9) {
                 ZonedDateTime start = times.get(PrayerEngine.Prayer.ISHA).plusMinutes(clampDuration(settings.tarawihDelayMinutes));
-                addPrayerQuiet(plan, start, settings.tarawihQuietBeforeMinutes, settings.tarawihDurationMinutes);
+                addPrayerQuiet(plan, start, settings.tarawihQuietBeforeMinutes, settings.tarawihDurationMinutes,
+                        AppSettings.MuteMode.SILENT);
             }
             if (includeNotifications) {
                 addCalendarExtras(plan.timeline, settings, day, times, previousPrayers);
@@ -686,9 +713,9 @@ public final class AlertScheduler {
         return "hijri/" + reminder.id + "/" + date;
     }
 
-    private static void addPrayerQuiet(Plan plan, ZonedDateTime time, int before, int after) {
+    private static void addPrayerQuiet(Plan plan, ZonedDateTime time, int before, int after, AppSettings.MuteMode mode) {
         if (time == null) return;
-        plan.addQuiet(time.minusMinutes(clampDuration(before)), time.plusMinutes(clampDuration(after)));
+        plan.addQuiet(time.minusMinutes(clampDuration(before)), time.plusMinutes(clampDuration(after)), mode);
     }
 
     private static int clampMinute(int minute) {
@@ -725,7 +752,9 @@ public final class AlertScheduler {
 
     static Boolean quietBoundaryTarget(List<Bundle> events) {
         for (Bundle event : events) {
-            if (event.getInt("type") == QUIET_BOUNDARY) return event.getBoolean("quietActive");
+            if (event.getInt("type") == QUIET_BOUNDARY && event.containsKey("quietActive")) {
+                return event.getBoolean("quietActive");
+            }
         }
         return null;
     }
@@ -748,34 +777,48 @@ public final class AlertScheduler {
         edit.apply();
     }
 
-    private static final class Plan {
+    static final class Plan {
         final TreeMap<Long, ArrayList<Bundle>> timeline = new TreeMap<>();
-        final List<long[]> quietWindows = new ArrayList<>();
+        final List<QuietWindow> quietWindows = new ArrayList<>();
 
-        void addQuiet(ZonedDateTime start, ZonedDateTime end) {
-            if (end.isAfter(start)) quietWindows.add(new long[]{epoch(start), epoch(end)});
+        void addQuiet(ZonedDateTime start, ZonedDateTime end, AppSettings.MuteMode mode) {
+            if (mode != AppSettings.MuteMode.OFF && end.isAfter(start)) {
+                quietWindows.add(new QuietWindow(epoch(start), epoch(end), mode));
+            }
         }
 
         void addQuietBoundaries() {
-            for (long[] window : quietWindows) {
-                for (long boundary : window) {
-                    if (isQuietAt(boundary - 1) != isQuietAt(boundary)) {
-                        ArrayList<Bundle> events = timeline.computeIfAbsent(boundary, ignored -> new ArrayList<>());
-                        if (!includes(events, QUIET_BOUNDARY)) {
-                            Bundle boundaryEvent = event(QUIET_BOUNDARY, "", "", "");
-                            boundaryEvent.putBoolean("quietActive", isQuietAt(boundary));
-                            events.add(boundaryEvent);
-                        }
+            for (QuietWindow window : quietWindows) {
+                for (long boundary : new long[]{window.start, window.end}) {
+                    AppSettings.MuteMode before = quietModeAt(boundary - 1);
+                    AppSettings.MuteMode at = quietModeAt(boundary);
+                    if (before == at) continue;
+
+                    ArrayList<Bundle> events = timeline.computeIfAbsent(boundary, ignored -> new ArrayList<>());
+                    if (includes(events, QUIET_BOUNDARY)) continue;
+                    Bundle boundaryEvent = event(QUIET_BOUNDARY, "", "", "");
+                    // Only actual entry/exit from quiet mode has a start/end sound.
+                    // VIBRATE <-> SILENT still needs resynchronization, but no false boundary cue.
+                    if ((before == AppSettings.MuteMode.OFF) != (at == AppSettings.MuteMode.OFF)) {
+                        boundaryEvent.putBoolean("quietActive", at != AppSettings.MuteMode.OFF);
                     }
+                    events.add(boundaryEvent);
                 }
             }
         }
 
         boolean isQuietAt(long time) {
-            for (long[] window : quietWindows) {
-                if (time >= window[0] && time < window[1]) return true;
+            return quietModeAt(time) != AppSettings.MuteMode.OFF;
+        }
+
+        AppSettings.MuteMode quietModeAt(long time) {
+            boolean vibrationRequested = false;
+            for (QuietWindow window : quietWindows) {
+                if (time < window.start || time >= window.end) continue;
+                if (window.mode == AppSettings.MuteMode.SILENT) return AppSettings.MuteMode.SILENT;
+                vibrationRequested |= window.mode == AppSettings.MuteMode.VIBRATE;
             }
-            return false;
+            return vibrationRequested ? AppSettings.MuteMode.VIBRATE : AppSettings.MuteMode.OFF;
         }
 
         long quietEnd(long time) {
@@ -783,14 +826,26 @@ public final class AlertScheduler {
             boolean advanced;
             do {
                 advanced = false;
-                for (long[] window : quietWindows) {
-                    if (window[0] <= end && window[1] > end) {
-                        end = window[1];
+                for (QuietWindow window : quietWindows) {
+                    if (window.start <= end && window.end > end) {
+                        end = window.end;
                         advanced = true;
                     }
                 }
             } while (advanced);
             return end > time ? end : 0;
+        }
+    }
+
+    private static final class QuietWindow {
+        final long start;
+        final long end;
+        final AppSettings.MuteMode mode;
+
+        QuietWindow(long start, long end, AppSettings.MuteMode mode) {
+            this.start = start;
+            this.end = end;
+            this.mode = mode;
         }
     }
 }

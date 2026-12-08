@@ -28,16 +28,21 @@ final class PrayerNotifications {
     static final String ACTION_DISMISS_STATUS = "com.awqat.masjid.DISMISS_PRAYER_STATUS";
     static final String ACTION_RESTORE_PRAYER_STATUS = "com.awqat.masjid.RESTORE_PRAYER_STATUS";
     static final String ACTION_REPOST_STATUS = "com.awqat.masjid.REPOST_PRAYER_STATUS";
-    static final String STATUS_CHANNEL = "next_prayer_status";
-    private static final int STATUS_ID = 702;
+    static final String STATUS_CHANNEL = "next_prayer_status_v2";
+    static final String LEGACY_STATUS_CHANNEL = "next_prayer_status";
+    static final int STATUS_ID = 702;
     private static final String STORE = "prayer_status";
     private static final String PRAYER_KEY = "com.awqat.masjid.STATUS_PRAYER";
     private static final String LEGACY_DISMISSED = "dismissed_prayer";
     private static final String REPOST_AT = "repost_at";
     static final long REPOST_DELAY_MS = 1_000;
-    private static final String STATUS_GROUP = "awqat.prayer.status";
 
     private PrayerNotifications() {}
+
+    static boolean extraNoticesEnabled(Context context) {
+        return context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE)
+                .getBoolean(AppSettings.OTHER_NOTIFICATIONS_KEY, false);
+    }
 
     static boolean allowed(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
@@ -54,7 +59,6 @@ final class PrayerNotifications {
         return new Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title).setContentText(body)
-                .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setContentIntent(openApp(context)).setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PRIVATE);
     }
@@ -114,39 +118,51 @@ final class PrayerNotifications {
             clearRepost(context, store);
             PrayerStatusWindow window = PrayerStatusWindow.forTime(settings, now);
             if (window == null) return cancelStatus(context, manager, store);
-            String prayer = window.dismissalKey();
-
-            Intent dismissed = new Intent(context, AlertReceiver.class).setAction(ACTION_DISMISS_STATUS)
-                    .setData(new Uri.Builder().scheme("awqat-status").authority(context.getPackageName()).appendPath(prayer).build())
-                    .putExtra(PRAYER_KEY, prayer);
-            PendingIntent rememberDismissal = PendingIntent.getBroadcast(context, STATUS_ID, dismissed, PendingIntent.FLAG_IMMUTABLE);
-            Context localized = statusContext(context, settings.english);
-            String phase = localized.getString(window.iqamaReached ? R.string.status_iqama_reached
-                    : window.iqama ? R.string.status_iqama : R.string.status_next_prayer);
-            String time = ClockFormat.time(settings, window.until.atZone(settings.zone()));
-            String title = tr(window.slot.prayer.label);
-            String details = phase + " · " + time;
-            String withCity = settings.city.isEmpty() ? details : details + " · " + L10n.city(settings.city);
-            Bitmap progress = progressBar(localized, window);
-            long elapsedTarget = SystemClock.elapsedRealtime() + Duration.between(now, window.until).toMillis();
-            Notification.Builder full = countdown(localized, title, withCity, window, elapsedTarget, progress)
-                    .setDeleteIntent(rememberDismissal);
-            if (settings.ongoingOnLockScreen) {
-                full.setPublicVersion(countdown(localized, title, details, window, elapsedTarget, progress)
-                        .setVisibility(Notification.VISIBILITY_PUBLIC).build());
-            } else {
-                full.setVisibility(Notification.VISIBILITY_SECRET);
-            }
-            Notification status = full.build();
-            status.extras.putString(PRAYER_KEY, prayer);
-            status.flags |= Notification.FLAG_NO_CLEAR;
-            manager.notify(STATUS_ID, status);
+            manager.notify(STATUS_ID, buildStatus(context, settings, now, window));
             AlertScheduler.scheduleStatusVisualUpdate(context, window.nextVisualUpdate);
             return true;
         } catch (SecurityException | IllegalStateException | IllegalArgumentException restricted) {
             Log.w("PrayerAlerts", "Android did not accept the prayer-status notification", restricted);
             return false;
         }
+    }
+
+    static Notification forForegroundPlayback(Context context) {
+        AppSettings settings = new AppSettings(context);
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (settings.otherNotifications || manager == null || !statusAllowed(context, manager, settings)) return null;
+        Instant now = Instant.now();
+        PrayerStatusWindow window = PrayerStatusWindow.forTime(settings, now);
+        return window == null ? null : buildStatus(context, settings, now, window);
+    }
+
+    private static Notification buildStatus(Context context, AppSettings settings, Instant now, PrayerStatusWindow window) {
+        String prayer = window.dismissalKey();
+        Intent dismissed = new Intent(context, AlertReceiver.class).setAction(ACTION_DISMISS_STATUS)
+                .setData(new Uri.Builder().scheme("awqat-status").authority(context.getPackageName()).appendPath(prayer).build())
+                .putExtra(PRAYER_KEY, prayer);
+        PendingIntent rememberDismissal = PendingIntent.getBroadcast(context, STATUS_ID, dismissed, PendingIntent.FLAG_IMMUTABLE);
+        Context localized = statusContext(context, settings.english);
+        String phase = localized.getString(window.iqamaReached ? R.string.status_iqama_reached
+                : window.iqama ? R.string.status_iqama : R.string.status_next_prayer);
+        String time = ClockFormat.time(settings, window.until.atZone(settings.zone()));
+        String title = tr(window.slot.prayer.label);
+        String details = phase + " · " + time;
+        String withCity = settings.city.isEmpty() ? details : details + " · " + L10n.city(settings.city);
+        Bitmap progress = progressBar(localized, window);
+        long elapsedTarget = SystemClock.elapsedRealtime() + Duration.between(now, window.until).toMillis();
+        Notification.Builder full = countdown(localized, title, withCity, window, elapsedTarget, progress)
+                .setDeleteIntent(rememberDismissal);
+        if (settings.ongoingOnLockScreen) {
+            full.setPublicVersion(countdown(localized, title, details, window, elapsedTarget, progress)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC).build());
+        } else {
+            full.setVisibility(Notification.VISIBILITY_SECRET);
+        }
+        Notification status = full.build();
+        status.extras.putString(PRAYER_KEY, prayer);
+        status.flags |= Notification.FLAG_NO_CLEAR;
+        return status;
     }
 
     private static SharedPreferences statusStore(Context context) {
@@ -193,9 +209,8 @@ final class PrayerNotifications {
     private static Notification.Builder countdown(Context context, String title, String details,
             PrayerStatusWindow window, long elapsedTarget, Bitmap progress) {
         return builder(context, STATUS_CHANNEL, title, details).setWhen(window.until.toEpochMilli()).setShowWhen(false)
-                .setGroup(STATUS_GROUP).setCategory(Notification.CATEGORY_STATUS)
+                .setCategory(Notification.CATEGORY_STATUS)
                 .setUsesChronometer(!window.iqamaReached).setChronometerCountDown(true).setOnlyAlertOnce(true).setOngoing(true)
-                .setStyle(new Notification.DecoratedCustomViewStyle())
                 .setCustomContentView(countdownView(context, title, details, elapsedTarget, progress, window.iqamaReached));
     }
 

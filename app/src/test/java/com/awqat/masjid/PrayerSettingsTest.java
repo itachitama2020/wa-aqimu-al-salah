@@ -954,21 +954,52 @@ public class PrayerSettingsTest {
         settings.adhanEnabled = true;
         settings.profile(FAJR).overrides.put(AppSettings.PrayerOption.ADHAN_ENABLED, 0);
         assertTrue(settings.toggleQuickQuiet(FAJR));
+        assertEquals(AppSettings.MuteMode.OFF, settings.quickQuietModeFor(FAJR));
         settings.save();
-        var backup = BackupData.capture(context).encode();
         settings.reload();
         assertFalse(settings.quietFor(FAJR));
         assertTrue(settings.quietFor(ASR));
         assertFalse(settings.customPrayerSettings);
         assertEquals(1, settings.optionFor(FAJR, AppSettings.PrayerOption.ADHAN_ENABLED));
         assertTrue(settings.toggleQuickQuiet(FAJR));
+        assertEquals(AppSettings.MuteMode.VIBRATE, settings.quickQuietModeFor(FAJR));
+        settings.save();
+        var backup = BackupData.capture(context).encode();
+        assertEquals("VIBRATE", backup.getJSONObject(AppSettings.STORE).getString(AppSettings.quickQuietModeKey(FAJR)));
+        assertTrue(settings.toggleQuickQuiet(FAJR));
+        assertEquals(AppSettings.MuteMode.SILENT, settings.quickQuietModeFor(FAJR));
+        assertTrue(settings.toggleQuickQuiet(FAJR));
+        assertEquals(AppSettings.MuteMode.OFF, settings.quickQuietModeFor(FAJR));
         settings.quietEnabled = false;
         settings.save();
         assertFalse(new AppSettings(context).quietFor(FAJR));
         BackupData.decode(backup).restore(context);
         settings.reload();
-        assertFalse(settings.quietFor(FAJR));
+        assertEquals(AppSettings.MuteMode.VIBRATE, settings.quickQuietModeFor(FAJR));
+        assertTrue(settings.quietFor(FAJR));
         assertTrue(settings.quietFor(ASR));
+    }
+
+    @Test public void legacyQuickQuietTrueMigratesToSilentWithoutVibrationAndBackupStoresNewMode() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var preferences = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        preferences.edit().putBoolean(AppSettings.quickQuietKey(FAJR), true).apply();
+
+        AppSettings migrated = new AppSettings(context);
+        assertEquals(AppSettings.MuteMode.SILENT, migrated.quickQuietModeFor(FAJR));
+        assertTrue(migrated.quietFor(FAJR));
+        assertFalse(migrated.otherNotifications);
+        migrated.otherNotifications = true;
+        migrated.save();
+        assertFalse(preferences.contains(AppSettings.quickQuietKey(FAJR)));
+        assertEquals("SILENT", preferences.getString(AppSettings.quickQuietModeKey(FAJR), null));
+
+        var encoded = BackupData.capture(context).encode();
+        assertTrue(encoded.getJSONObject(AppSettings.STORE).getBoolean(AppSettings.OTHER_NOTIFICATIONS_KEY));
+        BackupData.decode(encoded).restore(context);
+        AppSettings restored = new AppSettings(context);
+        assertEquals(AppSettings.MuteMode.SILENT, restored.quickQuietModeFor(FAJR));
+        assertTrue(restored.otherNotifications);
     }
 
     @Test public void quietTransitionSoundsPersistAndRestoreFromBackup() throws Exception {

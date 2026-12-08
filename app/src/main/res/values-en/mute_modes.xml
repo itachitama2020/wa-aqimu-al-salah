@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prayer_quiet_mode_off">Silent mode off</string>
+    <string name="prayer_quiet_mode_vibrate">Silent with vibration</string>
+    <string name="prayer_quiet_mode_silent">Silent without vibration</string>
+    <string name="prayer_quiet_mode_permission_pending">Waiting for Do Not Disturb access</string>
+</resources>

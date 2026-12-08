@@ -30,7 +30,7 @@ import java.util.Map;
 
 public final class PrayerDayWidget extends PrayerWidget {
     private record Row(PrayerEngine.Prayer prayer, int view, int icon, int quietIcon, int label, int time, int progress,
-                       int countdown, int countdownBold, int railBalance, String glyph) {}
+                       int countdown, int countdownBold, int railBalance) {}
 
     private record Hours(String[] names, String[] times) {}
 
@@ -43,27 +43,27 @@ public final class PrayerDayWidget extends PrayerWidget {
                     R.id.widget_day_fajr_quiet_icon, R.id.widget_day_fajr_label,
                     R.id.widget_day_fajr_time, R.id.widget_day_fajr_progress, R.id.widget_day_fajr_countdown,
                     R.id.widget_day_fajr_countdown_bold,
-                    R.id.widget_day_fajr_rail_balance, "sunrise"),
+                    R.id.widget_day_fajr_rail_balance),
             new Row(PrayerEngine.Prayer.SUNRISE, R.id.widget_day_sunrise, R.id.widget_day_sunrise_icon,
                     0, R.id.widget_day_sunrise_label,
                     R.id.widget_day_sunrise_time, R.id.widget_day_sunrise_progress, R.id.widget_day_sunrise_countdown,
-                    R.id.widget_day_sunrise_countdown_bold, R.id.widget_day_sunrise_rail_balance, "sunrise"),
+                    R.id.widget_day_sunrise_countdown_bold, R.id.widget_day_sunrise_rail_balance),
             new Row(PrayerEngine.Prayer.DHUHR, R.id.widget_day_dhuhr, R.id.widget_day_dhuhr_icon,
                     R.id.widget_day_dhuhr_quiet_icon, R.id.widget_day_dhuhr_label,
                     R.id.widget_day_dhuhr_time, R.id.widget_day_dhuhr_progress, R.id.widget_day_dhuhr_countdown,
-                    R.id.widget_day_dhuhr_countdown_bold, R.id.widget_day_dhuhr_rail_balance, "sun"),
+                    R.id.widget_day_dhuhr_countdown_bold, R.id.widget_day_dhuhr_rail_balance),
             new Row(PrayerEngine.Prayer.ASR, R.id.widget_day_asr, R.id.widget_day_asr_icon,
                     R.id.widget_day_asr_quiet_icon, R.id.widget_day_asr_label,
                     R.id.widget_day_asr_time, R.id.widget_day_asr_progress, R.id.widget_day_asr_countdown,
-                    R.id.widget_day_asr_countdown_bold, R.id.widget_day_asr_rail_balance, "sun"),
+                    R.id.widget_day_asr_countdown_bold, R.id.widget_day_asr_rail_balance),
             new Row(PrayerEngine.Prayer.MAGHRIB, R.id.widget_day_maghrib, R.id.widget_day_maghrib_icon,
                     R.id.widget_day_maghrib_quiet_icon, R.id.widget_day_maghrib_label,
                     R.id.widget_day_maghrib_time, R.id.widget_day_maghrib_progress, R.id.widget_day_maghrib_countdown,
-                    R.id.widget_day_maghrib_countdown_bold, R.id.widget_day_maghrib_rail_balance, "sunset"),
+                    R.id.widget_day_maghrib_countdown_bold, R.id.widget_day_maghrib_rail_balance),
             new Row(PrayerEngine.Prayer.ISHA, R.id.widget_day_isha, R.id.widget_day_isha_icon,
                     R.id.widget_day_isha_quiet_icon, R.id.widget_day_isha_label,
                     R.id.widget_day_isha_time, R.id.widget_day_isha_progress, R.id.widget_day_isha_countdown,
-                    R.id.widget_day_isha_countdown_bold, R.id.widget_day_isha_rail_balance, "moon")
+                    R.id.widget_day_isha_countdown_bold, R.id.widget_day_isha_rail_balance)
     };
     private static final int BACKGROUND_PIXELS = 112;
     private static final int CORNER_RADIUS_DP = 21;
@@ -105,8 +105,8 @@ public final class PrayerDayWidget extends PrayerWidget {
         int dateHeight = Math.round(Math.min(14, heightDp / 12f) * density);
         setText(views, R.id.widget_day_hijri, weighted(hijri, weights.hijri()), palette.title(), sizes.lunar);
         setText(views, R.id.widget_day_gregorian, weighted(gregorian, weights.gregorian()), palette.secondary(), sizes.solar);
-        views.setBoolean(R.id.widget_day_hijri, "setIncludeFontPadding", false);
-        views.setBoolean(R.id.widget_day_gregorian, "setIncludeFontPadding", false);
+        // includeFontPadding is declared by AwqatDayWidgetHeaderDate in XML; RemoteViews
+        // does not allow this TextView method as a dynamic action.
         views.setViewPadding(R.id.widget_day_hijri, 0, 0, 0, 0);
         views.setViewPadding(R.id.widget_day_gregorian, 0, 0, 0, 0);
         views.setInt(R.id.widget_day_hijri, "setMinHeight", dateHeight);
@@ -125,8 +125,6 @@ public final class PrayerDayWidget extends PrayerWidget {
         int activeTint = (Math.round(31 * backdropOpacity) << 24) | (palette.accent() & 0xFFFFFF);
         int activeBackground = PrayerDayWidgetOptions.blend(palette.background(), palette.accent(),
                 Math.round(12 * backdropOpacity));
-        Bitmap quiet = silenceIcon(context, ui, true, light, palette.background(), activeBackground);
-        Bitmap audible = silenceIcon(context, ui, false, light, palette.background(), activeBackground);
         int activeText = legacy ? palette.accent() : PrayerDayWidgetOptions.accessibleText(activeBackground, palette.accent());
         int clockTextWidth = (int) Math.ceil(maxWidth(textPaint(context, sizes.clock, weights.times(), true), hours.times));
         int nameTextWidth = (int) Math.ceil(maxWidth(textPaint(context, sizes.prayer, weights.names(), false), hours.names));
@@ -155,10 +153,17 @@ public final class PrayerDayWidget extends PrayerWidget {
             }
             views.setInt(row.view, "setBackgroundColor", active ? activeTint : Color.TRANSPARENT);
             views.setViewVisibility(row.icon, showPrayerGlyphs ? View.VISIBLE : View.GONE);
-            boolean alertsOff = row.prayer != PrayerEngine.Prayer.SUNRISE
-                    && settings.toneFor(row.prayer) == AppSettings.Tone.OFF;
-            if (showPrayerGlyphs) views.setImageViewBitmap(row.icon,
-                    icon(ui, row.glyph, alertsOff ? Ui.RED : active ? activeText : palette.secondary()));
+            boolean alertsOff = PrayerSymbols.alertsOff(settings, row.prayer);
+            boolean adhanOff = PrayerSymbols.adhanOff(settings, row.prayer);
+            if (showPrayerGlyphs) {
+                String glyph = PrayerSymbols.glyph(row.prayer, alertsOff);
+                int surface = active && backdropOpacity > .5f ? activeBackground : palette.background();
+                int red = colors.getColor(light ? R.color.prayer_quiet_icon_light : R.color.prayer_quiet_icon_dark);
+                int backing = PrayerDayWidgetOptions.contrast(red, surface) < 3
+                        ? (light ? Color.WHITE : Color.BLACK) : 0;
+                views.setImageViewBitmap(row.icon, adhanOff ? icon(ui, glyph, red, backing)
+                        : icon(ui, glyph, active ? activeText : palette.secondary()));
+            }
             setText(views, row.label, weighted(name, weights.names()), foreground, sizes.prayer);
             setText(views, row.time, weighted(clock, weights.times()), foreground, sizes.clock);
             views.setInt(row.label, "setMaxWidth", nameWidth);
@@ -179,16 +184,23 @@ public final class PrayerDayWidget extends PrayerWidget {
                     row.countdown, row.countdownBold, active ? window : null, now, countdownColor, sizes.status,
                     countdownFormat);
             String spoken = name + " " + clock;
-            if (alertsOff) spoken += ". " + tr("تنبيهات هذه الصلاة متوقفة");
+            if (adhanOff) spoken += ". " + tr(alertsOff ? "تنبيهات هذه الصلاة متوقفة" : "الأذان متوقف");
             if (active) {
                 if (window.iqama) {
                     spoken += ". " + tr("الإقامة القادمة") + " " + ClockFormat.time(settings, window.until.atZone(settings.zone()));
                 } else spoken = labels.getString(R.string.status_next_prayer) + ": " + spoken;
             }
             if (row.quietIcon != 0) {
-                boolean silence = settings.quietFor(row.prayer);
-                views.setImageViewBitmap(row.quietIcon, silence ? quiet : audible);
-                spoken += ". " + (silence ? quietOn : quietOff);
+                AppSettings.MuteMode mode = settings.quickQuietModeFor(row.prayer);
+                views.setImageViewBitmap(row.quietIcon,
+                        silenceIcon(context, ui, mode, light, palette.background(), activeBackground));
+                int state = switch (mode) {
+                    case OFF -> R.string.prayer_quiet_mode_off;
+                    case VIBRATE -> R.string.prayer_quiet_mode_vibrate;
+                    case SILENT -> R.string.prayer_quiet_mode_silent;
+                };
+                spoken += ". " + (mode == AppSettings.MuteMode.OFF ? quietOff : quietOn)
+                        + ". " + labels.getString(state);
             }
             views.setContentDescription(row.view, spoken);
         }
@@ -338,8 +350,9 @@ public final class PrayerDayWidget extends PrayerWidget {
         return icon(ui, glyph, color, 0);
     }
 
-    private static Bitmap silenceIcon(Context context, Ui ui, boolean muted, boolean light,
+    private static Bitmap silenceIcon(Context context, Ui ui, AppSettings.MuteMode mode, boolean light,
                                       int background, int activeBackground) {
+        boolean muted = mode == AppSettings.MuteMode.SILENT;
         int color = context.getColor(muted ? (light ? R.color.prayer_quiet_icon_light : R.color.prayer_quiet_icon_dark)
                 : (light ? R.color.accent_light : R.color.accent_dark));
         int backing = 0;
@@ -347,7 +360,12 @@ public final class PrayerDayWidget extends PrayerWidget {
                 PrayerDayWidgetOptions.contrast(color, activeBackground)) < 3) {
             backing = light ? Color.WHITE : Color.BLACK;
         }
-        return icon(ui, muted ? "speaker-muted" : "speaker", color, backing);
+        String glyph = switch (mode) {
+            case OFF -> "speaker";
+            case VIBRATE -> "phone-vibrate";
+            case SILENT -> "speaker-muted";
+        };
+        return icon(ui, glyph, color, backing);
     }
 
     private static Bitmap icon(Ui ui, String glyph, int color, int backing) {

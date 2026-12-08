@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_settings_instances_title">أدوات الشاشة الرئيسية</string>
+    <string name="widget_settings_no_instances">لا توجد أدوات مضافة إلى الشاشة الرئيسية.</string>
+    <string name="widget_settings_edit_instance">تعديل إعدادات %1$s</string>
+    <string name="widget_settings_choose_color">اختيار لون الخلفية</string>
+    <string name="widget_settings_contents">محتوى الأداة</string>
+    <string name="widget_settings_date_size">حجم خط التاريخ</string>
+    <string name="widget_settings_detail_size">حجم خط التفاصيل</string>
+    <string name="widget_settings_live_size">حجم خط الساعة أو العدّاد</string>
+    <string name="widget_settings_prayer_names_size">حجم خط أسماء الصلوات</string>
+    <string name="widget_settings_prayer_times_size">حجم خط المواقيت</string>
+    <string name="widget_settings_preview">معاينة الأداة</string>
+    <string name="widget_settings_show_city">إظهار اسم الموقع</string>
+    <string name="widget_settings_show_detail">إظهار التفاصيل</string>
+    <string name="widget_settings_show_gregorian">إظهار التاريخ الميلادي</string>
+    <string name="widget_settings_show_hijri">إظهار التاريخ الهجري</string>
+    <string name="widget_settings_show_live">إظهار الساعة أو العدّاد</string>
+    <string name="widget_settings_show_prayer_names">إظهار أسماء الصلوات</string>
+    <string name="widget_settings_show_prayer_times">إظهار مواقيت الصلاة</string>
+    <string name="widget_settings_show_title">إظهار العنوان</string>
+    <string name="widget_settings_show_value">إظهار اتجاه القبلة</string>
+    <string name="widget_settings_text_size">أحجام الخطوط</string>
+    <string name="widget_settings_title_size">حجم خط العنوان</string>
+    <string name="widget_settings_value_size">حجم خط اتجاه القبلة</string>
+    <string name="widget_settings_done">تم</string>
+</resources>

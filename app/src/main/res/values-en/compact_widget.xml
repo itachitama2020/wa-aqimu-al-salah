@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_settings_instances_title">Home screen widgets</string>
+    <string name="widget_settings_no_instances">No widgets have been added to the home screen.</string>
+    <string name="widget_settings_edit_instance">Edit %1$s settings</string>
+    <string name="widget_settings_choose_color">Choose background color</string>
+    <string name="widget_settings_contents">Widget content</string>
+    <string name="widget_settings_date_size">Date text size</string>
+    <string name="widget_settings_detail_size">Detail text size</string>
+    <string name="widget_settings_live_size">Clock or countdown text size</string>
+    <string name="widget_settings_prayer_names_size">Prayer name text size</string>
+    <string name="widget_settings_prayer_times_size">Prayer time text size</string>
+    <string name="widget_settings_preview">Widget preview</string>
+    <string name="widget_settings_show_city">Show location</string>
+    <string name="widget_settings_show_detail">Show details</string>
+    <string name="widget_settings_show_gregorian">Show Gregorian date</string>
+    <string name="widget_settings_show_hijri">Show Hijri date</string>
+    <string name="widget_settings_show_live">Show clock or countdown</string>
+    <string name="widget_settings_show_prayer_names">Show prayer names</string>
+    <string name="widget_settings_show_prayer_times">Show prayer times</string>
+    <string name="widget_settings_show_title">Show title</string>
+    <string name="widget_settings_show_value">Show Qibla bearing</string>
+    <string name="widget_settings_text_size">Text sizes</string>
+    <string name="widget_settings_title_size">Title text size</string>
+    <string name="widget_settings_value_size">Qibla bearing text size</string>
+    <string name="widget_settings_done">Done</string>
+</resources>

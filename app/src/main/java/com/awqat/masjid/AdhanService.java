@@ -28,6 +28,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayDeque;
 
 public final class AdhanService extends Service {
@@ -59,6 +60,7 @@ public final class AdhanService extends Service {
     private volatile float adjustedVolume = 1f;
     private volatile int fadeMillis;
     private boolean clipOnly;
+    private boolean usingPrayerStatus;
 
     static boolean play(Context context, String key, String title, String body, String customSound, boolean iqama,
                         AppSettings.Tone tone, boolean flip, int volume, int fade, PendingIntent screen) {
@@ -69,6 +71,7 @@ public final class AdhanService extends Service {
                 .putExtra("tone", tone.name()).putExtra("flip", flip)
                 .putExtra("volume", volume).putExtra("fade", fade).putExtra("screen", screen);
         synchronized (AdhanService.class) {
+            boolean alreadyPlaying = prayerAudioPlaying;
             long sequence = ++serviceRequestSequence;
             intent.putExtra("serviceGeneration", sequence);
             prayerAudioPlaying = true;
@@ -76,7 +79,8 @@ public final class AdhanService extends Service {
                 context.startForegroundService(intent);
                 return true;
             } catch (IllegalStateException | SecurityException denied) {
-                prayerAudioPlaying = false;
+                serviceRequestSequence--;
+                prayerAudioPlaying = alreadyPlaying;
                 Log.i("PrayerAudio", "Background playback is unavailable", denied);
                 return false;
             }
@@ -118,6 +122,7 @@ public final class AdhanService extends Service {
                 context.startForegroundService(intent);
                 return true;
             } catch (IllegalStateException | SecurityException denied) {
+                serviceRequestSequence--;
                 quietAudioPlaying = false;
                 Log.i("PrayerAudio", "Quiet transition sound could not start", denied);
             }
@@ -179,18 +184,28 @@ public final class AdhanService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         @SuppressWarnings("deprecation")
         PendingIntent screen = intent.getParcelableExtra("screen");
-        android.app.Notification.Builder notice = PrayerNotifications.builder(this,
-                        screen == null ? AlertScheduler.PLAYBACK_CHANNEL : AlertScheduler.POPUP_CHANNEL, title, body)
-                .setOngoing(true).setOnlyAlertOnce(true)
-                .setGroup(PrayerNotifications.eventGroup(key == null ? "audio-preview" : key))
-                .addAction(new android.app.Notification.Action.Builder(null, tr("إيقاف الصوت"), stop).build());
-        if (screen != null) notice.setCategory(android.app.Notification.CATEGORY_ALARM)
-                .setContentIntent(screen).setFullScreenIntent(screen, true);
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(PLAYER_NOTIFICATION_ID, notice.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        } else {
-            startForeground(PLAYER_NOTIFICATION_ID, notice.build());
+        android.app.Notification notice = screen == null ? PrayerNotifications.forForegroundPlayback(this) : null;
+        boolean previouslyShared = usingPrayerStatus;
+        usingPrayerStatus = notice != null;
+        if (notice == null) {
+            android.app.Notification.Builder playback = PrayerNotifications.builder(this,
+                            screen == null ? AlertScheduler.PLAYBACK_CHANNEL : AlertScheduler.POPUP_CHANNEL, title, body)
+                    .setOngoing(true).setOnlyAlertOnce(true)
+                    .addAction(new android.app.Notification.Action.Builder(null, tr("إيقاف الصوت"), stop).build());
+            if (screen != null) playback.setCategory(android.app.Notification.CATEGORY_ALARM)
+                    .setContentIntent(screen).setFullScreenIntent(screen, true);
+            else if (Build.VERSION.SDK_INT >= 31) {
+                playback.setForegroundServiceBehavior(android.app.Notification.FOREGROUND_SERVICE_DEFERRED);
+            }
+            notice = playback.build();
         }
+        int notificationId = usingPrayerStatus ? PrayerNotifications.STATUS_ID : PLAYER_NOTIFICATION_ID;
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(notificationId, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        } else {
+            startForeground(notificationId, notice);
+        }
+        if (previouslyShared && !usingPrayerStatus) refreshPrayerStatus();
 
         AudioManager audio = getSystemService(AudioManager.class);
         if (audio == null) {
@@ -311,15 +326,27 @@ public final class AdhanService extends Service {
                 quietAudioPlaying = false;
             }
             releasePlayer();
-            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopForeground(usingPrayerStatus ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
             leaveNotification(fallbackSound);
             stopSelf();
+        }
+        if (usingPrayerStatus) {
+            usingPrayerStatus = false;
+            refreshPrayerStatus();
         }
         handler.postDelayed(() -> playNextQuietSound(app), 500L);
     }
 
+    private void refreshPrayerStatus() {
+        PrayerNotifications.updateStatus(this, new AppSettings(this), Instant.now());
+    }
+
     private void leaveNotification(boolean fallbackSound) {
-        if (key == null || clipOnly) return;
+        if (key == null) return;
+        if (clipOnly) {
+            key = null;
+            return;
+        }
         AlertScheduler.clearAdhanScreen(this, key);
         String channel = !fallbackSound ? AlertScheduler.QUIET_CHANNEL :
                 iqama ? AlertScheduler.IQAMA_CHANNEL : AlertScheduler.ADHAN_CHANNEL;
@@ -351,6 +378,10 @@ public final class AdhanService extends Service {
 
     @Override
     public void onDestroy() {
+        if (usingPrayerStatus) {
+            stopForeground(STOP_FOREGROUND_DETACH);
+            refreshPrayerStatus();
+        }
         releasePlayer();
         synchronized (AdhanService.class) {
             if (serviceRequestGeneration == serviceRequestSequence) {

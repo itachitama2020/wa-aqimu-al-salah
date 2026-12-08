@@ -15,6 +15,7 @@ final class AppUpdateNotice {
     private AppUpdateNotice() {}
 
     static void show(Context context, int message) {
+        if (!PrayerNotifications.extraNoticesEnabled(context)) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return;
         Context localized = L10n.localized(context);

@@ -5,9 +5,12 @@ import static com.awqat.masjid.L10n.tr;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.SystemClock;
@@ -33,7 +36,7 @@ public class PrayerWidget extends AppWidgetProvider {
     public static final class Date extends PrayerWidget {}
     public static final class Qibla extends PrayerWidget {}
 
-    private static final Class<?>[] PROVIDERS = {
+    static final Class<?>[] PROVIDERS = {
         PrayerWidget.class, Countdown.class, Clock.class, Iqama.class, Date.class, Qibla.class, PrayerDayWidget.class
     };
     private static final int DEFAULT_HEIGHT_DP = 130;
@@ -73,8 +76,10 @@ public class PrayerWidget extends AppWidgetProvider {
     }
 
     @Override public void onDeleted(Context context, int[] ids) {
-        if (getClass() != PrayerDayWidget.class) return;
-        for (int id : ids) PrayerDayWidgetOptions.delete(context, id);
+        for (int id : ids) {
+            PrayerWidgetOptions.delete(context, id);
+            if (getClass() == PrayerDayWidget.class) PrayerDayWidgetOptions.delete(context, id);
+        }
     }
 
     static void updateDayWidget(Context context, int id) {
@@ -88,6 +93,40 @@ public class PrayerWidget extends AppWidgetProvider {
         } catch (SecurityException | IllegalStateException restricted) {
             Log.w("PrayerWidget", "Android did not accept the widget update", restricted);
         }
+    }
+
+    static void updateWidgetInstance(Context context, int id) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context.getApplicationContext());
+        if (manager == null || id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+        try {
+            AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
+            if (info == null || info.provider == null) return;
+            Class<?> provider = null;
+            for (Class<?> candidate : PROVIDERS) {
+                if (new ComponentName(context, candidate).equals(info.provider)) {
+                    provider = candidate;
+                    break;
+                }
+            }
+            if (provider == null) return;
+            AppSettings settings = new AppSettings(context);
+            Instant now = Instant.now();
+            update(context, manager, new int[]{id}, provider, settings, now);
+            if (provider == PrayerDayWidget.class) scheduleDayProgress(context, true, settings, now);
+        } catch (SecurityException | IllegalStateException restricted) {
+            Log.w("PrayerWidget", "Android did not accept the widget settings", restricted);
+        }
+    }
+
+    static String widgetLabel(Context context, ComponentName provider) {
+        PackageManager packages = context.getPackageManager();
+        try {
+            CharSequence label = packages.getReceiverInfo(provider, 0).loadLabel(packages);
+            if (label != null && label.length() > 0) return label.toString();
+        } catch (PackageManager.NameNotFoundException | SecurityException unavailable) {
+            Log.d("PrayerWidget", "The widget label is unavailable");
+        }
+        return context.getString(R.string.widget_settings_title);
     }
 
     static void refresh(Context context) {
@@ -147,7 +186,10 @@ public class PrayerWidget extends AppWidgetProvider {
 
     private static RemoteViews widgetViews(Context context, Class<?> provider, AppSettings settings, Instant now,
                                            int id, Bundle options) {
-        if (provider != PrayerDayWidget.class) return views(context, provider, settings, now, height(options));
+        if (provider != PrayerDayWidget.class) {
+            return views(context, provider, settings, now, height(options), PrayerWidgetOptions.load(context, id), id,
+                    width(options));
+        }
         if (Build.VERSION.SDK_INT >= 31 && options != null) {
             java.util.ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty() && sizes.size() <= 16) {
@@ -169,6 +211,11 @@ public class PrayerWidget extends AppWidgetProvider {
     private static int height(Bundle options) {
         int minHeight = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
         return minHeight > 0 ? minHeight : DEFAULT_HEIGHT_DP;
+    }
+
+    private static int width(Bundle options) {
+        int minWidth = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        return minWidth > 0 ? minWidth : 260;
     }
 
     static boolean hasChangingWidgets(Context context) {
@@ -203,6 +250,17 @@ public class PrayerWidget extends AppWidgetProvider {
     }
 
     static RemoteViews views(Context context, Class<?> provider, AppSettings settings, Instant now, int heightDp) {
+        return views(context, provider, settings, now, heightDp, PrayerWidgetOptions.defaults(context),
+                AppWidgetManager.INVALID_APPWIDGET_ID);
+    }
+
+    static RemoteViews views(Context context, Class<?> provider, AppSettings settings, Instant now, int heightDp,
+                             PrayerWidgetOptions options, int widgetId) {
+        return views(context, provider, settings, now, heightDp, options, widgetId, 260);
+    }
+
+    static RemoteViews views(Context context, Class<?> provider, AppSettings settings, Instant now, int heightDp,
+                                     PrayerWidgetOptions options, int widgetId, int widthDp) {
         Style style = styleOf(provider);
         LocalDate date = now.atZone(settings.zone()).toLocalDate();
         HijriEngine.Date hijri = HijriEngine.date(date, settings.calendar, settings.hijriAdjustment);
@@ -214,6 +272,9 @@ public class PrayerWidget extends AppWidgetProvider {
         RemoteViews views = style == Style.DAILY
                 ? dailyViews(context, settings, date, heightDp >= 120 && !shortWithLargeText)
                 : focusViews(context, settings, style, now, showTitle);
+        views.setImageViewBitmap(R.id.widget_background_overlay,
+                overlayBackground(options.backgroundOverlay(), widthDp, heightDp));
+        views.setInt(R.id.widget_root, "setBackgroundColor", Color.TRANSPARENT);
         int hijriSize = shortWithLargeText ? 13 : 14;
         int gregorianSize = shortWithLargeText ? 11 : 12;
         if (compactFocus) {
@@ -225,20 +286,97 @@ public class PrayerWidget extends AppWidgetProvider {
             views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, clockSize);
             views.setTextViewTextSize(R.id.widget_focus_detail, TypedValue.COMPLEX_UNIT_SP, veryShort ? 9 : 10);
         }
-        views.setTextViewTextSize(R.id.widget_hijri_date, TypedValue.COMPLEX_UNIT_SP, hijriSize);
-        views.setTextViewTextSize(R.id.widget_gregorian_date, TypedValue.COMPLEX_UNIT_SP, gregorianSize);
+        views.setTextViewTextSize(R.id.widget_hijri_date, TypedValue.COMPLEX_UNIT_SP, options.dateSize());
+        views.setTextViewTextSize(R.id.widget_gregorian_date, TypedValue.COMPLEX_UNIT_SP, options.dateSize());
         views.setTextViewText(R.id.widget_hijri_date, DisplayFormat.hijriLabel(hijri));
         views.setTextViewText(R.id.widget_gregorian_date, gregorianDate(settings, date));
-        views.setInt(R.id.widget_root, "setLayoutDirection", L10n.layout());
-        Intent destination = style == Style.QIBLA
-                ? new Intent(context, CompanionActivity.class).putExtra("page", "qibla")
-                    .putExtra("latitude", settings.latitude).putExtra("longitude", settings.longitude)
-                    .putExtra("locationName", L10n.city(settings.city)).putExtra("zone", settings.zoneId)
-                : new Intent(context, MainActivity.class);
-        PendingIntent open = PendingIntent.getActivity(context, 3, destination,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        views.setOnClickPendingIntent(R.id.widget_root, open);
+        views.setViewVisibility(R.id.widget_hijri_date, options.hijriVisible() ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_gregorian_date, options.gregorianVisible() ? View.VISIBLE : View.GONE);
+        views.setInt(R.id.widget_content, "setLayoutDirection", L10n.layout());
+        applyOptions(views, style, options, showTitle, heightDp,
+                !shortWithLargeText && heightDp >= 120);
+        applyWidgetColors(context, views, options);
+        if (options.tapAction() == WidgetInteractionSettings.TapAction.SETTINGS) {
+            Intent destination = new Intent(context, PrayerWidgetSettingsActivity.class)
+                    .setAction(PrayerWidgetSettingsActivity.ACTION_EDIT_EXISTING);
+            if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                destination.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+            }
+            PendingIntent open = PendingIntent.getActivity(context, Math.max(0, widgetId), destination,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            views.setOnClickPendingIntent(R.id.widget_root, open);
+        } else views.setOnClickPendingIntent(R.id.widget_root, null);
         return views;
+    }
+
+    private static void applyOptions(RemoteViews views, Style style, PrayerWidgetOptions options,
+                                     boolean mayShowTitle, int heightDp, boolean mayShowCity) {
+        if (style == Style.DAILY) {
+            views.setViewVisibility(R.id.widget_city,
+                    options.cityVisible() && mayShowCity ? View.VISIBLE : View.GONE);
+            int[] rows = {R.id.widget_prayer_fajr, R.id.widget_prayer_dhuhr, R.id.widget_prayer_asr,
+                    R.id.widget_prayer_maghrib, R.id.widget_prayer_isha};
+            for (int row : rows) views.setViewVisibility(row,
+                    options.prayerNamesVisible() || options.prayerTimesVisible() ? View.VISIBLE : View.GONE);
+            int[] labels = {R.id.widget_fajr_label, R.id.widget_dhuhr_label, R.id.widget_asr_label,
+                    R.id.widget_maghrib_label, R.id.widget_isha_label};
+            int[] times = {R.id.widget_fajr_time, R.id.widget_dhuhr_time, R.id.widget_asr_time,
+                    R.id.widget_maghrib_time, R.id.widget_isha_time};
+            for (int id : labels) {
+                views.setViewVisibility(id, options.prayerNamesVisible() ? View.VISIBLE : View.GONE);
+                views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, options.prayerNameSize());
+            }
+            for (int id : times) {
+                views.setViewVisibility(id, options.prayerTimesVisible() ? View.VISIBLE : View.GONE);
+                views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, options.prayerTimeSize());
+            }
+        } else {
+            views.setViewVisibility(R.id.widget_focus_title,
+                    options.titleVisible() && mayShowTitle ? View.VISIBLE : View.GONE);
+            if (style == Style.QIBLA) views.setViewVisibility(R.id.widget_focus_value,
+                    options.valueVisible() ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.widget_focus_detail,
+                    options.detailVisible() ? View.VISIBLE : View.GONE);
+            if (style == Style.CLOCK && !options.liveValueVisible())
+                views.setViewVisibility(R.id.widget_clock, View.GONE);
+            if ((style == Style.COUNTDOWN || style == Style.IQAMA) && !options.liveValueVisible())
+                views.setViewVisibility(R.id.widget_countdown, View.GONE);
+            views.setTextViewTextSize(R.id.widget_focus_title, TypedValue.COMPLEX_UNIT_SP, options.titleSize());
+            views.setTextViewTextSize(R.id.widget_focus_value, TypedValue.COMPLEX_UNIT_SP, options.valueSize());
+            views.setTextViewTextSize(R.id.widget_focus_detail, TypedValue.COMPLEX_UNIT_SP, options.detailSize());
+            views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, options.valueSize());
+            views.setTextViewTextSize(R.id.widget_countdown, TypedValue.COMPLEX_UNIT_SP, options.valueSize());
+        }
+    }
+
+    private static void applyWidgetColors(Context context, RemoteViews views, PrayerWidgetOptions options) {
+        int background = options.effectiveBackground();
+        int title = PrayerDayWidgetOptions.accessibleText(background, context.getColor(R.color.accent_dark));
+        int primary = PrayerDayWidgetOptions.accessibleText(background, Color.WHITE);
+        int detail = PrayerDayWidgetOptions.accessibleText(background, context.getColor(R.color.panel_silver_text));
+        views.setTextColor(R.id.widget_hijri_date, title);
+        views.setTextColor(R.id.widget_gregorian_date, detail);
+        views.setTextColor(R.id.widget_city, detail);
+        views.setTextColor(R.id.widget_focus_title, title);
+        views.setTextColor(R.id.widget_focus_value, title);
+        views.setTextColor(R.id.widget_focus_detail, detail);
+        views.setTextColor(R.id.widget_clock, primary);
+        views.setTextColor(R.id.widget_countdown, primary);
+        for (int id : new int[]{R.id.widget_fajr_label, R.id.widget_dhuhr_label, R.id.widget_asr_label,
+                R.id.widget_maghrib_label, R.id.widget_isha_label}) views.setTextColor(id, detail);
+        for (int id : new int[]{R.id.widget_fajr_time, R.id.widget_dhuhr_time, R.id.widget_asr_time,
+                R.id.widget_maghrib_time, R.id.widget_isha_time}) views.setTextColor(id, primary);
+    }
+
+    private static android.graphics.Bitmap overlayBackground(int color, int widthDp, int heightDp) {
+        int size = 112;
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(color);
+        float radiusX = size * 21f / Math.max(widthDp, 42);
+        float radiusY = size * 21f / Math.max(heightDp, 42);
+        new android.graphics.Canvas(bitmap).drawRoundRect(0, 0, size, size, radiusX, radiusY, paint);
+        return bitmap;
     }
 
     static String gregorianDate(AppSettings settings, LocalDate date) {
@@ -275,6 +413,8 @@ public class PrayerWidget extends AppWidgetProvider {
                     ? DisplayFormat.digits(Long.toString(Math.round(direction) % 360), settings.numberStyle) + "°" : "—";
             views.setTextViewText(R.id.widget_focus_value, labels.getString(R.string.widget_qibla_bearing, bearing));
             views.setViewVisibility(R.id.widget_focus_value, View.VISIBLE);
+            views.setTextViewText(R.id.widget_focus_title, tr("القبلة"));
+            views.setViewVisibility(R.id.widget_focus_title, showTitle ? View.VISIBLE : View.GONE);
             views.setTextViewText(R.id.widget_focus_detail, L10n.city(settings.city));
             views.setContentDescription(R.id.widget_focus_value, labels.getString(R.string.widget_qibla_bearing_a11y, bearing));
             return views;

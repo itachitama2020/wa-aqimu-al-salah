@@ -105,6 +105,7 @@ public class PresetRemindersTest {
     }
 
     @Test public void presetsScheduleOnlyTheirOwnDaysAndCarryTheRequestedSound() {
+        settings.otherNotifications = true;
         var app = RuntimeEnvironment.getApplication();
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
         LocalDate monday = LocalDate.of(2027, 1, 4);
@@ -161,6 +162,7 @@ public class PresetRemindersTest {
     }
 
     @Test public void prayerRelativeFastingUsesItsExplicitReferenceDayAndKeepsTheEventKey() {
+        settings.otherNotifications = true;
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
         LocalDate monday = LocalDate.of(2027, 1, 4);
         LocalDate sunday = monday.minusDays(1);
@@ -194,6 +196,7 @@ public class PresetRemindersTest {
     }
 
     @Test public void delayedRelativeFastingNotificationExpiresAfterTheFastingDawn() {
+        settings.otherNotifications = true;
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
         LocalDate monday = LocalDate.of(2027, 1, 4);
         settings.presetFasting = new PresetReminders.Fasting(true, PresetReminders.Fast.MONDAY.bit(), 20 * 60,

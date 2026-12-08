@@ -203,7 +203,9 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 AppSettings.readEnum(usedGregorianName ? MonthFormat.NAME : MonthFormat.NUMBER,
                         values.getString(key(widgetId, GREGORIAN_MONTH), "")),
                 AppSettings.readEnum(MonthFormat.NUMBER, values.getString(key(widgetId, HIJRI_MONTH), "")),
-                AppSettings.readEnum(TapAction.SETTINGS, values.getString(key(widgetId, TAP_ACTION), "")),
+                AppSettings.readEnum(WidgetInteractionSettings.tapAction(context) == WidgetInteractionSettings.TapAction.NONE
+                                ? TapAction.NONE : TapAction.SETTINGS,
+                        values.getString(key(widgetId, TAP_ACTION), "")),
                 new FontWeights(values.getBoolean(key(widgetId, PRAYER_NAMES_BOLD), FontWeights.DEFAULT.names()),
                         values.getBoolean(key(widgetId, PRAYER_TIMES_BOLD), FontWeights.DEFAULT.times()),
                         values.getBoolean(key(widgetId, HIJRI_BOLD), FontWeights.DEFAULT.hijri()),

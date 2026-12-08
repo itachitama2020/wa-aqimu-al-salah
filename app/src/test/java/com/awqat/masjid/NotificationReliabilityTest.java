@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Collections;
 
@@ -84,6 +85,23 @@ public final class NotificationReliabilityTest {
         endsQuiet.putBoolean("quietActive", false);
         assertEquals(Boolean.FALSE, AlertScheduler.quietBoundaryTarget(Collections.singletonList(endsQuiet)));
         assertNull(AlertScheduler.quietBoundaryTarget(Collections.emptyList()));
+    }
+
+    @Test public void overlappingQuietModesScheduleModeChangesWithoutFalseBoundaryCues() {
+        AlertScheduler.Plan plan = new AlertScheduler.Plan();
+        ZonedDateTime start = ZonedDateTime.of(2026, 12, 8, 10, 0, 0, 0, ZoneId.of("UTC"));
+        plan.addQuiet(start, start.plusMinutes(40), AppSettings.MuteMode.VIBRATE);
+        plan.addQuiet(start.plusMinutes(10), start.plusMinutes(20), AppSettings.MuteMode.SILENT);
+        plan.addQuietBoundaries();
+
+        long vibrateStart = start.toInstant().toEpochMilli();
+        long silentStart = start.plusMinutes(10).toInstant().toEpochMilli();
+        long silentEnd = start.plusMinutes(20).toInstant().toEpochMilli();
+        long vibrateEnd = start.plusMinutes(40).toInstant().toEpochMilli();
+        assertEquals(Boolean.TRUE, AlertScheduler.quietBoundaryTarget(plan.timeline.get(vibrateStart)));
+        assertNull(AlertScheduler.quietBoundaryTarget(plan.timeline.get(silentStart)));
+        assertNull(AlertScheduler.quietBoundaryTarget(plan.timeline.get(silentEnd)));
+        assertEquals(Boolean.FALSE, AlertScheduler.quietBoundaryTarget(plan.timeline.get(vibrateEnd)));
     }
 
     @Test public void replacingNotificationChannelsPreservesUserMutedState() {
@@ -281,9 +299,37 @@ public final class NotificationReliabilityTest {
         assertEquals(100, iqama.progress);
     }
 
-    @Test public void statusUsesItsOwnGroupAndEachAlertIsPostedSeparately() {
+    @Test public void prayerStatusIsTheOnlyDefaultNoticeAndHasNoExpandedContentOrGroup() {
+        AppSettings settings = new AppSettings(context);
+        AlertScheduler.registerChannels(context);
+        assertTrue(PrayerNotifications.updateStatus(context, settings, Instant.now()));
+        AlertScheduler.notify(context, "extra", "A", "", AlertScheduler.REMINDER_CHANNEL);
+        AppUpdateNotice.show(context, R.string.update_auto_confirmation);
+        StatusBarNotification[] active = notifications.getActiveNotifications();
+        assertEquals(1, active.length);
+        Notification notice = active[0].getNotification();
+        assertNull(notice.getGroup());
+        assertNull(notice.bigContentView);
+        assertNotNull(notice.contentView);
+        assertNull(notifications.getNotificationChannel(notice.getChannelId()).getSound());
+        assertFalse(notifications.getNotificationChannel(notice.getChannelId()).shouldVibrate());
+        assertEquals(notice.getChannelId(), PrayerNotifications.forForegroundPlayback(context).getChannelId());
+    }
+
+    @Test public void changingTheStatusChannelKeepsAUserBlock() {
+        notifications.createNotificationChannel(new NotificationChannel(PrayerNotifications.LEGACY_STATUS_CHANNEL,
+                "Old prayer status", NotificationManager.IMPORTANCE_NONE));
+        AlertScheduler.registerChannels(context);
+        assertEquals(NotificationManager.IMPORTANCE_NONE,
+                notifications.getNotificationChannel(PrayerNotifications.STATUS_CHANNEL).getImportance());
+        assertFalse(PrayerNotifications.updateStatus(context, new AppSettings(context), Instant.now()));
+    }
+
+    @Test public void statusStaysUngroupedWhenOtherAlertsAreEnabled() {
         AppSettings settings = new AppSettings(context);
         settings.ongoingPrayer = true;
+        settings.otherNotifications = true;
+        settings.save();
         AlertScheduler.registerChannels(context);
         PrayerNotifications.updateStatus(context, settings, Instant.now());
         AlertScheduler.notify(context, "alert-a", "A", "", AlertScheduler.REMINDER_CHANNEL);
@@ -293,6 +339,8 @@ public final class NotificationReliabilityTest {
         assertEquals(3L, Arrays.stream(active).map(item -> item.getNotification().getGroup()).distinct().count());
         assertFalse(Arrays.stream(active).anyMatch(item ->
                 (item.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) != 0));
+        AlertScheduler.clearExtraNotices(context);
+        assertEquals(1, notifications.getActiveNotifications().length);
     }
 
     @Test public void silentStatusSchedulesAdhanAndIqamaBoundariesWithoutMinuteWakeUps() {

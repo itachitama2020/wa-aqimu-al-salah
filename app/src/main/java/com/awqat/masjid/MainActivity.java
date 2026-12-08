@@ -764,11 +764,12 @@ public final class MainActivity extends LocalizedActivity {
                 row.addView(prayer == PrayerEngine.Prayer.SUNRISE ? new View(this) : quickQuietControl(prayer),
                         new LinearLayout.LayoutParams(ui.dp(TOUCH_TARGET_DP), ui.dp(TOUCH_TARGET_DP)));
             }
-            boolean alertsOff = prayer != PrayerEngine.Prayer.SUNRISE
-                    && settings.toneFor(prayer) == AppSettings.Tone.OFF;
-            View icon = ui.icon(prayerIcon(prayer), alertsOff ? Ui.RED : prayer == highlight ? ACCENT : SUB, 18);
-            if (alertsOff) {
-                icon.setContentDescription(tr("تنبيهات هذه الصلاة متوقفة"));
+            boolean alertsOff = PrayerSymbols.alertsOff(settings, prayer);
+            boolean adhanOff = PrayerSymbols.adhanOff(settings, prayer);
+            View icon = ui.icon(PrayerSymbols.glyph(prayer, alertsOff),
+                    adhanOff ? Ui.RED : prayer == highlight ? ACCENT : SUB, 18);
+            if (adhanOff) {
+                icon.setContentDescription(tr(alertsOff ? "تنبيهات هذه الصلاة متوقفة" : "الأذان متوقف"));
                 icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             }
             LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(ui.dp(32), ui.dp(30));
@@ -807,17 +808,31 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     private View quickQuietControl(PrayerEngine.Prayer prayer) {
-        boolean on = settings.quietFor(prayer);
+        AppSettings.MuteMode mode = settings.quickQuietModeFor(prayer);
+        boolean on = mode != AppSettings.MuteMode.OFF;
         boolean locked = settings.prayersLocked();
         LinearLayout control = ui.row();
         control.setGravity(Gravity.CENTER);
-        int quietColor = getColor(initialDark ? R.color.prayer_quiet_icon_dark : R.color.prayer_quiet_icon_light);
-        View icon = ui.icon(on ? "speaker-muted" : "speaker", on ? Ui.RED : ACCENT, 28);
+        int iconColor = switch (mode) {
+            case OFF -> ACCENT;
+            case VIBRATE -> ACCENT;
+            case SILENT -> Ui.RED;
+        };
+        String symbol = switch (mode) {
+            case OFF -> "speaker";
+            case VIBRATE -> "phone-vibrate";
+            case SILENT -> "speaker-muted";
+        };
+        View icon = ui.icon(symbol, iconColor, 28);
         control.addView(icon, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(32)));
         String title = getString(R.string.prayer_quiet_shortcut, tr(prayer.label));
-        int stateLabel = !on ? R.string.prayer_quiet_shortcut_off : AlertScheduler.hasQuietPermission(this)
-                ? R.string.prayer_quiet_shortcut_on : R.string.prayer_quiet_shortcut_pending;
+        int stateLabel = switch (mode) {
+            case OFF -> R.string.prayer_quiet_mode_off;
+            case VIBRATE -> R.string.prayer_quiet_mode_vibrate;
+            case SILENT -> R.string.prayer_quiet_mode_silent;
+        };
         String state = getString(stateLabel);
+        if (on && !AlertScheduler.hasQuietPermission(this)) state += " · " + getString(R.string.prayer_quiet_mode_permission_pending);
         String status = locked ? state + " · " + getString(R.string.prayer_state_locked) : state;
         control.setEnabled(!locked);
         control.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -835,17 +850,6 @@ public final class MainActivity extends LocalizedActivity {
             }
         });
         return control;
-    }
-
-    private String prayerIcon(PrayerEngine.Prayer prayer) {
-        switch (prayer) {
-            case FAJR:
-            case SUNRISE: return "sunrise";
-            case DHUHR:
-            case ASR: return "sun";
-            case MAGHRIB: return "sunset";
-            default: return "moon";
-        }
     }
 
     private void tool(LinearLayout parent, String symbol, String label, String page) {

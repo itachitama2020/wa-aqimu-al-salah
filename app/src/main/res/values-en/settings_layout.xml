@@ -44,4 +44,6 @@
     <string name="settings_group_sharing">Sharing and source code</string>
     <string name="settings_group_backup_mode">Save method</string>
     <string name="settings_group_backup_actions">Connect and restore</string>
+    <string name="settings_other_notifications">Show other notifications</string>
+    <string name="settings_other_notifications_scope">Controls early alerts, iqama notifications, reminders and app update notices, including their notification sounds.</string>
 </resources>

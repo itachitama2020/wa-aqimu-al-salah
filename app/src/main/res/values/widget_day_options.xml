@@ -4,6 +4,7 @@
     <item name="widget_color_hue" type="id" />
     <item name="widget_color_hex" type="id" />
     <item name="widget_color_open" type="id" />
+    <item name="widget_settings_choices" type="id" />
     <string name="widget_day_settings">تخصيص أداة صلوات اليوم</string>
     <string name="widget_day_preview">معاينة أداة صلوات اليوم</string>
     <string name="widget_day_expand_preview">تكبير معاينة الأداة</string>
@@ -44,6 +45,18 @@
     <string name="widget_day_touch_settings">فتح الإعدادات</string>
     <string name="widget_day_touch_none">بلا إجراء</string>
     <string name="widget_day_reconfigure">لتعديل الأداة لاحقًا، افتح «المظهر واللغة» في إعدادات التطبيق، ثم «تخصيص أدوات صلوات اليوم».</string>
+    <string name="widget_settings_title">إعدادات التطبيقات المصغرة</string>
+    <string name="widget_settings_entry_title">التطبيقات المصغرة</string>
+    <string name="widget_settings_entry_summary">تخصيص الأدوات وإجراء الضغط عليها</string>
+    <string name="widget_settings_tap_title">عند الضغط على أداة</string>
+    <string name="widget_settings_tap_summary">اختر الإجراء الافتراضي للأدوات الجديدة. يمكنك ضبط كل أداة بمفردها.</string>
+    <string name="widget_settings_tap_settings">فتح إعدادات الأداة</string>
+    <string name="widget_settings_tap_settings_summary">يفتح إعدادات الأداة التي ضغطت عليها</string>
+    <string name="widget_settings_tap_none">بلا إجراء</string>
+    <string name="widget_settings_tap_none_summary">لا يحدث شيء عند لمس الأداة</string>
+    <string name="widget_settings_cancel">إلغاء</string>
+    <string name="widget_settings_selected">محدد</string>
+    <string name="widget_settings_not_selected">غير محدد</string>
     <string name="widget_day_show_title">إظهار العنوان</string>
     <string name="widget_day_custom_title">عنوان الأداة</string>
     <string name="widget_day_custom_title_hint">اكتب عنوانًا من اختيارك</string>
