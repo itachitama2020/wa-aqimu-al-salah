@@ -764,7 +764,13 @@ public final class MainActivity extends LocalizedActivity {
                 row.addView(prayer == PrayerEngine.Prayer.SUNRISE ? new View(this) : quickQuietControl(prayer),
                         new LinearLayout.LayoutParams(ui.dp(TOUCH_TARGET_DP), ui.dp(TOUCH_TARGET_DP)));
             }
-            View icon = ui.icon(prayerIcon(prayer), prayer == highlight ? ACCENT : SUB, 18);
+            boolean alertsOff = prayer != PrayerEngine.Prayer.SUNRISE
+                    && settings.toneFor(prayer) == AppSettings.Tone.OFF;
+            View icon = ui.icon(prayerIcon(prayer), alertsOff ? Ui.RED : prayer == highlight ? ACCENT : SUB, 18);
+            if (alertsOff) {
+                icon.setContentDescription(tr("تنبيهات هذه الصلاة متوقفة"));
+                icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            }
             LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(ui.dp(32), ui.dp(30));
             iconSize.setMarginEnd(ui.dp(6));
             icon.setBackground(ui.shape(prayer == highlight ? LINE : BG, 9));
@@ -806,7 +812,7 @@ public final class MainActivity extends LocalizedActivity {
         LinearLayout control = ui.row();
         control.setGravity(Gravity.CENTER);
         int quietColor = getColor(initialDark ? R.color.prayer_quiet_icon_dark : R.color.prayer_quiet_icon_light);
-        View icon = ui.icon(on ? "speaker-muted" : "speaker", on ? quietColor : ACCENT, 26);
+        View icon = ui.icon(on ? "speaker-muted" : "speaker", on ? Ui.RED : ACCENT, 28);
         control.addView(icon, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(32)));
         String title = getString(R.string.prayer_quiet_shortcut, tr(prayer.label));
         int stateLabel = !on ? R.string.prayer_quiet_shortcut_off : AlertScheduler.hasQuietPermission(this)

@@ -116,7 +116,10 @@ final class DisplayFormat {
     }
 
     private static String gregorianLabel(LocalDate date, boolean monthName, NumberStyle numbers) {
-        if (monthName) return digits(date.format(L10n.english() ? DATE_ENGLISH : DATE), numbers);
+        if (monthName) {
+            String value = digits(date.format(L10n.english() ? DATE_ENGLISH : DATE), numbers);
+            return L10n.english() ? value : "\u2066" + value + "\u2069";
+        }
         String weekday = date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, L10n.locale());
         return weekday + (L10n.english() ? ", " : "، ") + numericLabel(date, NUMERIC_DATE, numbers);
     }
@@ -132,8 +135,8 @@ final class DisplayFormat {
     }
 
     static String hijriLabel(HijriEngine.Date hijri) {
-        return digits(hijri.day) + " " + L10n.tr(hijri.monthLabel) + " " + digits(hijri.year)
-                + (L10n.english() ? " AH" : " هـ");
+        String date = digits(hijri.day) + " " + L10n.tr(hijri.monthLabel) + " " + digits(hijri.year);
+        return (L10n.english() ? date : "\u2066" + date + "\u2069") + (L10n.english() ? " AH" : " هـ");
     }
 
     private static final class DigitSet {

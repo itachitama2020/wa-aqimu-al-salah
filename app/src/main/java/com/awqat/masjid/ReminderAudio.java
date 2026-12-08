@@ -31,18 +31,13 @@ final class ReminderAudio {
     static String channel(Context context, AppSettings.ReminderSound sound, String customSound, String baseChannel,
                           String channelName) {
         if (sound == AppSettings.ReminderSound.SILENT) return AlertScheduler.QUIET_CHANNEL;
-        Uri audio = switch (sound) {
-            case ADHAN -> bundled(context, "adhan");
-            case TAKBIR -> bundled(context, "takbir");
-            case CUSTOM -> validCustomSound(customSound) ? Uri.parse(customSound) : null;
-            default -> null;
-        };
+        Uri audio = uri(context, sound, customSound);
         if (audio == null) return baseChannel;
 
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return baseChannel;
         NotificationChannel base = manager.getNotificationChannel(baseChannel);
-        if (base == null || base.getImportance() < NotificationManager.IMPORTANCE_DEFAULT || base.getSound() == null) {
+        if (base == null || base.getImportance() < NotificationManager.IMPORTANCE_DEFAULT) {
             return baseChannel;
         }
         // Android preserves a channel's original audio URI and user overrides after registration.
@@ -58,6 +53,24 @@ final class ReminderAudio {
         } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
             return baseChannel;
         }
+    }
+
+    static Uri uri(Context context, AppSettings.ReminderSound sound, String customSound) {
+        String name = switch (sound) {
+            case DEFAULT -> "click_short";
+            case SINGLE_CLICK_ALT -> "click_alt";
+            case DOUBLE_CLICK -> "click_double";
+            case DOUBLE_CLICK_ALT -> "click_double_alt";
+            case BIRD_SHARP -> "bird_sharp";
+            case BIRD_SOFT -> "bird_soft";
+            case CANARY -> "canary_song";
+            case BIRDS_WATER -> "birds_water";
+            case ADHAN -> "adhan";
+            case TAKBIR -> "takbir";
+            case CUSTOM, SILENT -> null;
+        };
+        if (sound == AppSettings.ReminderSound.CUSTOM && validCustomSound(customSound)) return Uri.parse(customSound);
+        return name == null ? null : bundled(context, name);
     }
 
     private static Uri bundled(Context context, String name) {

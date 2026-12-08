@@ -29,7 +29,10 @@
                 <LinearLayout style="@style/AwqatDayWidgetRail">
                     <TextView android:id="@+id/widget_day_fajr_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_fajr_progress" style="@style/AwqatDayWidgetProgress" />
-                    <Chronometer android:id="@+id/widget_day_fajr_countdown" style="@style/AwqatDayWidgetCountdown" />
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <Chronometer android:id="@+id/widget_day_fajr_countdown" style="@style/AwqatDayWidgetCountdown" />
+                        <Chronometer android:id="@+id/widget_day_fajr_countdown_bold" style="@style/AwqatDayWidgetCountdown" android:textStyle="bold" />
+                    </FrameLayout>
                 </LinearLayout>
                 <TextView android:id="@+id/widget_day_fajr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
@@ -41,7 +44,10 @@
                 <LinearLayout style="@style/AwqatDayWidgetRail">
                     <TextView android:id="@+id/widget_day_sunrise_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_sunrise_progress" style="@style/AwqatDayWidgetProgress" />
-                    <Chronometer android:id="@+id/widget_day_sunrise_countdown" style="@style/AwqatDayWidgetCountdown" />
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <Chronometer android:id="@+id/widget_day_sunrise_countdown" style="@style/AwqatDayWidgetCountdown" />
+                        <Chronometer android:id="@+id/widget_day_sunrise_countdown_bold" style="@style/AwqatDayWidgetCountdown" android:textStyle="bold" />
+                    </FrameLayout>
                 </LinearLayout>
                 <TextView android:id="@+id/widget_day_sunrise_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
@@ -52,7 +58,10 @@
                 <LinearLayout style="@style/AwqatDayWidgetRail">
                     <TextView android:id="@+id/widget_day_dhuhr_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_dhuhr_progress" style="@style/AwqatDayWidgetProgress" />
-                    <Chronometer android:id="@+id/widget_day_dhuhr_countdown" style="@style/AwqatDayWidgetCountdown" />
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <Chronometer android:id="@+id/widget_day_dhuhr_countdown" style="@style/AwqatDayWidgetCountdown" />
+                        <Chronometer android:id="@+id/widget_day_dhuhr_countdown_bold" style="@style/AwqatDayWidgetCountdown" android:textStyle="bold" />
+                    </FrameLayout>
                 </LinearLayout>
                 <TextView android:id="@+id/widget_day_dhuhr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
@@ -63,7 +72,10 @@
                 <LinearLayout style="@style/AwqatDayWidgetRail">
                     <TextView android:id="@+id/widget_day_asr_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_asr_progress" style="@style/AwqatDayWidgetProgress" />
-                    <Chronometer android:id="@+id/widget_day_asr_countdown" style="@style/AwqatDayWidgetCountdown" />
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <Chronometer android:id="@+id/widget_day_asr_countdown" style="@style/AwqatDayWidgetCountdown" />
+                        <Chronometer android:id="@+id/widget_day_asr_countdown_bold" style="@style/AwqatDayWidgetCountdown" android:textStyle="bold" />
+                    </FrameLayout>
                 </LinearLayout>
                 <TextView android:id="@+id/widget_day_asr_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
@@ -74,7 +86,10 @@
                 <LinearLayout style="@style/AwqatDayWidgetRail">
                     <TextView android:id="@+id/widget_day_maghrib_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_maghrib_progress" style="@style/AwqatDayWidgetProgress" />
-                    <Chronometer android:id="@+id/widget_day_maghrib_countdown" style="@style/AwqatDayWidgetCountdown" />
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <Chronometer android:id="@+id/widget_day_maghrib_countdown" style="@style/AwqatDayWidgetCountdown" />
+                        <Chronometer android:id="@+id/widget_day_maghrib_countdown_bold" style="@style/AwqatDayWidgetCountdown" android:textStyle="bold" />
+                    </FrameLayout>
                 </LinearLayout>
                 <TextView android:id="@+id/widget_day_maghrib_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>
@@ -85,7 +100,10 @@
                 <LinearLayout style="@style/AwqatDayWidgetRail">
                     <TextView android:id="@+id/widget_day_isha_rail_balance" style="@style/AwqatDayWidgetRailBalance" />
                     <ImageView android:id="@+id/widget_day_isha_progress" style="@style/AwqatDayWidgetProgress" />
-                    <Chronometer android:id="@+id/widget_day_isha_countdown" style="@style/AwqatDayWidgetCountdown" />
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <Chronometer android:id="@+id/widget_day_isha_countdown" style="@style/AwqatDayWidgetCountdown" />
+                        <Chronometer android:id="@+id/widget_day_isha_countdown_bold" style="@style/AwqatDayWidgetCountdown" android:textStyle="bold" />
+                    </FrameLayout>
                 </LinearLayout>
                 <TextView android:id="@+id/widget_day_isha_time" style="@style/AwqatDayWidgetTime" />
             </LinearLayout>

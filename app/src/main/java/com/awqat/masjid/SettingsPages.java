@@ -502,6 +502,8 @@ final class SettingsPages {
         if (locked) activity.note(quiet, activity.getString(R.string.prayer_lock_read_only));
         option(quiet, tr("صلاحية عدم الإزعاج"), AlertScheduler.hasQuietPermission(activity) ? tr("مسموح") : tr("فعّلها ليعمل الصامت تلقائيًا"),
             this::quietPermission);
+        quietSoundOption(quiet, true);
+        quietSoundOption(quiet, false);
         navigation(quiet, tr("صامت الصلوات اليومية"), activity.getString(R.string.settings_quiet_prayers_summary),
             () -> openPrayerSettings(null));
         quietToggle(quiet, tr("صلاة الجمعة"), settings.quietFriday, flag -> settings.quietFriday = flag);
@@ -520,6 +522,50 @@ final class SettingsPages {
             prayerOptionRow(quiet, tr("مدة صامت التراويح"), digits(settings.tarawihDurationMinutes) + tr(" دقيقة"),
                     locked ? null : () -> editStandaloneNumber("tarawihDuration"));
         }
+    }
+
+    private void quietSoundOption(LinearLayout parent, boolean starting) {
+        AppSettings.ReminderSound selected = starting ? settings.quietStartSound : settings.quietEndSound;
+        String title = activity.getString(starting ? R.string.settings_quiet_sound_start : R.string.settings_quiet_sound_end);
+        String value = ReminderSoundPicker.label(activity, selected, "");
+        if (settings.prayersLocked()) prayerOptionRow(parent, title,
+                value + " · " + activity.getString(R.string.prayer_state_locked), null);
+        else option(parent, title, value, () -> chooseQuietSound(starting));
+    }
+
+    private void chooseQuietSound(boolean starting) {
+        AppSettings.ReminderSound[] sounds = {
+                AppSettings.ReminderSound.DEFAULT,
+                AppSettings.ReminderSound.SINGLE_CLICK_ALT,
+                AppSettings.ReminderSound.DOUBLE_CLICK,
+                AppSettings.ReminderSound.DOUBLE_CLICK_ALT,
+                AppSettings.ReminderSound.BIRD_SHARP,
+                AppSettings.ReminderSound.BIRD_SOFT,
+                AppSettings.ReminderSound.CANARY,
+                AppSettings.ReminderSound.BIRDS_WATER,
+                AppSettings.ReminderSound.SILENT
+        };
+        AppSettings.ReminderSound selected = starting ? settings.quietStartSound : settings.quietEndSound;
+        String[] labels = new String[sounds.length];
+        int checked = 0;
+        for (int i = 0; i < sounds.length; i++) {
+            labels[i] = ReminderSoundPicker.label(activity, sounds[i], "");
+            if (sounds[i] == selected) checked = i;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(starting ? R.string.settings_quiet_sound_start : R.string.settings_quiet_sound_end)
+                .setMessage(R.string.settings_sound_choose_hint)
+                .setSingleChoiceItems(labels, checked, (choice, which) -> {
+                    if (settings.prayersLocked()) return;
+                    if (starting) settings.quietStartSound = sounds[which];
+                    else settings.quietEndSound = sounds[which];
+                    choice.dismiss();
+                    activity.changed();
+                    AdhanService.previewQuietSound(activity, sounds[which]);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dialog.show();
     }
 
     private void quietToggle(LinearLayout card, String label, boolean state, Consumer<Boolean> set) {
@@ -903,6 +949,9 @@ final class SettingsPages {
         }
         ui.gap(page, 10);
         LinearLayout options = ui.card(page);
+        booleanOption(options, prayer, PrayerOption.ALERTS_ENABLED,
+                prayer == null ? "تنبيهات الصلوات" : "تنبيهات هذه الصلاة", edit);
+        ui.line(options);
         renderPrayerQuiet(options, prayer, edit);
         LinearLayout adhan = prayerGroup(options, PrayerGroup.ADHAN, tr("الأذان"));
         if (adhan != null) renderPrayerAdhan(adhan, prayer, edit);
@@ -1126,6 +1175,11 @@ final class SettingsPages {
         }
         LinearLayout group = ui.column();
         addToggle(group, title, enabled, value -> changePrayerOption(prayer, field, value ? 1 : 0));
+        if (field == PrayerOption.ALERTS_ENABLED) {
+            TextView scope = ui.text(activity.getString(R.string.prayer_alerts_scope), 12, SUB, false);
+            ui.pad(scope, 13, 0, 5);
+            group.addView(scope);
+        }
         if (prayer != null && settings.prayerOverride(prayer, field) == null) {
             TextView inherited = ui.text(activity.getString(R.string.prayer_uses_shared), 12, SUB, false);
             ui.pad(inherited, 13, 0, 5);

@@ -1,6 +1,7 @@
 package com.awqat.masjid;
 
 import static com.awqat.masjid.AppSettings.PrayerOption.ADHAN_ENABLED;
+import static com.awqat.masjid.AppSettings.PrayerOption.ALERTS_ENABLED;
 import static com.awqat.masjid.AppSettings.PrayerOption.EARLY_MINUTES;
 import static com.awqat.masjid.AppSettings.PrayerOption.IQAMA_ENABLED;
 import static com.awqat.masjid.AppSettings.PrayerOption.QUIET_AFTER;
@@ -53,6 +54,24 @@ import java.util.function.Predicate;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ")
 public class PrayerSettingsTest {
+    @Test public void prayerAlertMasterKeepsChildChoicesAndCanInheritGlobalState() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        assertTrue(settings.prayerAlertsEnabledFor(FAJR));
+        settings.customPrayerSettings = true;
+        settings.profile(FAJR).overrides.put(ALERTS_ENABLED, 0);
+        assertFalse(settings.prayerAlertsEnabledFor(FAJR));
+        assertEquals(AppSettings.Tone.OFF, settings.toneFor(FAJR));
+        settings.save();
+
+        AppSettings restored = new AppSettings(context);
+        assertFalse(restored.prayerAlertsEnabledFor(FAJR));
+        assertTrue(restored.prayerAlertsEnabledFor(ASR));
+        assertEquals(Integer.valueOf(0), restored.prayerOverride(FAJR, ALERTS_ENABLED));
+        restored.profile(FAJR).overrides.remove(ALERTS_ENABLED);
+        assertTrue(restored.prayerAlertsEnabledFor(FAJR));
+    }
+
     @Test public void sharedAndCustomModesResolveIndependentFields() {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings settings = new AppSettings(context);
@@ -950,6 +969,27 @@ public class PrayerSettingsTest {
         settings.reload();
         assertFalse(settings.quietFor(FAJR));
         assertTrue(settings.quietFor(ASR));
+    }
+
+    @Test public void quietTransitionSoundsPersistAndRestoreFromBackup() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.quietStartSound = AppSettings.ReminderSound.DOUBLE_CLICK_ALT;
+        settings.quietEndSound = AppSettings.ReminderSound.BIRDS_WATER;
+        settings.save();
+
+        AppSettings loaded = new AppSettings(context);
+        assertEquals(AppSettings.ReminderSound.DOUBLE_CLICK_ALT, loaded.quietStartSound);
+        assertEquals(AppSettings.ReminderSound.BIRDS_WATER, loaded.quietEndSound);
+
+        var backup = BackupData.capture(context).encode();
+        loaded.quietStartSound = AppSettings.ReminderSound.SILENT;
+        loaded.quietEndSound = AppSettings.ReminderSound.SILENT;
+        loaded.save();
+        BackupData.decode(backup).restore(context);
+        AppSettings restored = new AppSettings(context);
+        assertEquals(AppSettings.ReminderSound.DOUBLE_CLICK_ALT, restored.quietStartSound);
+        assertEquals(AppSettings.ReminderSound.BIRDS_WATER, restored.quietEndSound);
     }
 
     private static View quietShortcut(MainActivity activity, PrayerEngine.Prayer prayer) {

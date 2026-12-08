@@ -53,6 +53,8 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     private static final String OPACITY_INPUT = "preview_opacity_input";
     private static final String OPACITY_CURSOR_START = "preview_opacity_cursor_start";
     private static final String OPACITY_CURSOR_END = "preview_opacity_cursor_end";
+    private static final String ROW_INSET = "preview_row_vertical_inset";
+    private static final String COUNTDOWN = "preview_countdown";
     private static final String VISIBLE = "visible";
     private static final String SIZE = "size_sp";
     private static final String INPUT = "input";
@@ -76,6 +78,8 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     private DateControls gregorian;
     private SizeControl prayerNames;
     private SizeControl prayerTimes;
+    private SizeControl countdownText;
+    private NumberControl rowInset;
     private TapAction tapAction;
     private TextView touchNote;
     private ScrollView scroll;
@@ -192,6 +196,20 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
                 childState(savedState, GREGORIAN));
         ui.gap(page, 18);
 
+        LinearLayout spacing = ui.card(page);
+        ui.pad(spacing, 12, 7, 5);
+        spacing.addView(ui.text(getString(R.string.widget_day_vertical_margin), 15, Ui.INK, true));
+        rowInset = new NumberControl(this, ui, getString(R.string.widget_day_vertical_margin), 0, 20,
+                savedState.getInt(ROW_INSET, draftBase.rowVerticalInsetDp()), savedState.getString(ROW_INSET + "_input"));
+        rowInset.field().setTextSize(18);
+        spacing.addView(rowInset, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        rowInset.field().addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable text) { updatePreview(); }
+        });
+        ui.gap(page, 18);
+
         ui.title(page, getString(R.string.widget_day_font));
         LinearLayout fonts = ui.card(page);
         ui.pad(fonts, 12, 3, 7);
@@ -200,6 +218,9 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         ui.gap(fonts, 6);
         prayerTimes = new SizeControl(fonts, R.string.widget_day_prayer_times_size, draftBase.prayerTimeSize(),
                 draftBase.fontWeights().times(), childState(savedState, PRAYER_TIMES));
+        ui.gap(fonts, 6);
+        countdownText = new SizeControl(fonts, R.string.widget_day_countdown_size, draftBase.countdownTextSize(),
+                draftBase.countdownBold(), childState(savedState, COUNTDOWN));
         TextView fitNote = ui.text(getString(R.string.widget_day_text_fit), 13, Ui.SUB, false);
         ui.pad(fitNote, 1, 6, 0);
         fonts.addView(fitNote);
@@ -684,7 +705,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
 
     private boolean canSaveNumbers() {
         return opacity.value() != null && hijri.size.isValid() && gregorian.size.isValid()
-                && prayerNames.isValid() && prayerTimes.isValid();
+                && prayerNames.isValid() && prayerTimes.isValid() && countdownText.isValid() && rowInset.value() != null;
     }
 
     private PrayerDayWidgetOptions selectedOptions(int color) {
@@ -693,7 +714,8 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
                 PrayerDayWidgetOptions.MAX_OPACITY - opacity.sliderValue(),
                 color, prayerTimes.value(), prayerNames.value(), gregorian.month, hijri.month, tapAction,
                 new FontWeights(prayerNames.bold.isChecked(), prayerTimes.bold.isChecked(), hijri.size.bold.isChecked(),
-                        gregorian.size.bold.isChecked()));
+                        gregorian.size.bold.isChecked()), rowInset.sliderValue(), countdownText.value(),
+                countdownText.bold.isChecked());
     }
 
     private void saveOptions() {
@@ -723,12 +745,15 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         if (colorPicker != null) state.putBundle(COLOR_EDIT, colorPicker.saveState());
         state.putBundle(PRAYER_NAMES, prayerNames.state());
         state.putBundle(PRAYER_TIMES, prayerTimes.state());
+        state.putBundle(COUNTDOWN, countdownText.state());
         state.putString(TAP_ACTION, tapAction.name());
         state.putInt(SCROLL, scroll.getScrollY());
         state.putBoolean(SHOW_TITLE, showTitle.isChecked());
         state.putString(TITLE, customTitle.getText().toString());
         state.putInt(OPACITY, opacity.sliderValue());
         state.putString(OPACITY_INPUT, opacity.text());
+        state.putInt(ROW_INSET, rowInset.sliderValue());
+        state.putString(ROW_INSET + "_input", rowInset.text());
         if (opacity.field().hasFocus()) {
             state.putInt(OPACITY_CURSOR_START, opacity.field().getSelectionStart());
             state.putInt(OPACITY_CURSOR_END, opacity.field().getSelectionEnd());

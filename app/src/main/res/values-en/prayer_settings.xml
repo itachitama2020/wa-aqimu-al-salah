@@ -3,6 +3,7 @@
     <string name="prayer_lock_action">Lock all prayer settings</string>
     <string name="prayer_unlock_action">Unlock all prayer settings</string>
     <string name="prayer_state_locked">Locked</string>
+    <string name="prayer_alerts_scope">Includes adhan, early alert, and iqama. Automatic quiet mode has its own setting.</string>
     <string name="prayer_state_unlocked">Unlocked</string>
     <string name="prayer_lock_read_only">To edit prayer settings, unlock the control next to Today’s prayers.</string>
     <string name="prayer_quiet_shortcut">Automatic silence for %1$s</string>

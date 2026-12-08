@@ -389,9 +389,8 @@ final class Ui {
                         c.drawArc(10, 4, 22, 20, -58, 116, false, paint);
                     } else {
                         float width = paint.getStrokeWidth();
-                        paint.setStrokeWidth(2.1f);
-                        path(c, 15.5f, 9, 21.5f, 15);
-                        path(c, 21.5f, 9, 15.5f, 15);
+                        paint.setStrokeWidth(2.4f);
+                        path(c, 5, 4, 20, 20);
                         paint.setStrokeWidth(width);
                     }
                     break;

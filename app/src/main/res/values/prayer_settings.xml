@@ -3,6 +3,7 @@
     <string name="prayer_lock_action">قفل إعدادات جميع الصلوات</string>
     <string name="prayer_unlock_action">فتح قفل إعدادات جميع الصلوات</string>
     <string name="prayer_state_locked">مقفل</string>
+    <string name="prayer_alerts_scope">يشمل الأذان والتنبيه المبكر والإقامة. إعداد الصامت التلقائي منفصل.</string>
     <string name="prayer_state_unlocked">مفتوح</string>
     <string name="prayer_lock_read_only">لتعديل إعدادات الصلوات، افتح القفل بجوار «صلوات اليوم».</string>
     <string name="prayer_quiet_shortcut">الصامت التلقائي لصلاة %1$s</string>

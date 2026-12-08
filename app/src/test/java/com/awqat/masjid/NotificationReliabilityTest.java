@@ -8,10 +8,12 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.AlarmManager;
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 import android.view.View;
@@ -52,6 +54,54 @@ public final class NotificationReliabilityTest {
         Shadows.shadowOf(application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
         context = application;
         notifications = context.getSystemService(NotificationManager.class);
+    }
+
+    @Test public void allBundledClickAndNatureSoundsResolveToAppAssets() {
+        AppSettings.ReminderSound[] sounds = {
+                AppSettings.ReminderSound.DEFAULT,
+                AppSettings.ReminderSound.SINGLE_CLICK_ALT,
+                AppSettings.ReminderSound.DOUBLE_CLICK,
+                AppSettings.ReminderSound.DOUBLE_CLICK_ALT,
+                AppSettings.ReminderSound.BIRD_SHARP,
+                AppSettings.ReminderSound.BIRD_SOFT,
+                AppSettings.ReminderSound.CANARY,
+                AppSettings.ReminderSound.BIRDS_WATER
+        };
+        for (AppSettings.ReminderSound sound : sounds) {
+            assertEquals("android.resource", ReminderAudio.uri(context, sound, "").getScheme());
+        }
+        assertNull(ReminderAudio.uri(context, AppSettings.ReminderSound.SILENT, ""));
+    }
+
+    @Test public void quietBoundaryCarriesWhetherItStartsOrEndsQuietMode() {
+        Bundle startsQuiet = new Bundle();
+        startsQuiet.putInt("type", AlertScheduler.QUIET_BOUNDARY);
+        startsQuiet.putBoolean("quietActive", true);
+        assertEquals(Boolean.TRUE, AlertScheduler.quietBoundaryTarget(Collections.singletonList(startsQuiet)));
+
+        Bundle endsQuiet = new Bundle();
+        endsQuiet.putInt("type", AlertScheduler.QUIET_BOUNDARY);
+        endsQuiet.putBoolean("quietActive", false);
+        assertEquals(Boolean.FALSE, AlertScheduler.quietBoundaryTarget(Collections.singletonList(endsQuiet)));
+        assertNull(AlertScheduler.quietBoundaryTarget(Collections.emptyList()));
+    }
+
+    @Test public void replacingNotificationChannelsPreservesUserMutedState() {
+        NotificationChannel previous = new NotificationChannel("adhan_notification", "Old adhan",
+                NotificationManager.IMPORTANCE_NONE);
+        NotificationChannel previousIqama = new NotificationChannel("iqama_notification", "Old iqama",
+                NotificationManager.IMPORTANCE_DEFAULT);
+        previousIqama.setSound(null, null);
+        notifications.createNotificationChannel(previous);
+        notifications.createNotificationChannel(previousIqama);
+        AlertScheduler.registerChannels(context);
+        NotificationChannel current = notifications.getNotificationChannel(AlertScheduler.ADHAN_CHANNEL);
+        NotificationChannel currentIqama = notifications.getNotificationChannel(AlertScheduler.IQAMA_CHANNEL);
+        assertNotNull(current);
+        assertNotNull(currentIqama);
+        assertEquals(NotificationManager.IMPORTANCE_NONE, current.getImportance());
+        assertNull(current.getSound());
+        assertNull(currentIqama.getSound());
     }
 
     @Test public void nextPrayerHasPublicCountdownAndKeepsOneStableNotification() {

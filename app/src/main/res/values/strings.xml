@@ -150,6 +150,17 @@
     <string name="preset_sunrise">تنبيه الشروق</string>
     <string name="preset_sound">صوت التنبيه</string>
     <string name="preset_sound_default">صوت الإشعارات الافتراضي</string>
+    <string name="preset_sound_click">نقرة واحدة</string>
+    <string name="preset_sound_double_click">نقرتان قصيرتان</string>
+    <string name="preset_sound_click_alt">نقرة هادئة</string>
+    <string name="settings_quiet_sound_start">صوت بدء الصامت</string>
+    <string name="settings_quiet_sound_end">صوت انتهاء الصامت</string>
+    <string name="settings_sound_choose_hint">استمع إلى الصوت عند اختياره</string>
+    <string name="preset_sound_double_click_alt">نقرتان بنبرة أعلى</string>
+    <string name="preset_sound_bird_sharp">صيحة عصفور واضحة</string>
+    <string name="preset_sound_bird_soft">صيحة عصفور هادئة</string>
+    <string name="preset_sound_canary">تغريد كناري</string>
+    <string name="preset_sound_birds_water">عصافير وماء</string>
     <string name="preset_sound_device">صوت من الهاتف</string>
     <string name="preset_sound_silent">صامت</string>
     <string name="preset_sound_adhan">الأذان</string>

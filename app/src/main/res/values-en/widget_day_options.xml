@@ -17,8 +17,10 @@
     <string name="widget_day_opacity_opaque">%1$s%% · Fully opaque</string>
     <string name="widget_day_opacity_clear">%1$s%% · Fully transparent</string>
     <string name="widget_day_font">Prayer text sizes</string>
+    <string name="widget_day_vertical_margin">Prayer row vertical spacing (dp)</string>
     <string name="widget_day_prayer_names_size">Prayer name size</string>
     <string name="widget_day_prayer_times_size">Prayer time size</string>
+    <string name="widget_day_countdown_size">Countdown and iqama text size</string>
     <string name="widget_day_text_fit">Sizes use Android text units (sp). Large text can extend past the widget edges.</string>
     <string name="widget_day_font_small">Small</string>
     <string name="widget_day_font_default">Medium</string>

@@ -21,8 +21,10 @@
     <string name="widget_day_opacity_opaque">%1$s٪ · معتم بالكامل</string>
     <string name="widget_day_opacity_clear">%1$s٪ · شفاف تمامًا</string>
     <string name="widget_day_font">خط المواقيت</string>
+    <string name="widget_day_vertical_margin">الهامش الرأسي لصفوف الصلاة (dp)</string>
     <string name="widget_day_prayer_names_size">حجم خط أسماء الصلوات</string>
     <string name="widget_day_prayer_times_size">حجم خط المواقيت</string>
+    <string name="widget_day_countdown_size">حجم خط الوقت المتبقي والإقامة</string>
     <string name="widget_day_text_fit">الأحجام بوحدة خط Android (sp). عند التكبير قد يمتد النص خارج حدود الأداة.</string>
     <string name="widget_day_font_small">صغير</string>
     <string name="widget_day_font_default">متوسط</string>

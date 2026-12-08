@@ -48,6 +48,20 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ")
 public class PrayerDayWidgetSettingsTest {
+    @Test public void widgetRowSpacingAndCountdownTypographyPersistPerWidget() {
+        Context app = RuntimeEnvironment.getApplication();
+        PrayerDayWidgetOptions options = new PrayerDayWidgetOptions(PrayerDayWidgetOptions.Palette.GOLD,
+                PrayerDayWidgetOptions.FontSize.DEFAULT, false, "", PrayerDayWidgetOptions.CalendarDisplay.DEFAULT,
+                PrayerDayWidgetOptions.CalendarDisplay.DEFAULT, 0, PrayerDayWidgetOptions.Palette.GOLD.background,
+                15, 14, PrayerDayWidgetOptions.MonthFormat.NUMBER, PrayerDayWidgetOptions.MonthFormat.NUMBER,
+                PrayerDayWidgetOptions.TapAction.SETTINGS, PrayerDayWidgetOptions.FontWeights.DEFAULT, 12, 27, true);
+        options.save(app, WIDGET);
+        PrayerDayWidgetOptions restored = PrayerDayWidgetOptions.load(app, WIDGET);
+        assertEquals(12, restored.rowVerticalInsetDp());
+        assertEquals(27, restored.countdownTextSize());
+        assertTrue(restored.countdownBold());
+    }
+
     private static final int WIDGET = 51;
     private static final int SECOND_WIDGET = 52;
 

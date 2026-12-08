@@ -147,6 +147,17 @@
     <string name="preset_sunrise">Sunrise alert</string>
     <string name="preset_sound">Alert sound</string>
     <string name="preset_sound_default">Default notification sound</string>
+    <string name="preset_sound_click">Single click</string>
+    <string name="preset_sound_double_click">Two short clicks</string>
+    <string name="preset_sound_click_alt">Soft click</string>
+    <string name="settings_quiet_sound_start">Quiet mode start sound</string>
+    <string name="settings_quiet_sound_end">Quiet mode end sound</string>
+    <string name="settings_sound_choose_hint">The sound plays when you select it</string>
+    <string name="preset_sound_double_click_alt">Two higher-pitched clicks</string>
+    <string name="preset_sound_bird_sharp">Clear bird call</string>
+    <string name="preset_sound_bird_soft">Soft bird call</string>
+    <string name="preset_sound_canary">Canary song</string>
+    <string name="preset_sound_birds_water">Birds and water</string>
     <string name="preset_sound_device">Phone notification sound</string>
     <string name="preset_sound_silent">Silent</string>
     <string name="preset_sound_adhan">Adhan</string>

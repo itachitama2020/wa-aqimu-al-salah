@@ -30,7 +30,7 @@ import java.util.Map;
 
 public final class PrayerDayWidget extends PrayerWidget {
     private record Row(PrayerEngine.Prayer prayer, int view, int icon, int quietIcon, int label, int time, int progress,
-                       int countdown, int railBalance, String glyph) {}
+                       int countdown, int countdownBold, int railBalance, String glyph) {}
 
     private record Hours(String[] names, String[] times) {}
 
@@ -42,27 +42,28 @@ public final class PrayerDayWidget extends PrayerWidget {
             new Row(PrayerEngine.Prayer.FAJR, R.id.widget_day_fajr, R.id.widget_day_fajr_icon,
                     R.id.widget_day_fajr_quiet_icon, R.id.widget_day_fajr_label,
                     R.id.widget_day_fajr_time, R.id.widget_day_fajr_progress, R.id.widget_day_fajr_countdown,
+                    R.id.widget_day_fajr_countdown_bold,
                     R.id.widget_day_fajr_rail_balance, "sunrise"),
             new Row(PrayerEngine.Prayer.SUNRISE, R.id.widget_day_sunrise, R.id.widget_day_sunrise_icon,
                     0, R.id.widget_day_sunrise_label,
                     R.id.widget_day_sunrise_time, R.id.widget_day_sunrise_progress, R.id.widget_day_sunrise_countdown,
-                    R.id.widget_day_sunrise_rail_balance, "sunrise"),
+                    R.id.widget_day_sunrise_countdown_bold, R.id.widget_day_sunrise_rail_balance, "sunrise"),
             new Row(PrayerEngine.Prayer.DHUHR, R.id.widget_day_dhuhr, R.id.widget_day_dhuhr_icon,
                     R.id.widget_day_dhuhr_quiet_icon, R.id.widget_day_dhuhr_label,
                     R.id.widget_day_dhuhr_time, R.id.widget_day_dhuhr_progress, R.id.widget_day_dhuhr_countdown,
-                    R.id.widget_day_dhuhr_rail_balance, "sun"),
+                    R.id.widget_day_dhuhr_countdown_bold, R.id.widget_day_dhuhr_rail_balance, "sun"),
             new Row(PrayerEngine.Prayer.ASR, R.id.widget_day_asr, R.id.widget_day_asr_icon,
                     R.id.widget_day_asr_quiet_icon, R.id.widget_day_asr_label,
                     R.id.widget_day_asr_time, R.id.widget_day_asr_progress, R.id.widget_day_asr_countdown,
-                    R.id.widget_day_asr_rail_balance, "sun"),
+                    R.id.widget_day_asr_countdown_bold, R.id.widget_day_asr_rail_balance, "sun"),
             new Row(PrayerEngine.Prayer.MAGHRIB, R.id.widget_day_maghrib, R.id.widget_day_maghrib_icon,
                     R.id.widget_day_maghrib_quiet_icon, R.id.widget_day_maghrib_label,
                     R.id.widget_day_maghrib_time, R.id.widget_day_maghrib_progress, R.id.widget_day_maghrib_countdown,
-                    R.id.widget_day_maghrib_rail_balance, "sunset"),
+                    R.id.widget_day_maghrib_countdown_bold, R.id.widget_day_maghrib_rail_balance, "sunset"),
             new Row(PrayerEngine.Prayer.ISHA, R.id.widget_day_isha, R.id.widget_day_isha_icon,
                     R.id.widget_day_isha_quiet_icon, R.id.widget_day_isha_label,
                     R.id.widget_day_isha_time, R.id.widget_day_isha_progress, R.id.widget_day_isha_countdown,
-                    R.id.widget_day_isha_rail_balance, "moon")
+                    R.id.widget_day_isha_countdown_bold, R.id.widget_day_isha_rail_balance, "moon")
     };
     private static final int BACKGROUND_PIXELS = 112;
     private static final int CORNER_RADIUS_DP = 21;
@@ -104,6 +105,10 @@ public final class PrayerDayWidget extends PrayerWidget {
         int dateHeight = Math.round(Math.min(14, heightDp / 12f) * density);
         setText(views, R.id.widget_day_hijri, weighted(hijri, weights.hijri()), palette.title(), sizes.lunar);
         setText(views, R.id.widget_day_gregorian, weighted(gregorian, weights.gregorian()), palette.secondary(), sizes.solar);
+        views.setBoolean(R.id.widget_day_hijri, "setIncludeFontPadding", false);
+        views.setBoolean(R.id.widget_day_gregorian, "setIncludeFontPadding", false);
+        views.setViewPadding(R.id.widget_day_hijri, 0, 0, 0, 0);
+        views.setViewPadding(R.id.widget_day_gregorian, 0, 0, 0, 0);
         views.setInt(R.id.widget_day_hijri, "setMinHeight", dateHeight);
         views.setInt(R.id.widget_day_gregorian, "setMinHeight", dateHeight);
         views.setViewVisibility(R.id.widget_day_hijri, options.hijri().visible() ? View.VISIBLE : View.GONE);
@@ -141,6 +146,8 @@ public final class PrayerDayWidget extends PrayerWidget {
             String clock = hours.times[index];
             int foreground = active && backdropOpacity > .5f ? activeText : palette.text();
             int rowHeight = active ? sizes.activeRowMinimum : sizes.rowMinimum;
+            int rowInset = ui.dp(options.rowVerticalInsetDp());
+            views.setViewPadding(row.view, 0, rowInset, 0, rowInset);
             if (Build.VERSION.SDK_INT >= 31) {
                 views.setViewLayoutHeight(row.view, rowHeight, TypedValue.COMPLEX_UNIT_PX);
             } else {
@@ -148,7 +155,10 @@ public final class PrayerDayWidget extends PrayerWidget {
             }
             views.setInt(row.view, "setBackgroundColor", active ? activeTint : Color.TRANSPARENT);
             views.setViewVisibility(row.icon, showPrayerGlyphs ? View.VISIBLE : View.GONE);
-            if (showPrayerGlyphs) views.setImageViewBitmap(row.icon, icon(ui, row.glyph, active ? activeText : palette.secondary()));
+            boolean alertsOff = row.prayer != PrayerEngine.Prayer.SUNRISE
+                    && settings.toneFor(row.prayer) == AppSettings.Tone.OFF;
+            if (showPrayerGlyphs) views.setImageViewBitmap(row.icon,
+                    icon(ui, row.glyph, alertsOff ? Ui.RED : active ? activeText : palette.secondary()));
             setText(views, row.label, weighted(name, weights.names()), foreground, sizes.prayer);
             setText(views, row.time, weighted(clock, weights.times()), foreground, sizes.clock);
             views.setInt(row.label, "setMaxWidth", nameWidth);
@@ -157,15 +167,19 @@ public final class PrayerDayWidget extends PrayerWidget {
             views.setViewVisibility(row.progress, active ? View.VISIBLE : View.INVISIBLE);
             views.setViewVisibility(row.railBalance, active ? View.INVISIBLE : View.GONE);
             if (active) {
+                int countdownId = options.countdownBold() ? row.countdownBold : row.countdown;
                 views.setImageViewBitmap(row.progress, PrayerProgressBar.remaining(window.progress, progressColor, track));
                 views.setInt(row.railBalance, "setHeight", countdownHeight);
-                views.setInt(row.countdown, "setHeight", countdownHeight);
+                views.setInt(countdownId, "setHeight", countdownHeight);
                 if (Build.VERSION.SDK_INT >= 31) {
-                    views.setViewLayoutWidth(row.countdown, sizes.countdownWidthDp, TypedValue.COMPLEX_UNIT_DIP);
+                    views.setViewLayoutWidth(countdownId, sizes.countdownWidthDp, TypedValue.COMPLEX_UNIT_DIP);
                 }
             }
-            renderCountdown(views, row.countdown, active ? window : null, now, countdownColor, sizes.status, countdownFormat);
+            renderCountdown(views, options.countdownBold() ? row.countdownBold : row.countdown,
+                    row.countdown, row.countdownBold, active ? window : null, now, countdownColor, sizes.status,
+                    countdownFormat);
             String spoken = name + " " + clock;
+            if (alertsOff) spoken += ". " + tr("تنبيهات هذه الصلاة متوقفة");
             if (active) {
                 if (window.iqama) {
                     spoken += ". " + tr("الإقامة القادمة") + " " + ClockFormat.time(settings, window.until.atZone(settings.zone()));
@@ -215,8 +229,8 @@ public final class PrayerDayWidget extends PrayerWidget {
         float columnWidth = maxWidth(textPaint(context, options.prayerNameSize(), weights.names(), false), hours.names)
                 + maxWidth(textPaint(context, options.prayerTimeSize(), weights.times(), true), hours.times);
         float width = Math.max(viewportWidthDp * density, columnWidth + 112 * density);
-        float rows = ROWS.length * Math.max(lineHeight(context, options.prayerNameSize()),
-                lineHeight(context, options.prayerTimeSize()));
+        float rows = ROWS.length * (Math.max(lineHeight(context, options.prayerNameSize()),
+                lineHeight(context, options.prayerTimeSize())) + 2f * density * options.rowVerticalInsetDp());
         float height = rows + 44 * density;
         if (options.hijri().visible()) {
             String label = options.hijriLabel(settings, HijriEngine.date(date, settings.calendar, settings.hijriAdjustment));
@@ -240,36 +254,23 @@ public final class PrayerDayWidget extends PrayerWidget {
         float lunar = options.hijri().textSize();
         float solar = options.gregorian().textSize();
         float title = heightDp < 200 ? 11 : 15;
-        float status = heightDp < 150 ? 8 : heightDp < 200 ? 10 : 13;
+        float status = options.countdownTextSize();
         int countdownWidth = Build.VERSION.SDK_INT >= 31
                 ? Math.max(COUNTDOWN_MIN_WIDTH_DP, Math.min(COUNTDOWN_MAX_WIDTH_DP, widthDp / 3)) : COUNTDOWN_MIN_WIDTH_DP;
-        if (countdownSample != null) {
-            Paint paint = textPaint(context, status, false, true);
-            float samplesWidth = Math.max(paint.measureText(countdownSample), paint.measureText(countdownSample.replace('٠', '0')));
-            status = scaleText(context, status, countdownWidth * density / samplesWidth);
-        }
 
         // Give the unused height to the prayer rows, while leaving their requested text sizes untouched.
         float header = 0;
         if (options.hijri().visible()) header += lineHeight(context, lunar);
         if (options.gregorian().visible()) header += lineHeight(context, solar);
         if (options.hasVisibleTitle()) header += lineHeight(context, title);
-        float normalRow = Math.max(lineHeight(context, prayer), lineHeight(context, clock));
+        float rowInset = context.getResources().getDisplayMetrics().density * options.rowVerticalInsetDp();
+        float normalRow = Math.max(lineHeight(context, prayer), lineHeight(context, clock)) + 2 * rowInset;
         float activeRow = countdownSample == null ? normalRow
-                : Math.max(normalRow, 2 * lineHeight(context, status) + 4 * density);
+                : Math.max(normalRow, 2 * lineHeight(context, status) + 4 * density + 2 * rowInset);
         float spare = Math.max(0, heightDp * density - header - (ROWS.length - 1) * normalRow - activeRow);
         float extraPerRow = spare / ROWS.length;
         return new TextSizes(prayer, clock, lunar, solar, title, status,
                 Math.round(normalRow + extraPerRow), Math.round(activeRow + extraPerRow), countdownWidth);
-    }
-
-    private static float scaleText(Context context, float size, float factor) {
-        if (factor >= 1) return size;
-        if (Build.VERSION.SDK_INT >= 34) {
-            return TypedValue.deriveDimension(TypedValue.COMPLEX_UNIT_SP, sp(context, size) * factor,
-                    context.getResources().getDisplayMetrics());
-        }
-        return size * factor;
     }
 
     private static float lineHeight(Context context, float size) {
@@ -294,11 +295,11 @@ public final class PrayerDayWidget extends PrayerWidget {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, context.getResources().getDisplayMetrics());
     }
 
-    private static void renderCountdown(RemoteViews views, int id, PrayerStatusWindow window, Instant now,
-                                        int color, float size, String format) {
-        views.setViewVisibility(id, window == null ? View.GONE : View.VISIBLE);
+    private static void renderCountdown(RemoteViews views, int id, int normalId, int boldId,
+                                        PrayerStatusWindow window, Instant now, int color, float size, String format) {
+        views.setViewVisibility(normalId, window == null || id != normalId ? View.GONE : View.VISIBLE);
+        views.setViewVisibility(boldId, window == null || id != boldId ? View.GONE : View.VISIBLE);
         if (window == null) {
-            views.setChronometer(id, SystemClock.elapsedRealtime(), format, false);
             return;
         }
         views.setTextColor(id, color);

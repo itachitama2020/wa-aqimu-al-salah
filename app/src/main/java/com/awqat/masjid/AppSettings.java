@@ -73,7 +73,7 @@ public final class AppSettings {
     }
 
     enum PrayerOption {
-        EARLY_ENABLED, EARLY_MINUTES, ADHAN_ENABLED, VOLUME, FADE, POPUP, FLIP,
+        ALERTS_ENABLED, EARLY_ENABLED, EARLY_MINUTES, ADHAN_ENABLED, VOLUME, FADE, POPUP, FLIP,
         IQAMA_ENABLED, IQAMA_MINUTES, QUIET_ENABLED, QUIET_BEFORE, QUIET_AFTER
     }
 
@@ -101,7 +101,7 @@ public final class AppSettings {
         }
     }
 
-    public enum ReminderSound { DEFAULT, SILENT, ADHAN, TAKBIR, CUSTOM }
+    public enum ReminderSound { DEFAULT, SINGLE_CLICK_ALT, DOUBLE_CLICK, DOUBLE_CLICK_ALT, BIRD_SHARP, BIRD_SOFT, CANARY, BIRDS_WATER, SILENT, ADHAN, TAKBIR, CUSTOM }
 
     public static final class Reminder {
         static final int WEEKDAY_MASK = 0x7f;
@@ -212,9 +212,12 @@ public final class AppSettings {
     boolean customPrayerSettings;
     int allPrayerOffset;
     boolean quietEnabled;
+    ReminderSound quietStartSound = ReminderSound.DEFAULT;
+    ReminderSound quietEndSound = ReminderSound.SINGLE_CLICK_ALT;
     private final Map<PrayerEngine.Prayer, PrayerProfile> prayerProfiles = new EnumMap<>(PrayerEngine.Prayer.class);
     public boolean earlyEnabled;
     public boolean adhanEnabled;
+    public boolean prayerAlertsEnabled = true;
     public boolean iqamaEnabled;
     public int earlyMinutes;
     public int iqamaMinutes;
@@ -321,6 +324,8 @@ public final class AppSettings {
         hijriAdjustment = values.getInt("hijriAdjustment", 0);
         allPrayerOffset = values.getInt("allPrayerOffset", 0);
         quietEnabled = values.getBoolean("quietEnabled", false);
+        quietStartSound = readEnum(ReminderSound.DEFAULT, values.getString("quietStartSound", ""));
+        quietEndSound = readEnum(ReminderSound.SINGLE_CLICK_ALT, values.getString("quietEndSound", ""));
         customPrayerSettings = values.getBoolean("customPrayerSettings", false);
         prayerProfiles.clear();
         boolean oldLock = false;
@@ -350,6 +355,7 @@ public final class AppSettings {
         prayersLocked = values.getBoolean(PRAYERS_LOCKED_KEY, oldLock);
         earlyEnabled = values.getBoolean("earlyEnabled", false);
         adhanEnabled = values.getBoolean("adhanEnabled", true);
+        prayerAlertsEnabled = values.getBoolean("prayerAlertsEnabled", true);
         iqamaEnabled = values.getBoolean("iqamaEnabled", false);
         earlyMinutes = values.getInt("earlyMinutes", 15);
         iqamaMinutes = values.getInt("iqamaMinutes", 15);
@@ -424,6 +430,7 @@ public final class AppSettings {
         values.putInt("hijriAdjustment", hijriAdjustment);
         values.putBoolean("earlyEnabled", earlyEnabled);
         values.putBoolean("adhanEnabled", adhanEnabled);
+        values.putBoolean("prayerAlertsEnabled", prayerAlertsEnabled);
         values.putBoolean("iqamaEnabled", iqamaEnabled);
         values.putInt("earlyMinutes", earlyMinutes);
         values.putInt("iqamaMinutes", iqamaMinutes);
@@ -461,6 +468,8 @@ public final class AppSettings {
         values.putBoolean(PRAYERS_LOCKED_KEY, prayersLocked);
         values.putInt("allPrayerOffset", allPrayerOffset);
         values.putBoolean("quietEnabled", quietEnabled);
+        values.putString("quietStartSound", quietStartSound.name());
+        values.putString("quietEndSound", quietEndSound.name());
         values.putBoolean("quietFriday", quietFriday);
         values.putBoolean("quietTarawih", quietTarawih);
         values.putInt("quietBeforeMinutes", quietBeforeMinutes);
@@ -630,7 +639,7 @@ public final class AppSettings {
     }
 
     public boolean earlyEnabledFor(PrayerEngine.Prayer prayer) {
-        return optionFor(prayer, PrayerOption.EARLY_ENABLED) != 0;
+        return prayerAlertsEnabledFor(prayer) && optionFor(prayer, PrayerOption.EARLY_ENABLED) != 0;
     }
 
     public int iqamaMinutesFor(PrayerEngine.Prayer prayer) {
@@ -638,17 +647,22 @@ public final class AppSettings {
     }
 
     public boolean iqamaEnabledFor(PrayerEngine.Prayer prayer) {
-        return optionFor(prayer, PrayerOption.IQAMA_ENABLED) != 0;
+        return prayerAlertsEnabledFor(prayer) && optionFor(prayer, PrayerOption.IQAMA_ENABLED) != 0;
     }
 
     boolean iqamaScheduledForDisplay(PrayerEngine.Prayer prayer) {
+        if (!prayerAlertsEnabledFor(prayer)) return false;
         Integer override = customPrayerSettings ? profile(prayer).overrides.get(PrayerOption.IQAMA_ENABLED) : null;
         return override == null || override != 0;
     }
 
     public Tone toneFor(PrayerEngine.Prayer prayer) {
-        if (optionFor(prayer, PrayerOption.ADHAN_ENABLED) == 0) return Tone.OFF;
+        if (!prayerAlertsEnabledFor(prayer) || optionFor(prayer, PrayerOption.ADHAN_ENABLED) == 0) return Tone.OFF;
         return selectedToneFor(prayer);
+    }
+
+    boolean prayerAlertsEnabledFor(PrayerEngine.Prayer prayer) {
+        return optionFor(prayer, PrayerOption.ALERTS_ENABLED) != 0;
     }
 
     Tone selectedToneFor(PrayerEngine.Prayer prayer) {
@@ -716,7 +730,8 @@ public final class AppSettings {
 
     boolean hasPrayerAlerts() {
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
-            if (prayer != PrayerEngine.Prayer.SUNRISE && (toneFor(prayer) != Tone.OFF || iqamaEnabledFor(prayer)
+            if (prayer != PrayerEngine.Prayer.SUNRISE && prayerAlertsEnabledFor(prayer)
+                    && (toneFor(prayer) != Tone.OFF || iqamaEnabledFor(prayer)
                     || (earlyEnabledFor(prayer) && earlyMinutesFor(prayer) > 0))) return true;
         }
         return false;
@@ -740,6 +755,7 @@ public final class AppSettings {
 
     int generalOption(PrayerOption option) {
         switch (option) {
+            case ALERTS_ENABLED: return prayerAlertsEnabled ? 1 : 0;
             case EARLY_ENABLED: return earlyEnabled ? 1 : 0;
             case EARLY_MINUTES: return earlyMinutes;
             case ADHAN_ENABLED: return adhanEnabled ? 1 : 0;
@@ -758,6 +774,7 @@ public final class AppSettings {
 
     void setGeneralOption(PrayerOption option, int value) {
         switch (option) {
+            case ALERTS_ENABLED: prayerAlertsEnabled = value != 0; break;
             case EARLY_ENABLED: earlyEnabled = value != 0; break;
             case EARLY_MINUTES: earlyMinutes = value; break;
             case ADHAN_ENABLED: adhanEnabled = value != 0; break;

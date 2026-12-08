@@ -33,13 +33,13 @@ import java.util.TreeMap;
 
 public final class AlertScheduler {
     static final String ACTION_ALARM = "com.awqat.masjid.ALERT_ALARM";
-    static final String ADHAN_CHANNEL = "adhan_notification";
-    static final String IQAMA_CHANNEL = "iqama_notification";
+    static final String ADHAN_CHANNEL = "adhan_notification_v2";
+    static final String IQAMA_CHANNEL = "iqama_notification_v2";
     static final String PLAYBACK_CHANNEL = "playing_prayer_audio";
-    private static final String EARLY_CHANNEL = "prayer_early";
-    static final String REMINDER_CHANNEL = "hijri_reminders";
-    private static final String WAKE_CHANNEL = "sunrise_suhoor";
-    private static final String DHIKR_CHANNEL = "preset_dhikr";
+    private static final String EARLY_CHANNEL = "prayer_early_v2";
+    static final String REMINDER_CHANNEL = "hijri_reminders_v2";
+    private static final String WAKE_CHANNEL = "sunrise_suhoor_v2";
+    private static final String DHIKR_CHANNEL = "preset_dhikr_v2";
     static final String POPUP_CHANNEL = "adhan_screen";
     static final String QUIET_CHANNEL = "prayer_quiet_notifications";
     private static final String STORE = "scheduled_prayer_alarms";
@@ -51,7 +51,7 @@ public final class AlertScheduler {
     private static final int ADHAN = 2;
     private static final int IQAMA = 3;
     private static final int REMINDER = 4;
-    private static final int QUIET_BOUNDARY = 5;
+    static final int QUIET_BOUNDARY = 5;
     private static final int WAKE = 6;
     private static final int WIDGET_BOUNDARY = 7;
     private static final int STATUS_BOUNDARY = 8;
@@ -285,6 +285,12 @@ public final class AlertScheduler {
             if (showAlert(context, settings, event, quiet, audioAvailable, at, now)) audioAvailable = false;
         }
         boolean prayerBoundary = includes(events, ADHAN) || includes(events, IQAMA);
+        Boolean quietBoundaryTarget = quietBoundaryTarget(events);
+        if (quietBoundaryTarget != null && quietBoundaryTarget == quiet
+                && now >= at - 1_000L && now - at < 5 * MINUTE_MS) {
+            AppSettings.ReminderSound sound = quietBoundaryTarget ? settings.quietStartSound : settings.quietEndSound;
+            AdhanService.playQuietTransition(context, sound, quietBoundaryTarget);
+        }
         boolean widgetBoundary = includes(events, WIDGET_BOUNDARY);
         Instant instant = Instant.ofEpochMilli(now);
         if (widgetBoundary || prayerBoundary) {
@@ -437,13 +443,12 @@ public final class AlertScheduler {
     static void registerChannels(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
-        Uri alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        AudioAttributes alarmAttributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();
         NotificationChannel adhan = new NotificationChannel(ADHAN_CHANNEL, tr("الأذان"), NotificationManager.IMPORTANCE_HIGH);
-        adhan.setSound(alarmSound, alarmAttributes);
         NotificationChannel iqama = new NotificationChannel(IQAMA_CHANNEL, tr("الإقامة"), NotificationManager.IMPORTANCE_HIGH);
-        iqama.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
+        adhan.setSound(null, null);
+        Uri click = Uri.parse("android.resource://" + context.getPackageName() + "/raw/click_short");
+        AudioAttributes clickAttributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build();
+        iqama.setSound(click, clickAttributes);
         NotificationChannel playback = new NotificationChannel(PLAYBACK_CHANNEL, tr("تشغيل صوت الصلاة"), NotificationManager.IMPORTANCE_LOW);
         playback.setSound(null, null);
         NotificationChannel silent = new NotificationChannel(QUIET_CHANNEL, tr("تنبيهات الصلاة الصامتة"), NotificationManager.IMPORTANCE_LOW);
@@ -453,11 +458,17 @@ public final class AlertScheduler {
         channels.add(iqama);
         channels.add(playback);
         channels.add(silent);
-        channels.add(new NotificationChannel(EARLY_CHANNEL, tr("التنبيه المبكر"), NotificationManager.IMPORTANCE_DEFAULT));
-        channels.add(new NotificationChannel(REMINDER_CHANNEL, tr("التذكيرات"), NotificationManager.IMPORTANCE_DEFAULT));
-        channels.add(new NotificationChannel(DHIKR_CHANNEL, tr("أذكار الصباح والمساء"), NotificationManager.IMPORTANCE_DEFAULT));
+        NotificationChannel early = new NotificationChannel(EARLY_CHANNEL, tr("التنبيه المبكر"), NotificationManager.IMPORTANCE_DEFAULT);
+        early.setSound(click, clickAttributes);
+        channels.add(early);
+        NotificationChannel reminder = new NotificationChannel(REMINDER_CHANNEL, tr("التذكيرات"), NotificationManager.IMPORTANCE_DEFAULT);
+        reminder.setSound(click, clickAttributes);
+        channels.add(reminder);
+        NotificationChannel dhikr = new NotificationChannel(DHIKR_CHANNEL, tr("أذكار الصباح والمساء"), NotificationManager.IMPORTANCE_DEFAULT);
+        dhikr.setSound(click, clickAttributes);
+        channels.add(dhikr);
         NotificationChannel wake = new NotificationChannel(WAKE_CHANNEL, tr("السحور والشروق"), NotificationManager.IMPORTANCE_HIGH);
-        wake.setSound(alarmSound, alarmAttributes);
+        wake.setSound(click, clickAttributes);
         channels.add(wake);
         NotificationChannel popup = new NotificationChannel(POPUP_CHANNEL, tr("شاشة الأذان"), NotificationManager.IMPORTANCE_HIGH);
         popup.setSound(null, null);
@@ -465,11 +476,31 @@ public final class AlertScheduler {
         NotificationChannel status = new NotificationChannel(PrayerNotifications.STATUS_CHANNEL, tr("إشعار الصلاة القادمة"), NotificationManager.IMPORTANCE_LOW);
         status.setSound(null, null);
         channels.add(status);
+        inheritChannelPreferences(manager, adhan, "adhan_notification");
+        inheritChannelPreferences(manager, iqama, "iqama_notification");
+        inheritChannelPreferences(manager, early, "prayer_early");
+        inheritChannelPreferences(manager, reminder, "hijri_reminders");
+        inheritChannelPreferences(manager, wake, "sunrise_suhoor");
+        inheritChannelPreferences(manager, dhikr, "preset_dhikr");
         try {
             manager.createNotificationChannels(channels);
         } catch (SecurityException | IllegalStateException | IllegalArgumentException restricted) {
             Log.w("PrayerAlerts", "Android did not accept notification channels", restricted);
         }
+    }
+
+    private static void inheritChannelPreferences(NotificationManager manager, NotificationChannel target, String oldId) {
+        NotificationChannel previous = manager.getNotificationChannel(oldId);
+        if (previous == null) return;
+        target.setImportance(previous.getImportance());
+        if (previous.getSound() == null) target.setSound(null, null);
+        target.setBypassDnd(previous.canBypassDnd());
+        target.setShowBadge(previous.canShowBadge());
+        target.setLockscreenVisibility(previous.getLockscreenVisibility());
+        target.enableLights(previous.shouldShowLights());
+        target.enableVibration(previous.shouldVibrate());
+        long[] pattern = previous.getVibrationPattern();
+        if (pattern != null) target.setVibrationPattern(pattern);
     }
 
     private static Plan plan(AppSettings settings, LocalDate today, boolean includeNotifications, boolean widget, boolean status) {
@@ -692,6 +723,13 @@ public final class AlertScheduler {
         return false;
     }
 
+    static Boolean quietBoundaryTarget(List<Bundle> events) {
+        for (Bundle event : events) {
+            if (event.getInt("type") == QUIET_BOUNDARY) return event.getBoolean("quietActive");
+        }
+        return null;
+    }
+
     private static boolean hasPresetWakeup(List<Bundle> events) {
         for (Bundle event : events) {
             if (event.getBoolean("presetWake")
@@ -723,7 +761,11 @@ public final class AlertScheduler {
                 for (long boundary : window) {
                     if (isQuietAt(boundary - 1) != isQuietAt(boundary)) {
                         ArrayList<Bundle> events = timeline.computeIfAbsent(boundary, ignored -> new ArrayList<>());
-                        if (!includes(events, QUIET_BOUNDARY)) events.add(event(QUIET_BOUNDARY, "", "", ""));
+                        if (!includes(events, QUIET_BOUNDARY)) {
+                            Bundle boundaryEvent = event(QUIET_BOUNDARY, "", "", "");
+                            boundaryEvent.putBoolean("quietActive", isQuietAt(boundary));
+                            events.add(boundaryEvent);
+                        }
                     }
                 }
             }
