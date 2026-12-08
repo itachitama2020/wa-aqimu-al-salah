@@ -12,7 +12,8 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                               CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor,
                               int prayerTimeSize, int prayerNameSize, MonthFormat gregorianMonthFormat,
                               MonthFormat hijriMonthFormat, TapAction tapAction, FontWeights fontWeights,
-                              int rowVerticalInsetDp, int countdownTextSize, boolean countdownBold) {
+                              int rowVerticalInsetDp, int horizontalExternalMarginDp,
+                              int countdownTextSize, boolean countdownBold) {
     private static final String STORE = "prayer_day_widgets";
     private static final String PALETTE = "palette";
     private static final String FONT_SIZE = "font_size";
@@ -40,11 +41,14 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     private static final String HIJRI_BOLD = "hijri_bold";
     private static final String GREGORIAN_BOLD = "gregorian_bold";
     private static final String ROW_VERTICAL_INSET = "row_vertical_inset_dp";
+    private static final String HORIZONTAL_EXTERNAL_MARGIN = "horizontal_external_margin_dp";
     private static final String COUNTDOWN_SIZE = "countdown_text_size";
     private static final String COUNTDOWN_BOLD = "countdown_bold";
     private static final DateTimeFormatter NUMERIC_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
     static final int MAX_TITLE_LENGTH = 40;
     static final int MAX_OPACITY = 100;
+    static final int DEFAULT_HORIZONTAL_EXTERNAL_MARGIN_DP = 6;
+    static final int MAX_HORIZONTAL_EXTERNAL_MARGIN_DP = 40;
     static final int MIN_TEXT_SIZE = 1;
     static final int MAX_TEXT_SIZE = 100;
     private static final int DEFAULT_DATE_SP = 13;
@@ -126,7 +130,20 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
         prayerTimeSize = clampTextSize(prayerTimeSize);
         prayerNameSize = clampTextSize(prayerNameSize);
         rowVerticalInsetDp = Math.max(0, Math.min(20, rowVerticalInsetDp));
+        horizontalExternalMarginDp = Math.max(0, Math.min(MAX_HORIZONTAL_EXTERNAL_MARGIN_DP,
+                horizontalExternalMarginDp));
         countdownTextSize = clampTextSize(countdownTextSize);
+    }
+
+    /** Compatibility constructor for callers that predate the independent horizontal margin setting. */
+    PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
+                           CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor,
+                           int prayerTimeSize, int prayerNameSize, MonthFormat gregorianMonthFormat,
+                           MonthFormat hijriMonthFormat, TapAction tapAction, FontWeights fontWeights,
+                           int rowVerticalInsetDp, int countdownTextSize, boolean countdownBold) {
+        this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, baseColor, prayerTimeSize,
+                prayerNameSize, gregorianMonthFormat, hijriMonthFormat, tapAction, fontWeights, rowVerticalInsetDp,
+                DEFAULT_HORIZONTAL_EXTERNAL_MARGIN_DP, countdownTextSize, countdownBold);
     }
 
     PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle) {
@@ -158,7 +175,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                            MonthFormat hijriMonthFormat, TapAction tapAction, FontWeights fontWeights) {
         this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, baseColor, prayerTimeSize,
                 prayerNameSize, gregorianMonthFormat, hijriMonthFormat, tapAction, fontWeights, 0,
-                DEFAULT_DATE_SP, false);
+                DEFAULT_HORIZONTAL_EXTERNAL_MARGIN_DP, DEFAULT_DATE_SP, false);
     }
 
     PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
@@ -168,7 +185,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                            int rowVerticalInsetDp) {
         this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, baseColor, prayerTimeSize,
                 prayerNameSize, gregorianMonthFormat, hijriMonthFormat, tapAction, fontWeights, rowVerticalInsetDp,
-                DEFAULT_DATE_SP, false);
+                DEFAULT_HORIZONTAL_EXTERNAL_MARGIN_DP, DEFAULT_DATE_SP, false);
     }
 
     PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTitle, String customTitle,
@@ -211,6 +228,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                         values.getBoolean(key(widgetId, HIJRI_BOLD), FontWeights.DEFAULT.hijri()),
                         values.getBoolean(key(widgetId, GREGORIAN_BOLD), FontWeights.DEFAULT.gregorian())),
                 values.getInt(key(widgetId, ROW_VERTICAL_INSET), 0),
+                values.getInt(key(widgetId, HORIZONTAL_EXTERNAL_MARGIN), DEFAULT_HORIZONTAL_EXTERNAL_MARGIN_DP),
                 values.getInt(key(widgetId, COUNTDOWN_SIZE), DEFAULT_DATE_SP),
                 values.getBoolean(key(widgetId, COUNTDOWN_BOLD), false));
     }
@@ -239,6 +257,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 .putBoolean(key(widgetId, HIJRI_BOLD), fontWeights.hijri())
                 .putBoolean(key(widgetId, GREGORIAN_BOLD), fontWeights.gregorian())
                 .putInt(key(widgetId, ROW_VERTICAL_INSET), rowVerticalInsetDp)
+                .putInt(key(widgetId, HORIZONTAL_EXTERNAL_MARGIN), horizontalExternalMarginDp)
                 .putInt(key(widgetId, COUNTDOWN_SIZE), countdownTextSize)
                 .putBoolean(key(widgetId, COUNTDOWN_BOLD), countdownBold)
                 .apply();
@@ -272,6 +291,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 .remove(key(widgetId, HIJRI_BOLD))
                 .remove(key(widgetId, GREGORIAN_BOLD))
                 .remove(key(widgetId, ROW_VERTICAL_INSET))
+                .remove(key(widgetId, HORIZONTAL_EXTERNAL_MARGIN))
                 .remove(key(widgetId, COUNTDOWN_SIZE))
                 .remove(key(widgetId, COUNTDOWN_BOLD))
                 .apply();

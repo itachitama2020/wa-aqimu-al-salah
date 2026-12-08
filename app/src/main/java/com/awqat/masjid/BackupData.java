@@ -38,7 +38,7 @@ final class BackupData {
             "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
             "fridayQuietAfterMinutes", "tarawihDelayMinutes", "tarawihDurationMinutes", "tarawihQuietBeforeMinutes");
     private static final Set<String> STRINGS = names("city", "zone", "method", "highLatitude", "calendar", "fajrAngle",
-            "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "quietStartSound", "quietEndSound",
+            "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "quietMuteMode", "quietStartSound", "quietEndSound",
             "reminders", "savedPlaces", "voiceLibrary");
     private static final Set<String> COUNTERS = names("tasbih", "tahmid", "takbir", "freeDhikr");
 
@@ -166,6 +166,9 @@ final class BackupData {
                 try { ZoneId.of((String) value); }
                 catch (DateTimeException invalidZone) { return false; }
             }
+            if (key.equals("quietMuteMode")) {
+                return AppSettings.readEnum(AppSettings.MuteMode.class, (String) value, null) != null;
+            }
             return true;
         }
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
@@ -180,6 +183,9 @@ final class BackupData {
             if (!key.startsWith(prefix)) continue;
             String field = key.substring(prefix.length());
             if (field.equals("tone") || field.equals("recording")) return value instanceof String;
+            if (field.equals(AppSettings.PrayerOption.QUIET_ENABLED.name())) {
+                return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 2;
+            }
             for (AppSettings.PrayerOption option : AppSettings.PrayerOption.values()) {
                 if (option.name().equals(field)) return value instanceof Integer && Math.abs((long) (int) value) <= 10_000;
             }

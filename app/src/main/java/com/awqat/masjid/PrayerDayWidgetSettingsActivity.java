@@ -53,7 +53,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     private static final String OPACITY_INPUT = "preview_opacity_input";
     private static final String OPACITY_CURSOR_START = "preview_opacity_cursor_start";
     private static final String OPACITY_CURSOR_END = "preview_opacity_cursor_end";
-    private static final String ROW_INSET = "preview_row_vertical_inset";
+    private static final String HORIZONTAL_MARGIN = "preview_horizontal_external_margin";
     private static final String COUNTDOWN = "preview_countdown";
     private static final String VISIBLE = "visible";
     private static final String SIZE = "size_sp";
@@ -79,7 +79,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     private SizeControl prayerNames;
     private SizeControl prayerTimes;
     private SizeControl countdownText;
-    private NumberControl rowInset;
+    private NumberControl horizontalMargin;
     private TapAction tapAction;
     private TextView touchNote;
     private ScrollView scroll;
@@ -198,12 +198,14 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
 
         LinearLayout spacing = ui.card(page);
         ui.pad(spacing, 12, 7, 5);
-        spacing.addView(ui.text(getString(R.string.widget_day_vertical_margin), 15, Ui.INK, true));
-        rowInset = new NumberControl(this, ui, getString(R.string.widget_day_vertical_margin), 0, 20,
-                savedState.getInt(ROW_INSET, draftBase.rowVerticalInsetDp()), savedState.getString(ROW_INSET + "_input"));
-        rowInset.field().setTextSize(18);
-        spacing.addView(rowInset, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-        rowInset.field().addTextChangedListener(new TextWatcher() {
+        horizontalMargin = new NumberControl(this, ui, getString(R.string.widget_day_horizontal_margin), 0,
+                PrayerDayWidgetOptions.MAX_HORIZONTAL_EXTERNAL_MARGIN_DP,
+                savedState.getInt(HORIZONTAL_MARGIN, draftBase.horizontalExternalMarginDp()),
+                savedState.getString(HORIZONTAL_MARGIN + "_input"));
+        horizontalMargin.field().setTextSize(18);
+        spacing.addView(horizontalMargin.withLabel(ui, getString(R.string.widget_day_horizontal_margin)),
+                new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        horizontalMargin.field().addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable text) { updatePreview(); }
@@ -380,14 +382,12 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         ui.pad(settings, 12, 7, 2);
         card.addView(settings);
         String label = getString(R.string.widget_day_opacity);
-        settings.addView(ui.text(label, 15, Ui.INK, true));
-        ui.gap(settings, 5);
         opacity = new NumberControl(this, ui, label, 0, PrayerDayWidgetOptions.MAX_OPACITY,
                 initialValue, initialText);
         opacity.setBoundLabels(getString(R.string.widget_day_opacity_clear, DisplayFormat.digits(0)),
                 getString(R.string.widget_day_opacity_opaque, DisplayFormat.digits(PrayerDayWidgetOptions.MAX_OPACITY)));
         opacity.field().setTextSize(18);
-        settings.addView(opacity, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        settings.addView(opacity.withLabel(ui, label), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         String range = getString(R.string.prayer_inline_number_range, DisplayFormat.digits(0),
                 DisplayFormat.digits(PrayerDayWidgetOptions.MAX_OPACITY));
         opacityError = ui.text(range, 13, Ui.RED, false);
@@ -705,7 +705,8 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
 
     private boolean canSaveNumbers() {
         return opacity.value() != null && hijri.size.isValid() && gregorian.size.isValid()
-                && prayerNames.isValid() && prayerTimes.isValid() && countdownText.isValid() && rowInset.value() != null;
+                && prayerNames.isValid() && prayerTimes.isValid() && countdownText.isValid()
+                && horizontalMargin.value() != null;
     }
 
     private PrayerDayWidgetOptions selectedOptions(int color) {
@@ -714,8 +715,8 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
                 PrayerDayWidgetOptions.MAX_OPACITY - opacity.sliderValue(),
                 color, prayerTimes.value(), prayerNames.value(), gregorian.month, hijri.month, tapAction,
                 new FontWeights(prayerNames.bold.isChecked(), prayerTimes.bold.isChecked(), hijri.size.bold.isChecked(),
-                        gregorian.size.bold.isChecked()), rowInset.sliderValue(), countdownText.value(),
-                countdownText.bold.isChecked());
+                        gregorian.size.bold.isChecked()), draftBase.rowVerticalInsetDp(),
+                horizontalMargin.sliderValue(), countdownText.value(), countdownText.bold.isChecked());
     }
 
     private void saveOptions() {
@@ -752,8 +753,8 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         state.putString(TITLE, customTitle.getText().toString());
         state.putInt(OPACITY, opacity.sliderValue());
         state.putString(OPACITY_INPUT, opacity.text());
-        state.putInt(ROW_INSET, rowInset.sliderValue());
-        state.putString(ROW_INSET + "_input", rowInset.text());
+        state.putInt(HORIZONTAL_MARGIN, horizontalMargin.sliderValue());
+        state.putString(HORIZONTAL_MARGIN + "_input", horizontalMargin.text());
         if (opacity.field().hasFocus()) {
             state.putInt(OPACITY_CURSOR_START, opacity.field().getSelectionStart());
             state.putInt(OPACITY_CURSOR_END, opacity.field().getSelectionEnd());

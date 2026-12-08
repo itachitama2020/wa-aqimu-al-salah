@@ -28,6 +28,9 @@
     <string name="prayer_quiet_before_short">قبل الأذان</string>
     <string name="prayer_quiet_after_short">بعد الأذان</string>
     <string name="prayer_uses_shared">من الإعدادات العامة</string>
+    <string name="prayer_value_shared">عام</string>
+    <string name="prayer_value_custom">مخصص</string>
+    <string name="prayer_sunrise_offset">وقت الشروق بالدقائق</string>
     <string name="prayer_use_shared">استخدام الإعداد العام</string>
     <string name="prayer_use_shared_for">استخدام الإعداد العام لخيار %1$s</string>
     <string name="prayer_inline_number_range">أدخل رقمًا من %1$s إلى %2$s.</string>

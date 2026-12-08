@@ -813,17 +813,7 @@ public final class MainActivity extends LocalizedActivity {
         boolean locked = settings.prayersLocked();
         LinearLayout control = ui.row();
         control.setGravity(Gravity.CENTER);
-        int iconColor = switch (mode) {
-            case OFF -> ACCENT;
-            case VIBRATE -> ACCENT;
-            case SILENT -> Ui.RED;
-        };
-        String symbol = switch (mode) {
-            case OFF -> "speaker";
-            case VIBRATE -> "phone-vibrate";
-            case SILENT -> "speaker-muted";
-        };
-        View icon = ui.icon(symbol, iconColor, 28);
+        View icon = ui.quietModeIcon(mode, Ui.quietModeColor(mode), 28);
         control.addView(icon, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(32)));
         String title = getString(R.string.prayer_quiet_shortcut, tr(prayer.label));
         int stateLabel = switch (mode) {

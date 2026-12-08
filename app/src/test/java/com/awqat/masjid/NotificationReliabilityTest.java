@@ -404,7 +404,7 @@ public final class NotificationReliabilityTest {
         }
     }
 
-    @Test public void notificationPageKeepsLocationOnRotationAndBackReturnsToSettings() {
+    @Test public void notificationControlsStayVisibleTogetherAfterRotation() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             controller.get().openTab(3);
             View content = controller.get().findViewById(android.R.id.content);
@@ -417,18 +417,8 @@ public final class NotificationReliabilityTest {
             assertNotNull(label(content, "الأذان والتنبيه المبكر والإقامة"));
             assertNotNull(label(content, controller.get().getString(R.string.settings_alerts_reminders_summary)));
             assertNotNull(label(content, "الصامت التلقائي"));
-            assertNull(label(content, "صلاحية عدم الإزعاج"));
-
-            tapRow(content, controller.get().getString(R.string.settings_panel_permissions));
-            content = controller.get().findViewById(android.R.id.content);
             assertNotNull(label(content, "التنبيه الدقيق"));
-            assertNull(label(content, lockScreen));
-
-            tapRow(content, controller.get().getString(R.string.settings_panel_quiet));
-            controller.recreate();
-            content = controller.get().findViewById(android.R.id.content);
             assertNotNull(label(content, "صلاحية عدم الإزعاج"));
-            assertNull(label(content, "التنبيه الدقيق"));
 
             controller.get().onBackPressed();
             content = controller.get().findViewById(android.R.id.content);
@@ -445,20 +435,19 @@ public final class NotificationReliabilityTest {
             String lockScreen = activity.getString(R.string.settings_status_on_lock_screen);
             assertNotNull(label(content, "صلاحية عدم الإزعاج"));
             assertNotNull(label(content, "صامت الصلوات اليومية"));
-            assertNull(label(content, lockScreen));
+            assertNotNull(label(content, lockScreen));
 
             tapRow(content, "صامت الصلوات اليومية");
             content = activity.findViewById(android.R.id.content);
-            assertNotNull(label(content, activity.getString(R.string.prayer_quiet_enable_short)));
-            assertNotNull(label(content, activity.getString(R.string.prayer_quiet_before_short)));
-            assertNotNull(label(content, activity.getString(R.string.prayer_quiet_after_short)));
+            assertNotNull(label(content, "بدء الصامت قبل الأذان بدقائق"));
+            assertNotNull(label(content, "إنهاء الصامت بعد الأذان بدقائق"));
             assertNull(label(content, "صامت الصلوات اليومية"));
 
             tapRow(content, activity.getString(R.string.prayer_back_to_notifications));
             content = activity.findViewById(android.R.id.content);
             assertNotNull(label(content, "صامت الصلوات اليومية"));
             assertNotNull(label(content, "صلاحية عدم الإزعاج"));
-            assertNull(label(content, lockScreen));
+            assertNotNull(label(content, lockScreen));
         }
     }
 

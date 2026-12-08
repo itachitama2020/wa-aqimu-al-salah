@@ -16,8 +16,6 @@
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingStart">@dimen/text_field_inset</item>
         <item name="android:paddingEnd">0dp</item>
-        <item name="android:paddingTop">@dimen/text_field_inset</item>
-        <item name="android:paddingBottom">@dimen/text_field_inset</item>
         <item name="android:importantForAccessibility">yes</item>
     </style>
 

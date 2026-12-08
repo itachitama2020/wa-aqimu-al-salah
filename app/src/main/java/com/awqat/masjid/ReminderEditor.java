@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.SeekBar;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -59,6 +60,7 @@ final class ReminderEditor {
     private TextView unlimitedCount;
     private TextView fewer;
     private TextView more;
+    private SeekBar repeatSlider;
     private TextView hijri;
     private TextView gregorian;
     private TextView calendar;
@@ -245,8 +247,6 @@ final class ReminderEditor {
     private void addCountControls(LinearLayout parent) {
         ui.gap(parent, 9);
         String label = activity.getString(R.string.reminder_period);
-        parent.addView(ui.text(label, 14, INK, true));
-        ui.gap(parent, 4);
         LinearLayout row = ui.row();
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         fewer = countStep(-1, R.string.number_control_decrease);
@@ -274,12 +274,40 @@ final class ReminderEditor {
         value.addView(count, new FrameLayout.LayoutParams(MATCH, WRAP));
         value.addView(unlimitedCount, new FrameLayout.LayoutParams(MATCH, WRAP));
         int target = ui.dp(TOUCH_TARGET_DP);
-        row.addView(fewer, new LinearLayout.LayoutParams(target, WRAP));
-        LinearLayout.LayoutParams valueSize = new LinearLayout.LayoutParams(0, WRAP, 1);
-        valueSize.setMargins(ui.dp(6), 0, ui.dp(6), 0);
-        row.addView(value, valueSize);
-        row.addView(more, new LinearLayout.LayoutParams(target, WRAP));
-        parent.addView(row);
+        repeatSlider = new SeekBar(activity);
+        repeatSlider.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        repeatSlider.setMin(1);
+        repeatSlider.setMax(AppSettings.Reminder.MAX_REPEAT_COUNT + 1);
+        repeatSlider.setKeyProgressIncrement(1);
+        repeatSlider.setContentDescription(label);
+        ui.keepSliderDrag(repeatSlider);
+        repeatSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int selected, boolean fromUser) {
+                if (!fromUser) return;
+                if (selected > AppSettings.Reminder.MAX_REPEAT_COUNT) {
+                    count.clearFocus();
+                    draft.putString("count", UNLIMITED);
+                    refreshCount();
+                    applySaveVisibility();
+                } else {
+                    count.setText(digits(selected));
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        row.addView(fewer, new LinearLayout.LayoutParams(target, target));
+        row.addView(repeatSlider, new LinearLayout.LayoutParams(0, target, 1));
+        row.addView(value, new LinearLayout.LayoutParams(ui.dp(72), WRAP));
+        row.addView(more, new LinearLayout.LayoutParams(target, target));
+        var screen = activity.getResources().getConfiguration();
+        boolean narrow = screen.screenWidthDp > 0 && screen.screenWidthDp / screen.fontScale < 350;
+        LinearLayout region = narrow ? ui.column() : ui.row();
+        region.addView(ui.text(label, 14, INK, true),
+                narrow ? new LinearLayout.LayoutParams(MATCH, WRAP) : new LinearLayout.LayoutParams(0, WRAP, 1));
+        region.addView(row, narrow ? new LinearLayout.LayoutParams(MATCH, WRAP)
+                : new LinearLayout.LayoutParams(0, WRAP, 2.4f));
+        parent.addView(region);
         refreshCount();
     }
 
@@ -312,6 +340,13 @@ final class ReminderEditor {
         Integer current = number(draft.getString("count", ""));
         count.setVisibility(unlimited ? View.GONE : View.VISIBLE);
         unlimitedCount.setVisibility(unlimited ? View.VISIBLE : View.GONE);
+        if (repeatSlider != null) {
+            if (unlimited) repeatSlider.setProgress(AppSettings.Reminder.MAX_REPEAT_COUNT + 1);
+            else if (current != null) repeatSlider.setProgress(current);
+            if (android.os.Build.VERSION.SDK_INT >= 30) repeatSlider.setStateDescription(unlimited
+                    ? activity.getString(R.string.reminder_unlimited)
+                    : digits(repeatSlider.getProgress()));
+        }
         fewer.setEnabled(unlimited || current != null && current > 1);
         more.setEnabled(!unlimited);
     }

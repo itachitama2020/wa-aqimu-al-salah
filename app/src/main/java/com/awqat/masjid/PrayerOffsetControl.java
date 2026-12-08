@@ -60,27 +60,16 @@ final class PrayerOffsetControl extends LinearLayout {
         buttons.addView(earlier, new LayoutParams(touchTarget, WRAP));
         LayoutParams numberSize = new LayoutParams(0, WRAP, 1);
         numberSize.setMargins(ui.dp(8), 0, ui.dp(8), 0);
-        buttons.addView(duration, numberSize);
-        buttons.addView(later, new LayoutParams(touchTarget, WRAP));
-        addView(buttons, new LayoutParams(MATCH, WRAP));
-
         slider = new SeekBar(activity);
         ui.keepSliderDrag(slider);
         slider.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         slider.setMax(maximum - minimum);
         slider.setKeyProgressIncrement(1);
         slider.setContentDescription(activity.getString(R.string.prayer_offset_slider));
-        addView(slider, new LayoutParams(MATCH, touchTarget));
-        LinearLayout bounds = ui.row();
-        bounds.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        TextView start = ui.text(label(activity, minimum), 12, SUB, false);
-        start.setGravity(Gravity.LEFT | Gravity.TOP);
-        TextView end = ui.text(label(activity, maximum), 12, SUB, false);
-        end.setGravity(Gravity.RIGHT | Gravity.TOP);
-        ui.weighted(bounds, start);
-        ui.weighted(bounds, end);
-        bounds.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        addView(bounds, new LayoutParams(MATCH, WRAP));
+        buttons.addView(slider, new LayoutParams(0, touchTarget, 1));
+        buttons.addView(duration, numberSize);
+        buttons.addView(later, new LayoutParams(touchTarget, WRAP));
+        addView(buttons, new LayoutParams(MATCH, WRAP));
 
         refreshValue(initial);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

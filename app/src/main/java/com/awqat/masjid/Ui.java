@@ -339,6 +339,27 @@ final class Ui {
         return new Symbol(context, name, color, size);
     }
 
+    View quietModeIcon(AppSettings.MuteMode mode, int color, int size) {
+        return icon(quietModeGlyph(mode), color, size);
+    }
+
+    static int quietModeColor(AppSettings.MuteMode mode) {
+        return switch (mode) {
+            case OFF -> ACCENT;
+            case VIBRATE -> RED;
+            case SILENT -> SUB;
+        };
+    }
+
+    static String quietModeGlyph(AppSettings.MuteMode mode) {
+        if (mode == null) return "speaker";
+        return switch (mode) {
+            case OFF -> "speaker";
+            case VIBRATE -> "speaker-muted-vibrate";
+            case SILENT -> "speaker-muted";
+        };
+    }
+
     private final class Symbol extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String name;
@@ -391,6 +412,7 @@ final class Ui {
                 }
                 case "speaker":
                 case "speaker-muted":
+                case "speaker-muted-vibrate":
                     path(c, 3, 9, 7, 9, 12, 5, 12, 19, 7, 15, 3, 15, 3, 9);
                     if (name.equals("speaker")) {
                         c.drawArc(11, 8, 18, 16, -58, 116, false, paint);
@@ -398,15 +420,12 @@ final class Ui {
                     } else {
                         float width = paint.getStrokeWidth();
                         paint.setStrokeWidth(2.4f);
-                        path(c, 5, 4, 20, 20);
+                        path(c, 4, 3.5f, 16, 20.5f);
                         paint.setStrokeWidth(width);
+                        if (name.equals("speaker-muted-vibrate")) {
+                            path(c, 21, 5, 17.5f, 8.5f, 21, 12, 17.5f, 15.5f, 21, 19);
+                        }
                     }
-                    break;
-                case "phone-vibrate":
-                    c.drawRoundRect(7.5f, 3, 16.5f, 21, 2, 2, paint);
-                    path(c, 10.4f, 17.5f, 13.6f, 17.5f);
-                    path(c, 4.5f, 7, 2.5f, 10, 4.5f, 14, 2.5f, 17);
-                    path(c, 19.5f, 7, 21.5f, 10, 19.5f, 14, 21.5f, 17);
                     break;
                 case "settings":
                     c.drawCircle(12, 12, 4, paint);

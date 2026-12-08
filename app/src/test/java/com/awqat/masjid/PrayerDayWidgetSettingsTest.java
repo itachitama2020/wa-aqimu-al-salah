@@ -16,7 +16,9 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -43,23 +45,106 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowAlertDialog;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ")
 public class PrayerDayWidgetSettingsTest {
-    @Test public void widgetRowSpacingAndCountdownTypographyPersistPerWidget() {
+    @Test public void legacyVerticalSpacingAndHorizontalMarginAndCountdownTypographyPersistPerWidget() {
         Context app = RuntimeEnvironment.getApplication();
         PrayerDayWidgetOptions options = new PrayerDayWidgetOptions(PrayerDayWidgetOptions.Palette.GOLD,
                 PrayerDayWidgetOptions.FontSize.DEFAULT, false, "", PrayerDayWidgetOptions.CalendarDisplay.DEFAULT,
                 PrayerDayWidgetOptions.CalendarDisplay.DEFAULT, 0, PrayerDayWidgetOptions.Palette.GOLD.background,
                 15, 14, PrayerDayWidgetOptions.MonthFormat.NUMBER, PrayerDayWidgetOptions.MonthFormat.NUMBER,
-                PrayerDayWidgetOptions.TapAction.SETTINGS, PrayerDayWidgetOptions.FontWeights.DEFAULT, 12, 27, true);
+                PrayerDayWidgetOptions.TapAction.SETTINGS, PrayerDayWidgetOptions.FontWeights.DEFAULT,
+                12, 17, 27, true);
         options.save(app, WIDGET);
         PrayerDayWidgetOptions restored = PrayerDayWidgetOptions.load(app, WIDGET);
         assertEquals(12, restored.rowVerticalInsetDp());
+        assertEquals(17, restored.horizontalExternalMarginDp());
         assertEquals(27, restored.countdownTextSize());
         assertTrue(restored.countdownBold());
+    }
+
+    @Test public void externalMarginOnlyChangesTheSideFrameAndNeverAddsPrayerRowHeight() {
+        Context app = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(app);
+        var tight = withMargins(0, 4);
+        var wide = withMargins(20, 18);
+        View tightWidget = PrayerDayWidget.render(app, settings, java.time.Instant.now(), 320, 380,
+                WIDGET, tight, null).apply(app, null);
+        View wideWidget = PrayerDayWidget.render(app, settings, java.time.Instant.now(), 320, 380,
+                SECOND_WIDGET, wide, null).apply(app, null);
+        View tightContent = tightWidget.findViewById(R.id.widget_day_content);
+        View wideContent = wideWidget.findViewById(R.id.widget_day_content);
+        int density = Math.round(app.getResources().getDisplayMetrics().density);
+        assertEquals(4 * density, tightContent.getPaddingLeft());
+        assertEquals(4 * density, tightContent.getPaddingRight());
+        assertEquals(18 * density, wideContent.getPaddingLeft());
+        assertEquals(18 * density, wideContent.getPaddingRight());
+        assertEquals(tightContent.getPaddingTop(), wideContent.getPaddingTop());
+        assertEquals(tightContent.getPaddingBottom(), wideContent.getPaddingBottom());
+
+        for (int id : new int[]{R.id.widget_day_fajr, R.id.widget_day_sunrise, R.id.widget_day_dhuhr,
+                R.id.widget_day_asr, R.id.widget_day_maghrib, R.id.widget_day_isha}) {
+            assertEquals(0, tightWidget.findViewById(id).getPaddingTop());
+            assertEquals(0, tightWidget.findViewById(id).getPaddingBottom());
+        }
+
+        var tightSize = PrayerDayWidget.expandedPreviewSize(app, settings, tight, java.time.Instant.now(), 1);
+        var wideSize = PrayerDayWidget.expandedPreviewSize(app, settings, wide, java.time.Instant.now(), 1);
+        assertEquals(tightSize.getHeight(), wideSize.getHeight());
+        assertEquals(28, wideSize.getWidth() - tightSize.getWidth());
+
+        var maximumMargin = withMargins(0, 40);
+        View minimumWidget = PrayerDayWidget.render(app, settings, java.time.Instant.now(), 124, 120,
+                SECOND_WIDGET, maximumMargin, null).apply(app, null);
+        int expectedSafeMargin = PrayerDayWidget.effectiveHorizontalMarginDp(maximumMargin, 124);
+        assertEquals(6, expectedSafeMargin);
+        assertEquals(expectedSafeMargin * density,
+                minimumWidget.findViewById(R.id.widget_day_content).getPaddingLeft());
+        assertEquals(View.GONE, minimumWidget.findViewById(R.id.widget_day_fajr_icon).getVisibility());
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    public void outerWidgetFrameFollowsBackgroundOpacity() {
+        int previousFrameAlpha = 0;
+        for (int transparency : new int[]{100, 50, 0}) {
+            Canvas canvas = new Canvas();
+            var drawing = Shadows.shadowOf(canvas);
+            int background = withMargins(0, 8, transparency).backgroundColor();
+            PrayerDayWidget.drawBackground(canvas, background, 320, 180);
+            var fill = drawing.getDrawnRoundRect(0);
+            int fillAlpha = Color.alpha(fill.paint.getColor());
+            assertFalse(Paint.Style.STROKE == fill.paint.getStyle());
+            assertEquals(Color.alpha(background), fillAlpha);
+            if (transparency == 100) {
+                assertEquals(1, drawing.getRoundRectPaintHistoryCount());
+                continue;
+            }
+            assertEquals(2, drawing.getRoundRectPaintHistoryCount());
+            var frame = drawing.getDrawnRoundRect(1);
+            assertEquals(Paint.Style.STROKE, frame.paint.getStyle());
+            assertTrue(frame.left > fill.left && frame.top > fill.top);
+            assertTrue(frame.right < fill.right && frame.bottom < fill.bottom);
+            int frameAlpha = Color.alpha(frame.paint.getColor());
+            assertTrue(frameAlpha > previousFrameAlpha);
+            assertTrue(frameAlpha < fillAlpha);
+            previousFrameAlpha = frameAlpha;
+        }
+    }
+
+    private static PrayerDayWidgetOptions withMargins(int legacyVerticalInset, int horizontalMargin) {
+        return withMargins(legacyVerticalInset, horizontalMargin, 0);
+    }
+
+    private static PrayerDayWidgetOptions withMargins(int legacyVerticalInset, int horizontalMargin, int transparency) {
+        return new PrayerDayWidgetOptions(PrayerDayWidgetOptions.Palette.GOLD, FontSize.DEFAULT, false, "",
+                CalendarDisplay.DEFAULT, CalendarDisplay.DEFAULT, transparency, PrayerDayWidgetOptions.Palette.GOLD.background,
+                15, 14, MonthFormat.NUMBER, MonthFormat.NUMBER, TapAction.SETTINGS,
+                PrayerDayWidgetOptions.FontWeights.DEFAULT, legacyVerticalInset, horizontalMargin, 13, false);
     }
 
     private static final int WIDGET = 51;
@@ -370,7 +455,9 @@ public class PrayerDayWidgetSettingsTest {
                 int beforeStep = slider.getProgress();
                 View plus = stepButton(activity, label, R.string.number_control_increase);
                 View minus = stepButton(activity, label, R.string.number_control_decrease);
-                assertTrue(minus.getRight() <= field.getLeft() && field.getRight() <= plus.getLeft());
+                Rect valueBounds = screenBounds(field);
+                assertTrue(screenBounds(minus).right <= valueBounds.left);
+                assertTrue(valueBounds.right <= screenBounds(plus).left);
                 plus.performClick();
                 assertEquals(beforeStep + 1, slider.getProgress());
                 minus.performClick();
@@ -548,6 +635,12 @@ public class PrayerDayWidgetSettingsTest {
         View button = find(numericGroup(activity, group), view -> TextUtils.equals(label, view.getContentDescription()));
         assertNotNull(button);
         return button;
+    }
+
+    private static Rect screenBounds(View view) {
+        int[] position = new int[2];
+        view.getLocationOnScreen(position);
+        return new Rect(position[0], position[1], position[0] + view.getWidth(), position[1] + view.getHeight());
     }
 
     private static NumberControl numericGroup(Activity activity, int resource) {

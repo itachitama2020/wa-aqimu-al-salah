@@ -224,7 +224,8 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
                 state == null ? opacity : state.getInt(STATE_OPACITY, opacity),
                 state == null ? null : state.getString(STATE_INPUT_PREFIX + "opacity"));
         opacityControl.field().setTextSize(18);
-        card.addView(opacityControl, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        card.addView(opacityControl.withLabel(ui, getString(R.string.widget_day_opacity)),
+                new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         opacityControl.field().addTextChangedListener(previewWatcher());
     }
 
@@ -287,7 +288,7 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
                 state == null ? null : state.getString(STATE_INPUT_PREFIX + key));
         control.field().setTextSize(18);
         numbers.put(key, control);
-        card.addView(control, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        card.addView(control.withLabel(ui, getString(label)), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         control.field().addTextChangedListener(previewWatcher());
         return control;
     }

@@ -44,17 +44,22 @@ public class NumberControlTest {
     @Test public void buttonsAndSliderHonorBoundsAndAccessibleTouchTargets() {
         NumberControl control = control(-2, 2, -2, null);
         View minus = button(control, 0);
-        View plus = button(control, 2);
-        SeekBar slider = (SeekBar) control.getChildAt(1);
+        View plus = button(control, 3);
+        SeekBar slider = (SeekBar) button(control, 1);
         Ui ui = new Ui(control.getContext());
         int target = ui.dp(Ui.TOUCH_TARGET_DP);
         control.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(320), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        control.layout(0, 0, control.getMeasuredWidth(), control.getMeasuredHeight());
         assertEquals(target, minus.getLayoutParams().width);
         assertEquals(target, plus.getLayoutParams().width);
         assertTrue(minus.getMeasuredHeight() >= target);
         assertTrue(plus.getMeasuredHeight() >= target);
         assertEquals(target, slider.getLayoutParams().height);
+        assertEquals(1, control.getChildCount());
+        assertEquals(control.field(), button(control, 2));
+        assertEquals("−٢", control.text());
+        assertEquals(control.field().getWidth(), control.field().getLayout().getWidth());
         assertFalse(minus.isEnabled());
         assertTrue(plus.isEnabled());
         assertEquals(-2, slider.getMin());
@@ -65,6 +70,7 @@ public class NumberControlTest {
         selected.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 2);
         assertTrue(slider.performAccessibilityAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), selected));
         assertEquals(Integer.valueOf(2), control.value());
+        assertEquals("٢", control.text());
         assertTrue(minus.isEnabled());
         assertFalse(plus.isEnabled());
     }

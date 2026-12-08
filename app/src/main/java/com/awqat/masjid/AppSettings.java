@@ -214,6 +214,7 @@ public final class AppSettings {
     boolean customPrayerSettings;
     int allPrayerOffset;
     boolean quietEnabled;
+    private MuteMode globalQuietModeOverride;
     ReminderSound quietStartSound = ReminderSound.DEFAULT;
     ReminderSound quietEndSound = ReminderSound.SINGLE_CLICK_ALT;
     private final Map<PrayerEngine.Prayer, PrayerProfile> prayerProfiles = new EnumMap<>(PrayerEngine.Prayer.class);
@@ -328,6 +329,8 @@ public final class AppSettings {
         hijriAdjustment = values.getInt("hijriAdjustment", 0);
         allPrayerOffset = values.getInt("allPrayerOffset", 0);
         quietEnabled = values.getBoolean("quietEnabled", false);
+        MuteMode storedQuietMode = readEnum(MuteMode.class, values.getString("quietMuteMode", ""), null);
+        globalQuietModeOverride = storedQuietMode;
         quietStartSound = readEnum(ReminderSound.DEFAULT, values.getString("quietStartSound", ""));
         quietEndSound = readEnum(ReminderSound.SINGLE_CLICK_ALT, values.getString("quietEndSound", ""));
         customPrayerSettings = values.getBoolean("customPrayerSettings", false);
@@ -355,7 +358,10 @@ public final class AppSettings {
                 for (PrayerOption option : PrayerOption.values()) {
                     String key = profileKey(prayer, option.name());
                     Object value = values.get(key);
-                    if (value instanceof Integer) profile.overrides.put(option, (Integer) value);
+                    if (value instanceof Integer number
+                            && (option != PrayerOption.QUIET_ENABLED || number >= 0 && number <= 2)) {
+                        profile.overrides.put(option, number);
+                    }
                 }
                 profile.tone = readEnum(Tone.DEFAULT, values.getString(profileKey(prayer, "tone"), ""));
                 profile.recording = values.getString(profileKey(prayer, "recording"), null);
@@ -482,6 +488,7 @@ public final class AppSettings {
         values.putBoolean(PRAYERS_LOCKED_KEY, prayersLocked);
         values.putInt("allPrayerOffset", allPrayerOffset);
         values.putBoolean("quietEnabled", quietEnabled);
+        values.putString("quietMuteMode", globalQuietMode().name());
         values.putString("quietStartSound", quietStartSound.name());
         values.putString("quietEndSound", quietEndSound.name());
         values.putBoolean("quietFriday", quietFriday);
@@ -660,10 +667,70 @@ public final class AppSettings {
         return override == null ? configuredQuietMode(prayer) : override;
     }
 
+    MuteMode globalQuietMode() {
+        if (globalQuietModeOverride != null) return globalQuietModeOverride;
+        return quietEnabled ? MuteMode.SILENT : MuteMode.OFF;
+    }
+
+    MuteMode prayerQuietMode(PrayerEngine.Prayer prayer) {
+        return configuredQuietMode(prayer);
+    }
+
+    MuteMode effectiveQuietMode(PrayerEngine.Prayer prayer) {
+        return quickQuietModeFor(prayer);
+    }
+
+    boolean setGlobalQuietMode(MuteMode mode) {
+        if (prayersLocked || mode == null) return false;
+        if (globalQuietMode() == mode) return false;
+        quietEnabled = mode != MuteMode.OFF;
+        globalQuietModeOverride = mode;
+        return true;
+    }
+
+    boolean setPrayerQuietMode(PrayerEngine.Prayer prayer, MuteMode mode) {
+        if (prayersLocked || !customPrayerSettings || !canLockPrayer(prayer) || mode == null) return false;
+        PrayerProfile profile = profile(prayer);
+        MuteMode current = configuredQuietMode(prayer);
+        if (current == mode && !quickQuiet.containsKey(prayer)) return false;
+        if (mode == globalQuietMode()) profile.overrides.remove(PrayerOption.QUIET_ENABLED);
+        else profile.overrides.put(PrayerOption.QUIET_ENABLED, quietModeValue(mode));
+        quickQuiet.remove(prayer);
+        return true;
+    }
+
+    boolean clearPrayerQuietMode(PrayerEngine.Prayer prayer) {
+        if (prayersLocked || !customPrayerSettings || !canLockPrayer(prayer)) return false;
+        PrayerProfile profile = profile(prayer);
+        boolean changed = profile.overrides.remove(PrayerOption.QUIET_ENABLED) != null;
+        changed |= quickQuiet.remove(prayer) != null;
+        return changed;
+    }
+
+    boolean hasPrayerQuietModeOverride(PrayerEngine.Prayer prayer) {
+        return customPrayerSettings && canLockPrayer(prayer)
+                && profile(prayer).overrides.containsKey(PrayerOption.QUIET_ENABLED);
+    }
+
     private MuteMode configuredQuietMode(PrayerEngine.Prayer prayer) {
         Integer override = customPrayerSettings ? profile(prayer).overrides.get(PrayerOption.QUIET_ENABLED) : null;
-        int value = override == null ? generalOption(PrayerOption.QUIET_ENABLED) : override;
-        return value != 0 ? MuteMode.SILENT : MuteMode.OFF;
+        return override == null ? globalQuietMode() : quietModeFromValue(override);
+    }
+
+    private static int quietModeValue(MuteMode mode) {
+        return switch (mode) {
+            case OFF -> 0;
+            case SILENT -> 1;
+            case VIBRATE -> 2;
+        };
+    }
+
+    private static MuteMode quietModeFromValue(int value) {
+        return switch (value) {
+            case 0 -> MuteMode.OFF;
+            case 2 -> MuteMode.VIBRATE;
+            default -> MuteMode.SILENT;
+        };
     }
 
     public int earlyMinutesFor(PrayerEngine.Prayer prayer) {
@@ -780,7 +847,7 @@ public final class AppSettings {
 
     Integer prayerOverride(PrayerEngine.Prayer prayer, PrayerOption option) {
         if (option == PrayerOption.QUIET_ENABLED && quickQuiet.containsKey(prayer)) {
-            return quickQuiet.get(prayer) == MuteMode.OFF ? 0 : 1;
+            return quietModeValue(quickQuiet.get(prayer));
         }
         return customPrayerSettings && prayer != null ? profile(prayer).overrides.get(option) : null;
     }
@@ -797,7 +864,7 @@ public final class AppSettings {
             case FLIP: return flipToSilence ? 1 : 0;
             case IQAMA_ENABLED: return iqamaEnabled ? 1 : 0;
             case IQAMA_MINUTES: return iqamaMinutes;
-            case QUIET_ENABLED: return quietEnabled ? 1 : 0;
+            case QUIET_ENABLED: return quietModeValue(globalQuietMode());
             case QUIET_BEFORE: return quietBeforeMinutes;
             case QUIET_AFTER: return quietAfterMinutes;
             default: throw new AssertionError(option);
@@ -816,7 +883,10 @@ public final class AppSettings {
             case FLIP: flipToSilence = value != 0; break;
             case IQAMA_ENABLED: iqamaEnabled = value != 0; break;
             case IQAMA_MINUTES: iqamaMinutes = value; break;
-            case QUIET_ENABLED: quietEnabled = value != 0; break;
+            case QUIET_ENABLED:
+                quietEnabled = value != 0;
+                globalQuietModeOverride = null;
+                break;
             case QUIET_BEFORE: quietBeforeMinutes = value; break;
             case QUIET_AFTER: quietAfterMinutes = value; break;
             default: throw new AssertionError(option);

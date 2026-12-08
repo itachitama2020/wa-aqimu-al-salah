@@ -62,6 +62,8 @@
 \sدقيقة قبل الأذان	\smin before adhan
 هذا الوقت يُستخدم عند عدم تخصيص الصلاة.	Used when a prayer has no custom setting.
 الأذان عند دخول الوقت	Alert at prayer time
+قبل الأذان بدقائق	Minutes before adhan
+بعد الأذان بدقائق	Minutes after adhan
 صوت التنبيه الافتراضي	Default alert sound
 مكتبة أصوات الأذان	Adhan sound library
 التسجيل المدمج	Built-in recording
@@ -512,6 +514,12 @@
 مستوى صوت الأذان	Adhan volume
 تُطبّق هذه النسبة ضمن مستوى صوت التنبيهات الذي اخترته للهاتف.	This scales the phone's alarm volume for the app's audio.
 تصاعد صوت الأذان	Adhan fade-in
+تدرّج بدء صوت الأذان بالثواني	Adhan fade-in seconds
+اهتزاز	Vibrate
+صامت	Silent
+مخصص لهذه الصلاة	Custom for this prayer
+الصامت التلقائي	Automatic quiet mode
+اضغط للتغيير	Tap to change
 \sثانية	\ssec
 أدخل ٠ لبدء الأذان بالمستوى المحدد.	Use 0 to start at the selected volume.
 اختر −١ للمستوى الافتراضي، أو نسبة من ١ إلى ١٠٠.	Enter −1 for the default or a value from 1 to 100.

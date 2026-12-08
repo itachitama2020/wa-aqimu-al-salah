@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.SystemClock;
@@ -67,8 +68,10 @@ public final class PrayerDayWidget extends PrayerWidget {
     };
     private static final int BACKGROUND_PIXELS = 112;
     private static final int CORNER_RADIUS_DP = 21;
+    private static final float FRAME_STROKE_DP = 1.2f;
     private static final int ICON_DP = 14;
     private static final int PRAYER_GLYPH_MIN_WIDTH_DP = 178;
+    private static final int MIN_ROW_CONTENT_WIDTH_DP = 112;
     private static final int COUNTDOWN_MIN_WIDTH_DP = 44;
     private static final int COUNTDOWN_MAX_WIDTH_DP = 92;
 
@@ -91,11 +94,18 @@ public final class PrayerDayWidget extends PrayerWidget {
         String hijri = options.hijriLabel(settings, HijriEngine.date(date, settings.calendar, settings.hijriAdjustment));
         String gregorian = options.gregorianLabel(settings, date);
         Hours hours = prayerHours(settings, date);
+        Ui ui = new Ui(context);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.prayer_day_widget);
         views.setInt(R.id.widget_day_content, "setLayoutDirection", L10n.layout());
         views.setImageViewBitmap(R.id.widget_day_background, background(options.backgroundColor(), widthDp, heightDp));
+        int marginDp = effectiveHorizontalMarginDp(options, widthDp);
+        int horizontalMargin = ui.dp(marginDp);
+        int verticalInset = context.getResources().getDimensionPixelSize(R.dimen.text_field_inset);
+        views.setViewPadding(R.id.widget_day_content, horizontalMargin, verticalInset,
+                horizontalMargin, verticalInset);
 
-        boolean showPrayerGlyphs = widthDp >= PRAYER_GLYPH_MIN_WIDTH_DP;
+        int availableWidthDp = Math.max(0, widthDp - 2 * marginDp);
+        boolean showPrayerGlyphs = availableWidthDp >= PRAYER_GLYPH_MIN_WIDTH_DP;
         boolean iqama = window != null && window.iqama;
         String countdownFormat = iqama ? labels.getString(R.string.widget_day_phase_iqama) + " %s" : null;
         String countdownSample = window == null ? null : iqama ? countdownFormat.replace("%s", "٠٠:٠٠:٠٠") : "٠٠:٠٠:٠٠";
@@ -116,7 +126,6 @@ public final class PrayerDayWidget extends PrayerWidget {
         setText(views, R.id.widget_day_title, options.customTitle(), palette.title(), sizes.title);
         views.setViewVisibility(R.id.widget_day_title, options.hasVisibleTitle() ? View.VISIBLE : View.GONE);
 
-        Ui ui = new Ui(context);
         boolean light = palette.light();
         boolean legacy = options.usesLegacyColors();
         String quietOn = labels.getString(R.string.prayer_quiet_shortcut_on);
@@ -128,7 +137,8 @@ public final class PrayerDayWidget extends PrayerWidget {
         int activeText = legacy ? palette.accent() : PrayerDayWidgetOptions.accessibleText(activeBackground, palette.accent());
         int clockTextWidth = (int) Math.ceil(maxWidth(textPaint(context, sizes.clock, weights.times(), true), hours.times));
         int nameTextWidth = (int) Math.ceil(maxWidth(textPaint(context, sizes.prayer, weights.names(), false), hours.names));
-        int columnBudget = Math.max(2, ui.dp(widthDp - (showPrayerGlyphs ? 60 : 42)));
+        int columnBudget = Math.max(2, ui.dp(availableWidthDp
+                - (showPrayerGlyphs ? 60 : 42)));
         int clockWidth = Math.min(clockTextWidth, Math.max(columnBudget / 2, columnBudget - nameTextWidth));
         int nameWidth = columnBudget - clockWidth;
         Context colors = progressColors(context, light);
@@ -144,8 +154,6 @@ public final class PrayerDayWidget extends PrayerWidget {
             String clock = hours.times[index];
             int foreground = active && backdropOpacity > .5f ? activeText : palette.text();
             int rowHeight = active ? sizes.activeRowMinimum : sizes.rowMinimum;
-            int rowInset = ui.dp(options.rowVerticalInsetDp());
-            views.setViewPadding(row.view, 0, rowInset, 0, rowInset);
             if (Build.VERSION.SDK_INT >= 31) {
                 views.setViewLayoutHeight(row.view, rowHeight, TypedValue.COMPLEX_UNIT_PX);
             } else {
@@ -231,6 +239,11 @@ public final class PrayerDayWidget extends PrayerWidget {
         return new Hours(names, clocks);
     }
 
+    static int effectiveHorizontalMarginDp(PrayerDayWidgetOptions options, int widthDp) {
+        int availableMarginDp = Math.max(0, (widthDp - MIN_ROW_CONTENT_WIDTH_DP) / 2);
+        return Math.min(options.horizontalExternalMarginDp(), availableMarginDp);
+    }
+
     static Size expandedPreviewSize(Context context, AppSettings settings, PrayerDayWidgetOptions options,
                                     Instant now, int viewportWidthDp) {
         PrayerStatusWindow window = PrayerStatusWindow.forWidget(settings, now);
@@ -238,23 +251,29 @@ public final class PrayerDayWidget extends PrayerWidget {
         Hours hours = prayerHours(settings, date);
         var weights = options.fontWeights();
         float density = context.getResources().getDisplayMetrics().density;
+        float horizontalFrame = 2f * density * options.horizontalExternalMarginDp();
         float columnWidth = maxWidth(textPaint(context, options.prayerNameSize(), weights.names(), false), hours.names)
                 + maxWidth(textPaint(context, options.prayerTimeSize(), weights.times(), true), hours.times);
-        float width = Math.max(viewportWidthDp * density, columnWidth + 112 * density);
+        float width = Math.max(viewportWidthDp * density, columnWidth + 112 * density + horizontalFrame);
         float rows = ROWS.length * (Math.max(lineHeight(context, options.prayerNameSize()),
-                lineHeight(context, options.prayerTimeSize())) + 2f * density * options.rowVerticalInsetDp());
+                lineHeight(context, options.prayerTimeSize())));
         float height = rows + 44 * density;
         if (options.hijri().visible()) {
             String label = options.hijriLabel(settings, HijriEngine.date(date, settings.calendar, settings.hijriAdjustment));
-            width = Math.max(width, textPaint(context, options.hijri().textSize(), weights.hijri(), false).measureText(label));
+            width = Math.max(width, textPaint(context, options.hijri().textSize(), weights.hijri(), false)
+                    .measureText(label) + horizontalFrame);
             height += lineHeight(context, options.hijri().textSize());
         }
         if (options.gregorian().visible()) {
             width = Math.max(width, textPaint(context, options.gregorian().textSize(), weights.gregorian(), false)
-                    .measureText(options.gregorianLabel(settings, date)));
+                    .measureText(options.gregorianLabel(settings, date)) + horizontalFrame);
             height += lineHeight(context, options.gregorian().textSize());
         }
-        if (options.hasVisibleTitle()) height += lineHeight(context, 15);
+        if (options.hasVisibleTitle()) {
+            height += lineHeight(context, 15);
+            width = Math.max(width, textPaint(context, 15, false, false).measureText(options.customTitle())
+                    + horizontalFrame);
+        }
         return new Size((int) Math.ceil(width / density), Math.max(210, (int) Math.ceil(height / density)));
     }
 
@@ -275,10 +294,9 @@ public final class PrayerDayWidget extends PrayerWidget {
         if (options.hijri().visible()) header += lineHeight(context, lunar);
         if (options.gregorian().visible()) header += lineHeight(context, solar);
         if (options.hasVisibleTitle()) header += lineHeight(context, title);
-        float rowInset = context.getResources().getDisplayMetrics().density * options.rowVerticalInsetDp();
-        float normalRow = Math.max(lineHeight(context, prayer), lineHeight(context, clock)) + 2 * rowInset;
+        float normalRow = Math.max(lineHeight(context, prayer), lineHeight(context, clock));
         float activeRow = countdownSample == null ? normalRow
-                : Math.max(normalRow, 2 * lineHeight(context, status) + 4 * density + 2 * rowInset);
+                : Math.max(normalRow, 2 * lineHeight(context, status) + 4 * density);
         float spare = Math.max(0, heightDp * density - header - (ROWS.length - 1) * normalRow - activeRow);
         float extraPerRow = spare / ROWS.length;
         return new TextSizes(prayer, clock, lunar, solar, title, status,
@@ -338,12 +356,31 @@ public final class PrayerDayWidget extends PrayerWidget {
 
     private static Bitmap background(int color, int widthDp, int heightDp) {
         Bitmap bitmap = Bitmap.createBitmap(BACKGROUND_PIXELS, BACKGROUND_PIXELS, Bitmap.Config.ARGB_8888);
+        drawBackground(new Canvas(bitmap), color, widthDp, heightDp);
+        return bitmap;
+    }
+
+    static void drawBackground(Canvas canvas, int color, int widthDp, int heightDp) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(color);
         float rx = (float) BACKGROUND_PIXELS * CORNER_RADIUS_DP / Math.max(widthDp, CORNER_RADIUS_DP * 2);
         float ry = (float) BACKGROUND_PIXELS * CORNER_RADIUS_DP / Math.max(heightDp, CORNER_RADIUS_DP * 2);
-        new Canvas(bitmap).drawRoundRect(0, 0, BACKGROUND_PIXELS, BACKGROUND_PIXELS, rx, ry, paint);
-        return bitmap;
+        RectF bounds = new RectF(0, 0, BACKGROUND_PIXELS, BACKGROUND_PIXELS);
+        canvas.drawRoundRect(bounds, rx, ry, paint);
+
+        int baseAlpha = Color.alpha(color);
+        if (baseAlpha > 0) {
+            boolean dark = Color.luminance(color) < .45f;
+            int frameTone = PrayerDayWidgetOptions.blend(color, dark ? Color.WHITE : Color.BLACK, 24);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(.65f);
+            paint.setColor(Color.argb(Math.round(baseAlpha * .72f), Color.red(frameTone),
+                    Color.green(frameTone), Color.blue(frameTone)));
+            float insetX = BACKGROUND_PIXELS * FRAME_STROKE_DP / Math.max(widthDp, 1);
+            float insetY = BACKGROUND_PIXELS * FRAME_STROKE_DP / Math.max(heightDp, 1);
+            bounds.inset(insetX, insetY);
+            canvas.drawRoundRect(bounds, Math.max(0, rx - insetX), Math.max(0, ry - insetY), paint);
+        }
     }
 
     private static Bitmap icon(Ui ui, String glyph, int color) {
@@ -352,20 +389,17 @@ public final class PrayerDayWidget extends PrayerWidget {
 
     private static Bitmap silenceIcon(Context context, Ui ui, AppSettings.MuteMode mode, boolean light,
                                       int background, int activeBackground) {
-        boolean muted = mode == AppSettings.MuteMode.SILENT;
-        int color = context.getColor(muted ? (light ? R.color.prayer_quiet_icon_light : R.color.prayer_quiet_icon_dark)
-                : (light ? R.color.accent_light : R.color.accent_dark));
+        int color = switch (mode) {
+            case OFF -> context.getColor(light ? R.color.accent_light : R.color.accent_dark);
+            case VIBRATE -> context.getColor(light ? R.color.prayer_quiet_icon_light : R.color.prayer_quiet_icon_dark);
+            case SILENT -> context.getColor(light ? R.color.text_secondary_light : R.color.text_secondary_dark);
+        };
         int backing = 0;
         if (Math.min(PrayerDayWidgetOptions.contrast(color, background),
                 PrayerDayWidgetOptions.contrast(color, activeBackground)) < 3) {
             backing = light ? Color.WHITE : Color.BLACK;
         }
-        String glyph = switch (mode) {
-            case OFF -> "speaker";
-            case VIBRATE -> "phone-vibrate";
-            case SILENT -> "speaker-muted";
-        };
-        return icon(ui, glyph, color, backing);
+        return icon(ui, Ui.quietModeGlyph(mode), color, backing);
     }
 
     private static Bitmap icon(Ui ui, String glyph, int color, int backing) {

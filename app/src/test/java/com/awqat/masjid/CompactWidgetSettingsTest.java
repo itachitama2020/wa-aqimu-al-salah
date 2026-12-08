@@ -29,6 +29,12 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public final class CompactWidgetSettingsTest {
+    @Test public void quietStatesShareSpeakerGlyphsAndNeverUsePhoneIcon() {
+        assertEquals("speaker", Ui.quietModeGlyph(AppSettings.MuteMode.OFF));
+        assertEquals("speaker-muted-vibrate", Ui.quietModeGlyph(AppSettings.MuteMode.VIBRATE));
+        assertEquals("speaker-muted", Ui.quietModeGlyph(AppSettings.MuteMode.SILENT));
+    }
+
     @Test public void launcherCanFinishWidgetSetupWithoutChangingAnyOptions() {
         Context context = RuntimeEnvironment.getApplication();
         int id = 53;
