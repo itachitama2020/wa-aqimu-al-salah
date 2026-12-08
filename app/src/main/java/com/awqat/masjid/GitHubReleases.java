@@ -5,12 +5,15 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -18,16 +21,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class GitHubReleases {
     static final String APK_ASSET = "wa-aqimu-al-salah.apk";
     private static final int TIMEOUT_MS = 8_000;
+    private static final int DOWNLOAD_CONNECT_TIMEOUT_MS = 25_000;
+    private static final int DOWNLOAD_READ_TIMEOUT_MS = 60_000;
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
     private static final long RESPONSE_LIMIT_NANOS = TimeUnit.SECONDS.toNanos(15);
     private static final long MAX_APK_BYTES = 64L * 1024 * 1024;
-    private static final long DOWNLOAD_LIMIT_NANOS = TimeUnit.MINUTES.toNanos(2);
+    private static final long DOWNLOAD_LIMIT_NANOS = TimeUnit.HOURS.toNanos(1);
     private static final int MAX_REDIRECTS = 4;
     private static final String ASSET_PATH = "/github-production-release-asset/";
     private static final Pattern REPOSITORY = Pattern.compile(
@@ -37,15 +43,21 @@ final class GitHubReleases {
 
     private final String repository;
     private final ConnectionFactory connections;
+    private final LongSupplier clock;
 
     GitHubReleases(String repository) {
         this(repository, url -> (HttpURLConnection) url.openConnection());
     }
 
     GitHubReleases(String repository, ConnectionFactory connections) {
+        this(repository, connections, System::nanoTime);
+    }
+
+    GitHubReleases(String repository, ConnectionFactory connections, LongSupplier clock) {
         if (!isValidRepository(repository)) throw new IllegalArgumentException("Invalid GitHub repository");
         this.repository = repository;
         this.connections = connections;
+        this.clock = clock;
     }
 
     interface ConnectionFactory {
@@ -145,14 +157,23 @@ final class GitHubReleases {
                 || !isVersionedAsset(release.downloadUrl(), release.version())) {
             throw new IOException("Invalid GitHub update asset");
         }
+        long start = clock.getAsLong();
+        try {
+            transfer(release, target, start, continueTransfer);
+        } catch (SocketTimeoutException | SocketException | EOFException interrupted) {
+            // Reopen the versioned URL once to obtain a fresh signed redirect and restart the private file.
+            transfer(release, target, start, continueTransfer);
+        }
+    }
+
+    private void transfer(Release release, File target, long start, BooleanSupplier continueTransfer) throws IOException {
         URL url = release.downloadUrl();
-        long start = System.nanoTime();
         for (int redirects = 0; ; redirects++) {
             int timeout = remainingTimeout(start, continueTransfer);
             HttpURLConnection connection = connections.open(url);
             try {
-                connection.setConnectTimeout(timeout);
-                connection.setReadTimeout(timeout);
+                connection.setConnectTimeout(Math.min(timeout, DOWNLOAD_CONNECT_TIMEOUT_MS));
+                connection.setReadTimeout(Math.min(timeout, DOWNLOAD_READ_TIMEOUT_MS));
                 connection.setInstanceFollowRedirects(false);
                 connection.setRequestProperty("Accept-Encoding", "identity");
                 connection.setRequestProperty("User-Agent", "Awqat-Android");
@@ -172,8 +193,8 @@ final class GitHubReleases {
         }
     }
 
-    private static void copyApk(HttpURLConnection connection, File target, long size, long start,
-                                BooleanSupplier continueTransfer) throws IOException {
+    private void copyApk(HttpURLConnection connection, File target, long size, long start,
+                         BooleanSupplier continueTransfer) throws IOException {
         long length = connection.getContentLengthLong();
         String encoding = connection.getContentEncoding();
         if ((length >= 0 && length != size) || (encoding != null && !"identity".equalsIgnoreCase(encoding))) {
@@ -191,7 +212,7 @@ final class GitHubReleases {
                 output.write(buffer, 0, count);
                 received += count;
             }
-            if (received != size) throw new IOException("GitHub asset is incomplete");
+            if (received != size) throw new EOFException("GitHub asset is incomplete");
         }
     }
 
@@ -241,12 +262,12 @@ final class GitHubReleases {
         return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
-    private static int remainingTimeout(long start, BooleanSupplier continueTransfer) throws IOException {
-        long remaining = DOWNLOAD_LIMIT_NANOS - (System.nanoTime() - start);
+    private int remainingTimeout(long start, BooleanSupplier continueTransfer) throws IOException {
+        long remaining = DOWNLOAD_LIMIT_NANOS - (clock.getAsLong() - start);
         if (remaining <= 0 || Thread.currentThread().isInterrupted() || !continueTransfer.getAsBoolean()) {
             throw new InterruptedIOException("GitHub asset download canceled or timed out");
         }
-        return (int) Math.max(1, Math.min(TIMEOUT_MS, TimeUnit.NANOSECONDS.toMillis(remaining)));
+        return (int) Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining));
     }
 
     static String readMetadata(InputStream input) throws IOException {

@@ -114,6 +114,8 @@
     <string name="update_hide">إخفاء</string>
     <string name="update_install_invalid">تعذّر التحقق من هوية التحديث أو توقيعه. أُوقف التثبيت.</string>
     <string name="update_download_failed">تعذّر تنزيل التحديث. تحقّق من الاتصال بالإنترنت ومساحة التخزين ثم حاول مجددًا.</string>
+    <string name="update_download_browser">تنزيل من المتصفح</string>
+    <string name="update_browser_unavailable">تعذّر فتح رابط التنزيل في المتصفح.</string>
     <string name="update_install_failed">تعذّر تثبيت التحديث. تحقّق من أن جهازك يسمح بتثبيته ومن وجود مساحة كافية.</string>
     <string name="update_install_canceled">أُلغي تثبيت التحديث.</string>
     <string name="update_install_done">اكتمل تحديث التطبيق.</string>

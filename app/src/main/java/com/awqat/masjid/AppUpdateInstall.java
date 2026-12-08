@@ -57,6 +57,9 @@ final class AppUpdateInstall {
     }
 
     State state() { return state; }
+    String failedDownloadUrl() {
+        return state == State.DOWNLOAD_FAILED && release != null ? release.downloadUrl().toExternalForm() : null;
+    }
     boolean hidden() { return hidden; }
     void hide() { hidden = true; }
     void reveal() { hidden = false; }
@@ -215,6 +218,8 @@ final class AppUpdateInstall {
                     Files.deleteIfExists(archive.toPath());
                     selectedSource.download(selectedRelease, archive, () -> automaticAllowed(run));
                 } catch (IOException | RuntimeException failure) {
+                    // Network exceptions can include temporary signed download URLs in their messages.
+                    android.util.Log.w("AppUpdateInstall", "Update download failed: " + failure.getClass().getSimpleName());
                     main.post(() -> finishAutomatic(run, State.DOWNLOAD_FAILED));
                     return;
                 }

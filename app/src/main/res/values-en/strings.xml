@@ -112,6 +112,8 @@
     <string name="update_hide">Hide</string>
     <string name="update_install_invalid">Could not verify the update’s identity or signature. Installation stopped.</string>
     <string name="update_download_failed">Could not download the update. Check your connection and available storage, then try again.</string>
+    <string name="update_download_browser">Download in browser</string>
+    <string name="update_browser_unavailable">Could not open the download link in your browser.</string>
     <string name="update_install_failed">Could not install the update. Check that your device allows installation and has enough space.</string>
     <string name="update_install_canceled">Update installation was canceled.</string>
     <string name="update_install_done">The app update is complete.</string>

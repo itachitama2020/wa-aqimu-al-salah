@@ -1,5 +1,6 @@
 package com.awqat.masjid;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -22,12 +23,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, manifest = Config.NONE)
@@ -113,6 +117,75 @@ public class GitHubReleasesTest {
 
         assertEquals(List.of(release.downloadUrl().toExternalForm(), asset), visited);
         assertEquals("fake APK", Files.readString(target.toPath()));
+    }
+
+    @Test public void acceptsAProgressingDownloadAfterTenMinutesButEnforcesTheHourLimit() throws Exception {
+        AtomicLong clock = new AtomicLong();
+        var target = files.newFile();
+        var release = release(20);
+        for (int secondsPerRead : new int[]{50, 180}) {
+            clock.set(0);
+            GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> response(url, 200, null, 20,
+                    new InputStream() {
+                        int bytesLeft = 20;
+
+                        @Override public int read() {
+                            clock.addAndGet(TimeUnit.SECONDS.toNanos(secondsPerRead));
+                            return bytesLeft-- > 0 ? 1 : -1;
+                        }
+
+                        @Override public int read(byte[] buffer, int offset, int length) {
+                            int next = read();
+                            if (next == -1) return -1;
+                            buffer[offset] = (byte) next;
+                            return 1;
+                        }
+                    }), clock::get);
+            if (secondsPerRead == 50) {
+                client.download(release, target);
+                assertEquals(20, Files.size(target.toPath()));
+            } else {
+                assertThrows(InterruptedIOException.class, () -> client.download(release, target));
+                assertEquals(19, Files.size(target.toPath()));
+            }
+        }
+    }
+
+    @Test public void retriesOneTimedOutTransferUsingTheOriginalVersionedUrl() throws Exception {
+        var release = release(5);
+        var target = files.newFile();
+        List<String> requests = new ArrayList<>();
+        for (boolean succeeds : new boolean[]{true, false}) {
+            requests.clear();
+            GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> {
+                requests.add(url.toExternalForm());
+                if (requests.size() == 1 || !succeeds) {
+                    return response(url, 200, null, 5, new InputStream() {
+                        boolean firstRead = true;
+
+                        @Override public int read() throws IOException {
+                            if (!firstRead) throw new SocketTimeoutException();
+                            firstRead = false;
+                            return 1;
+                        }
+
+                        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+                            buffer[offset] = (byte) read();
+                            return 1;
+                        }
+                    });
+                }
+                return response(url, 200, null, 5, new byte[5]);
+            });
+            if (succeeds) {
+                client.download(release, target);
+                assertArrayEquals(new byte[5], Files.readAllBytes(target.toPath()));
+            } else {
+                assertThrows(SocketTimeoutException.class, () -> client.download(release, target));
+            }
+            String expected = release.downloadUrl().toExternalForm();
+            assertEquals(List.of(expected, expected), requests);
+        }
     }
 
     @Test public void refusesUntrustedRedirectsAndNonVersionedStartingUrlsBeforeConnecting() throws Exception {

@@ -229,8 +229,15 @@ final class ReleaseActions {
                     .setOnCancelListener(dialog -> install.dismiss());
             default -> { return; }
         }
+        String browserDownload = install.failedDownloadUrl();
+        if (browserDownload != null) {
+            detail.setNeutralButton(R.string.update_download_browser, null);
+        }
         installDialog = detail.create();
         showUpdateDialog(installDialog);
+        if (browserDownload != null) {
+            installDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> openUpdateDownload(browserDownload));
+        }
     }
 
     private void showUpdateDialog(AlertDialog dialog) {
@@ -250,6 +257,15 @@ final class ReleaseActions {
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             install.dismiss();
             activity.toast(activity.getString(R.string.update_install_settings_unavailable));
+        }
+    }
+
+    private void openUpdateDownload(String url) {
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            install.dismiss();
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            activity.toast(activity.getString(R.string.update_browser_unavailable));
         }
     }
 

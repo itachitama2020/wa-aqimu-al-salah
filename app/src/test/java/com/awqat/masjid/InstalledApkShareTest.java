@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Looper;
@@ -28,6 +29,7 @@ import org.robolectric.util.ReflectionHelpers;
 import org.robolectric.shadows.ShadowAlertDialog;
 
 import java.io.FileNotFoundException;
+import java.net.URL;
 import java.nio.file.Files;
 import java.util.ArrayList;
 
@@ -57,6 +59,31 @@ public final class InstalledApkShareTest {
             var fromAbout = ShadowAlertDialog.getLatestAlertDialog();
             assertEquals(Shadows.shadowOf(fromLogo).getMessage().toString(), Shadows.shadowOf(fromAbout).getMessage().toString());
             fromAbout.dismiss();
+        }
+    }
+
+    @Test public void failedDownloadOpensTheSelectedOfficialApkInTheBrowser() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            var github = new GitHubReleases(activity.getString(R.string.github_repository));
+            var url = new URL(github.releasesUrl() + "/download/v1.0.25/" + GitHubReleases.APK_ASSET);
+            var install = AppUpdateInstall.get(activity);
+            ReflectionHelpers.setField(install, "release", new GitHubReleases.Release("1.0.25", url, 5));
+            ReflectionHelpers.setField(install, "state", AppUpdateInstall.State.DOWNLOAD_FAILED);
+
+            SettingsPages settings = ReflectionHelpers.getField(activity, "preferences");
+            ReleaseActions updates = ReflectionHelpers.getField(settings, "releaseActions");
+            updates.checkUpdate();
+            var dialog = ShadowAlertDialog.getLatestAlertDialog();
+            var browser = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            assertEquals(activity.getString(R.string.update_download_browser), browser.getText());
+            assertTrue(browser.performClick());
+
+            Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
+            assertNotNull(opened);
+            assertEquals(Intent.ACTION_VIEW, opened.getAction());
+            assertEquals(url.toExternalForm(), opened.getDataString());
+            assertEquals(AppUpdateInstall.State.IDLE, install.state());
         }
     }
 
