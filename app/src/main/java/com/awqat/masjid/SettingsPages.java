@@ -498,7 +498,7 @@ final class SettingsPages {
     private void renderQuiet(LinearLayout quiet) {
         boolean locked = settings.prayersLocked();
         if (locked) activity.note(quiet, activity.getString(R.string.prayer_lock_read_only));
-        option(quiet, tr("صلاحية عدم الإزعاج"), AlertScheduler.hasQuietPermission(activity) ? tr("مسموح") : tr("فعّلها ليعمل الصامت تلقائيًا"),
+        option(quiet, activity.getString(R.string.prayer_quiet_permission_title), AlertScheduler.hasQuietPermission(activity) ? tr("مسموح") : tr("فعّلها ليعمل الصامت تلقائيًا"),
             this::quietPermission);
         quietSoundOption(quiet, true);
         quietSoundOption(quiet, false);
@@ -1010,7 +1010,7 @@ final class SettingsPages {
         prayerNumberRow(card, prayer, PrayerOption.QUIET_BEFORE, "بدء الصامت قبل الأذان بدقائق", edit, inlineTiming);
         prayerNumberRow(card, prayer, PrayerOption.QUIET_AFTER, "إنهاء الصامت بعد الأذان بدقائق", edit, inlineTiming);
         if (edit && selected != AppSettings.MuteMode.OFF && !AlertScheduler.hasQuietPermission(activity)) {
-            option(card, tr("صلاحية عدم الإزعاج"), "", this::quietPermission);
+            option(card, activity.getString(R.string.prayer_quiet_permission_title), "", this::quietPermission);
         }
     }
 

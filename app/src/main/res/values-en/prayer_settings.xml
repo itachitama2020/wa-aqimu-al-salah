@@ -10,8 +10,8 @@
     <string name="prayer_quiet_shortcut_on">Automatic silence on</string>
     <string name="prayer_quiet_shortcut_off">Automatic silence off</string>
     <string name="prayer_quiet_shortcut_pending">Automatic silence on, waiting for Do Not Disturb access</string>
-    <string name="prayer_quiet_permission_title">Do Not Disturb access</string>
-    <string name="prayer_quiet_permission_needed">Your choice is saved. Allow the app to control Do Not Disturb so it can silence your phone at prayer time.</string>
+    <string name="prayer_quiet_permission_title">Sound mode permission</string>
+    <string name="prayer_quiet_permission_needed">Your choice is saved. Android may require Do Not Disturb access to allow automatic sound mode changes.</string>
     <string name="prayer_quiet_permission_open">Open phone settings</string>
     <string name="prayer_settings_general_mode">Prayers follow the general settings. You can set automatic silence for each prayer from Today.</string>
     <string name="prayer_settings_mode_heading">How settings apply</string>

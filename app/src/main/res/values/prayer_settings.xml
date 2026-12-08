@@ -9,9 +9,9 @@
     <string name="prayer_quiet_shortcut">الصامت التلقائي لصلاة %1$s</string>
     <string name="prayer_quiet_shortcut_on">الصامت مفعّل</string>
     <string name="prayer_quiet_shortcut_off">الصامت متوقف</string>
-    <string name="prayer_quiet_shortcut_pending">الصامت مفعّل، بانتظار إذن عدم الإزعاج</string>
-    <string name="prayer_quiet_permission_title">صلاحية عدم الإزعاج</string>
-    <string name="prayer_quiet_permission_needed">حُفظ اختيارك. اسمح للتطبيق بالتحكم في «عدم الإزعاج» ليعمل الصامت التلقائي عند موعد الصلاة.</string>
+    <string name="prayer_quiet_shortcut_pending">الصامت مفعّل، بانتظار إذن الهاتف</string>
+    <string name="prayer_quiet_permission_title">إذن تغيير وضع الرنين</string>
+    <string name="prayer_quiet_permission_needed">حُفظ اختيارك. قد يطلب أندرويد إذن «الوصول إلى عدم الإزعاج» للسماح بتغيير وضع الرنين تلقائيًا.</string>
     <string name="prayer_quiet_permission_open">فتح إعدادات الهاتف</string>
     <string name="prayer_settings_general_mode">تتبع الصلوات الإعدادات العامة. يمكنك ضبط الصامت لكل صلاة من صفحة اليوم.</string>
     <string name="prayer_settings_mode_heading">طريقة تطبيق الإعدادات</string>
