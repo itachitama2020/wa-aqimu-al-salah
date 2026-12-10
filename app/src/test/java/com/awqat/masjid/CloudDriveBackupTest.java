@@ -274,10 +274,39 @@ public final class CloudDriveBackupTest {
         assertEquals(0, drive.writes);
 
         authorized = true;
-        backups.finishConsent(prompt.action(), true, null, prompt.googleChoosesAccount());
+        assertFalse(backups.finishConsent(prompt.action(), true, new Intent(), prompt.googleChoosesAccount()));
         Shadows.shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(java.util.List.of(true, false), accountSelectionRequests);
+        assertEquals(java.util.List.of(true), accountSelectionRequests);
         assertEquals("First automatic backup after consent", storedCity());
+    }
+
+    @Test public void firstApprovalWithoutATokenWaitsForAConfirmedAccountBeforeSaving() throws Exception {
+        city("Save only to the chosen account");
+        drive.email = "default@example.test";
+        assertTrue(backups.finishConsent(DriveBackups.CloudAction.CONNECT, true, null, true));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, authorizationRequests);
+        assertEquals(0, drive.writes);
+        assertFalse(backups.cloudLinked());
+
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        action(DriveBackups.CloudAction.CONNECT);
+        assertEquals(R.string.backup_account_mismatch, backups.message());
+        assertEquals(0, drive.writes);
+
+        drive.email = "user@example.test";
+        action(DriveBackups.CloudAction.CONNECT);
+        assertEquals("Save only to the chosen account", storedCity());
+    }
+
+    @Test public void expiredTokenDuringFirstLinkDoesNotSilentlyAuthorizeAnUnknownAccount() {
+        drive.findFailure = new DriveAppData.HttpException(401);
+        action(DriveBackups.CloudAction.CONNECT);
+        assertEquals(1, authorizationRequests);
+        assertEquals(0, tokensCleared);
+        assertEquals(0, drive.writes);
+        assertEquals(R.string.backup_drive_session_expired, backups.message());
+        assertFalse(backups.cloudLinked());
     }
 
     @Test public void connectingInManualModeWaitsForSave() throws Exception {

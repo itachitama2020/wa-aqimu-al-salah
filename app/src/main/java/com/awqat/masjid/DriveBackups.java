@@ -156,6 +156,10 @@ final class DriveBackups {
         return verified.isEmpty() ? state.getString("cloudChosenEmail", "") : verified;
     }
 
+    private boolean hasAccountReference() {
+        return !authorizationEmail().isEmpty() || !state.getString("cloudAccount", "").isEmpty();
+    }
+
     boolean chooseCloudAccount(String email) {
         if (busy() || email == null || email.isBlank() || email.length() > 254) return false;
         sessionToken = null;
@@ -348,8 +352,7 @@ final class DriveBackups {
 
     private void requestAuthorization(CloudAction action, Consumer<ConsentPrompt> prompt, boolean mayRefresh, String account) {
         long request = waitForAuthorization(action);
-        boolean chooseAccount = prompt != null && account.isEmpty() && authorizationEmail().isEmpty()
-                && state.getString("cloudAccount", "").isEmpty();
+        boolean chooseAccount = prompt != null && !hasAccountReference();
         try {
             authorization.request(account, chooseAccount, result -> main.post(() -> {
                 if (!completeAuthorizationWait(request)) return;
@@ -389,8 +392,9 @@ final class DriveBackups {
         cloudWork(action, token, prompt, mayRefresh);
     }
 
-    void finishConsent(CloudAction action, boolean approved, Intent data, boolean googleChoosesAccount) {
-        if (busy || !cloudAvailable()) return;
+    // Returns true when the original operation needs an explicitly selected account before it can resume.
+    boolean finishConsent(CloudAction action, boolean approved, Intent data, boolean googleChoosesAccount) {
+        if (busy || !cloudAvailable()) return false;
         awaitingConsent = false;
         queuedConsent = null;
         DriveAuthorization.Result result = data == null ? null : authorization.resolve(data);
@@ -398,20 +402,26 @@ final class DriveBackups {
         if (approved && result != null && result.token != null) {
             begin();
             acceptToken(action, result.token, null, true);
-            return;
+            return false;
         }
         if (status == R.string.backup_drive_services) retryWithGoogleAccountPicker = true;
         if (approved && (status == R.string.backup_consent_incomplete || status == R.string.backup_drive_services
                 || status == R.string.backup_drive_permission_pending)) {
             // The Google flow can report success without returning an access token to this activity.
+            if (!hasAccountReference()) {
+                state.edit().putBoolean("cloudAccessNeeded", true).apply();
+                finish(R.string.backup_drive_permission_pending);
+                return true;
+            }
             begin();
             requestAuthorization(action, null, true, googleChoosesAccount ? "" : authorizationEmail());
-            return;
+            return false;
         }
         if (requiresAccountAccess(status) || status == R.string.backup_consent_incomplete) {
             state.edit().putBoolean("cloudAccessNeeded", true).apply();
         }
         finish(status);
+        return false;
     }
 
     void incompleteConsent() {
@@ -478,7 +488,7 @@ final class DriveBackups {
                     finish(R.string.backup_changed_elsewhere);
                 });
             } catch (IOException | RuntimeException failed) {
-                if (mayRefresh && failed instanceof DriveAppData.HttpException http && http.rejectedToken()) {
+                if (mayRefresh && hasAccountReference() && failed instanceof DriveAppData.HttpException http && http.rejectedToken()) {
                     main.post(() -> renewToken(action, token, prompt));
                     return;
                 }

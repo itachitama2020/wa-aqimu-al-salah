@@ -303,8 +303,11 @@ final class BackupPage {
         DriveBackups.CloudAction action = pendingConsent;
         if (action == null) return;
         pendingConsent = null;
-        backups.finishConsent(action, approved, data, googleChoosesConsentAccount);
-        refresh();
+        if (backups.finishConsent(action, approved, data, googleChoosesConsentAccount) && content != null) {
+            pickGoogleAccount(action);
+        } else {
+            refresh();
+        }
     }
 
     void handleResult(int request, Intent data) {
