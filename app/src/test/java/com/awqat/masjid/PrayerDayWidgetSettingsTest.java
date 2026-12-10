@@ -24,11 +24,8 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.text.Spanned;
 import android.text.style.StyleSpan;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.SeekBar;
 import android.widget.CheckBox;
 import android.widget.ScrollView;
 import android.widget.EditText;
@@ -264,7 +261,7 @@ public class PrayerDayWidgetSettingsTest {
         return text instanceof Spanned styled && styled.getSpans(0, text.length(), StyleSpan.class).length > 0;
     }
 
-    @Test public void diagonalSliderDragChangesTheValueWithoutMovingTheSettingsList() {
+    @Test public void numberButtonsChangeValueWithoutMovingTheSettingsList() {
         Context app = RuntimeEnvironment.getApplication();
         bindWidget(app, WIDGET);
         try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, open(app, WIDGET)).setup()) {
@@ -274,30 +271,18 @@ public class PrayerDayWidgetSettingsTest {
                     View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
             root.layout(0, 0, 360, 800);
             ScrollView list = (ScrollView) find(root, view -> view instanceof ScrollView);
-            SeekBar slider = sizeSlider(activity, R.string.widget_day_hijri_size);
-            Rect bounds = new Rect(0, 0, slider.getWidth(), slider.getHeight());
-            list.offsetDescendantRectToMyCoords(slider, bounds);
+            View plus = stepButton(activity, R.string.widget_day_hijri_size, R.string.number_control_increase);
+            Rect bounds = new Rect(0, 0, plus.getWidth(), plus.getHeight());
+            list.offsetDescendantRectToMyCoords(plus, bounds);
             list.scrollTo(0, bounds.top - 100);
             int before = list.getScrollY();
             assertTrue(before > 0);
-            int previousSize = slider.getProgress();
-            float startX = bounds.left + bounds.width() * .2f;
-            float endX = bounds.left + bounds.width() * .8f;
-            float startY = bounds.centerY() - before;
-            assertTrue(startY > 0 && startY < list.getHeight());
-            long downTime = android.os.SystemClock.uptimeMillis();
-            dispatch(list, downTime, 0, MotionEvent.ACTION_DOWN, startX, startY);
-            dispatch(list, downTime, 25, MotionEvent.ACTION_MOVE, endX, startY + 65);
-            dispatch(list, downTime, 60, MotionEvent.ACTION_UP, endX, startY + 65);
+            NumberControl size = numericGroup(activity, R.string.widget_day_hijri_size);
+            int previousSize = size.lastValidValue();
+            assertTrue(plus.performClick());
             assertEquals(before, list.getScrollY());
-            assertTrue(slider.getProgress() > previousSize);
+            assertEquals(previousSize + 1, size.lastValidValue());
         }
-    }
-
-    private static void dispatch(View receiver, long downTime, long offset, int action, float x, float y) {
-        MotionEvent event = MotionEvent.obtain(downTime, downTime + offset, action, x, y, 0);
-        receiver.dispatchTouchEvent(event);
-        event.recycle();
     }
 
     @Test public void colorPickerStagesAnyRgbAndSurvivesRotationWithoutSavingEarly() {
@@ -314,6 +299,12 @@ public class PrayerDayWidgetSettingsTest {
             assertFalse(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
             code.setText("#A64FCE");
             assertTrue(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
+            NumberControl hue = picker.findViewById(R.id.widget_color_hue);
+            hue.field().setText("٩٩٩");
+            assertFalse(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
+            code.setText("#A64FCF");
+            assertTrue(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
+            code.setText("#A64FCE");
             controller.recreate();
             activity = controller.get();
             picker = ShadowAlertDialog.getLatestAlertDialog();
@@ -330,7 +321,7 @@ public class PrayerDayWidgetSettingsTest {
             picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             assertEquals(View.VISIBLE, control(activity, R.string.settings_save).getVisibility());
             assertEquals(original, PrayerDayWidgetOptions.load(app, WIDGET));
-            slide(activity, 75);
+            enterNumber(activity, 75);
             control(activity, R.string.settings_save).performClick();
         }
         var saved = PrayerDayWidgetOptions.load(app, WIDGET);
@@ -355,7 +346,7 @@ public class PrayerDayWidgetSettingsTest {
             textSize(activity, R.string.widget_day_gregorian_size).setText("٢٤");
             control(activity, R.string.widget_day_hijri_visible).performClick();
             assertFalse(textSize(activity, R.string.widget_day_hijri_size).isEnabled());
-            assertFalse(sizeSlider(activity, R.string.widget_day_hijri_size).isEnabled());
+            assertFalse(stepButton(activity, R.string.widget_day_hijri_size, R.string.number_control_increase).isEnabled());
             assertTrue(textSize(activity, R.string.widget_day_gregorian_size).isEnabled());
             assertEquals(View.GONE, hijri.getVisibility());
             assertEquals(View.VISIBLE, gregorian.getVisibility());
@@ -429,7 +420,7 @@ public class PrayerDayWidgetSettingsTest {
         assertEquals(TapAction.SETTINGS, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).tapAction());
     }
 
-    @Test public void everyFontSliderIsVisibleWithoutDisclosureAndGrowsToTheRightInArabic() {
+    @Test public void everyFontNumberUsesPlusOnTheRightWithoutDisclosureInArabic() {
         Context app = RuntimeEnvironment.getApplication();
         bindWidget(app, WIDGET);
         try (var controller = Robolectric.buildActivity(PrayerDayWidgetSettingsActivity.class, open(app, WIDGET)).setup()) {
@@ -441,50 +432,30 @@ public class PrayerDayWidgetSettingsTest {
             for (int label : new int[]{R.string.widget_day_hijri_size, R.string.widget_day_gregorian_size,
                     R.string.widget_day_prayer_names_size, R.string.widget_day_prayer_times_size}) {
                 EditText field = textSize(activity, label);
-                SeekBar slider = sizeSlider(activity, label);
+                NumberControl size = numericGroup(activity, label);
                 assertTrue(field.isShown());
-                assertTrue(slider.isShown());
                 assertTrue(field.isEnabled());
                 assertEquals(0, field.getPaddingTop() + field.getPaddingBottom());
                 assertEquals(0, field.getPaddingLeft() + field.getPaddingRight());
-                assertEquals(View.LAYOUT_DIRECTION_LTR, slider.getLayoutDirection());
-                assertEquals(1, slider.getMin());
-                assertEquals(100, slider.getMax());
-                assertTrue(touchProgress(slider, .85f) > touchProgress(slider, .15f));
-                assertEquals(slider.getProgress(), Integer.parseInt(DisplayFormat.asciiNumber(field.getText().toString())));
-                int beforeStep = slider.getProgress();
+                int beforeStep = size.lastValidValue();
                 View plus = stepButton(activity, label, R.string.number_control_increase);
                 View minus = stepButton(activity, label, R.string.number_control_decrease);
                 Rect valueBounds = screenBounds(field);
                 assertTrue(screenBounds(minus).right <= valueBounds.left);
                 assertTrue(valueBounds.right <= screenBounds(plus).left);
                 plus.performClick();
-                assertEquals(beforeStep + 1, slider.getProgress());
+                assertEquals(beforeStep + 1, size.lastValidValue());
                 minus.performClick();
-                assertEquals(beforeStep, slider.getProgress());
+                assertEquals(beforeStep, size.lastValidValue());
             }
-            SeekBar opacity = sizeSlider(activity, R.string.widget_day_opacity);
-            assertEquals(View.LAYOUT_DIRECTION_LTR, opacity.getLayoutDirection());
-            assertEquals(100, touchProgress(opacity, 1));
+            NumberControl opacity = numericGroup(activity, R.string.widget_day_opacity);
+            opacity.setValue(100);
             assertFalse(stepButton(activity, R.string.widget_day_opacity, R.string.number_control_increase).isEnabled());
-            assertEquals(0, touchProgress(opacity, 0));
+            opacity.setValue(0);
             assertFalse(stepButton(activity, R.string.widget_day_opacity, R.string.number_control_decrease).isEnabled());
             control(activity, R.string.settings_save).performClick();
         }
         assertEquals(0, Color.alpha(PrayerDayWidgetOptions.load(app, WIDGET).backgroundColor()));
-    }
-
-    private static int touchProgress(SeekBar slider, float fraction) {
-        float x = slider.getWidth() * fraction;
-        float y = slider.getHeight() / 2f;
-        long now = android.os.SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
-        MotionEvent up = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, x, y, 0);
-        slider.onTouchEvent(down);
-        slider.onTouchEvent(up);
-        down.recycle();
-        up.recycle();
-        return slider.getProgress();
     }
 
     @Test public void oldRequestedGregorianNameAndLegacySizesRemainInEffectUntilOverridden() {
@@ -538,27 +509,27 @@ public class PrayerDayWidgetSettingsTest {
             NumberControl percentage = numberControl(activity);
             assertEquals(Integer.valueOf(100), percentage.value());
             assertEquals(255, Color.alpha(PrayerDayWidgetOptions.load(app, WIDGET).backgroundColor()));
-            slide(activity, 60);
+            enterNumber(activity, 60);
             assertEquals(View.VISIBLE, control(activity, R.string.settings_save).getVisibility());
             assertEquals(0, PrayerDayWidgetOptions.load(app, WIDGET).transparency());
-            slide(activity, 100);
+            enterNumber(activity, 100);
             assertEquals(View.GONE, control(activity, R.string.settings_save).getVisibility());
             control(activity, R.string.number_control_decrease).performClick();
             assertEquals(Integer.valueOf(99), percentage.value());
             control(activity, R.string.number_control_increase).performClick();
             assertEquals(Integer.valueOf(100), percentage.value());
-            slide(activity, 60);
+            enterNumber(activity, 60);
             percentage.field().setText("١٥٠");
             assertFalse(control(activity, R.string.settings_save).isEnabled());
             controller.recreate();
             activity = controller.get();
             percentage = numberControl(activity);
             assertEquals("١٥٠", percentage.text());
-            assertEquals(60, percentage.sliderValue());
+            assertEquals(60, percentage.lastValidValue());
             assertFalse(control(activity, R.string.settings_save).isEnabled());
             percentage.field().setText("٧٠");
             assertEquals(Integer.valueOf(70), percentage.value());
-            assertEquals(70, percentage.sliderValue());
+            assertEquals(70, percentage.lastValidValue());
             assertEquals(View.VISIBLE, control(activity, R.string.settings_save).getVisibility());
             assertTrue(control(activity, R.string.settings_save).isEnabled());
             control(activity, R.string.settings_save).performClick();
@@ -582,13 +553,8 @@ public class PrayerDayWidgetSettingsTest {
         }
     }
 
-    private static void slide(Activity activity, int value) {
-        View slider = find(activity.getWindow().getDecorView(), view -> view instanceof SeekBar);
-        assertNotNull(slider);
-        Bundle selected = new Bundle();
-        selected.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value);
-        assertTrue(slider.performAccessibilityAction(
-                AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), selected));
+    private static void enterNumber(Activity activity, int value) {
+        numberControl(activity).field().setText(DisplayFormat.digits(value));
     }
 
     private static NumberControl numberControl(Activity activity) {
@@ -622,12 +588,6 @@ public class PrayerDayWidgetSettingsTest {
                 && TextUtils.equals(label, view.getContentDescription()));
         assertNotNull(label, control);
         return (EditText) control;
-    }
-
-    private static SeekBar sizeSlider(Activity activity, int resource) {
-        View slider = find(numericGroup(activity, resource), view -> view instanceof SeekBar);
-        assertNotNull(slider);
-        return (SeekBar) slider;
     }
 
     private static View stepButton(Activity activity, int group, int action) {

@@ -2,5 +2,4 @@
 <resources>
     <string name="number_control_decrease">Decrease by one</string>
     <string name="number_control_increase">Increase by one</string>
-    <string name="number_control_slider">Adjust %1$s, from %2$s to %3$s</string>
 </resources>

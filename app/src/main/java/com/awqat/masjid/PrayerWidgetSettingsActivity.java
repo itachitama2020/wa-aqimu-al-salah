@@ -313,12 +313,15 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
         content.addView(picker, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.widget_day_palette)
                 .setView(content).setNegativeButton(R.string.widget_day_cancel, null)
-                .setPositiveButton(R.string.widget_day_apply_color, (ignored, which) -> {
-                    backgroundColor = picker.color();
-                    renderPreview();
-                    updateSaveVisibility();
-                }).create();
+                .setPositiveButton(R.string.widget_day_apply_color, null).create();
         ui.showDialog(dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            if (!picker.isValid()) return;
+            backgroundColor = picker.color();
+            renderPreview();
+            updateSaveVisibility();
+            dialog.dismiss();
+        });
     }
 
     private PrayerWidgetOptions selected() {
@@ -358,7 +361,7 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
     private int value(NumberControl control, int fallback) {
         if (control == null) return fallback;
         Integer value = control.value();
-        return value == null ? control.sliderValue() : value;
+        return value == null ? control.lastValidValue() : value;
     }
 
     private void renderPreview() {

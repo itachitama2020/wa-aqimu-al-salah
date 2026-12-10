@@ -288,9 +288,8 @@ final class ReminderEditor {
     }
 
     private TextView countStep(int delta, int description) {
-        TextView step = ui.quietButton(delta < 0 ? "−" : "+", () -> stepCount(delta));
-        step.setContentDescription(activity.getString(description));
-        return step;
+        return ui.stepButton(delta < 0 ? "−" : "+", description, () -> stepCount(delta), null,
+                () -> !UNLIMITED.equals(draft.getString("count")));
     }
 
     private void stepCount(int delta) {

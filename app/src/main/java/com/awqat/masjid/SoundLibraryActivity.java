@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -97,15 +96,8 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         list.removeAllViews();
         Map<String, String> sounds = SoundLibraryStore.read(this);
         section(R.string.sound_library_builtin_heading);
-        for (AppSettings.ReminderSound sound : AppSettings.ReminderSound.values()) {
-            if (sound == AppSettings.ReminderSound.CUSTOM) continue;
-            Uri uri = ReminderAudio.uri(this, sound, "");
-            addSound("builtin:" + sound.name(), getString(builtinLabel(sound)), uri,
-                    sound == AppSettings.ReminderSound.SILENT, false);
-        }
-        addSound("builtin:IQAMA", getString(R.string.iqama_sound_bundled), resourceUri("iqama"), false, false);
-        addSound("builtin:PHONE_NOTIFICATION", getString(R.string.preset_sound_device),
-                Settings.System.DEFAULT_NOTIFICATION_URI, false, false);
+        CueSounds.BUILT_IN.forEach((key, sound) -> addSound(key, getString(sound.label()), sound.uri(this, key),
+                AppSettings.IQAMA_NO_SOUND.equals(key), false));
 
         section(R.string.sound_library_downloads_heading);
         for (VoiceDownloads.Source source : VoiceDownloads.Source.values()) addDownload(source, sounds);
@@ -128,23 +120,6 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         ui.pad(heading, 3, 12, 4);
         list.addView(heading);
         sectionCard = ui.card(list);
-    }
-
-    private int builtinLabel(AppSettings.ReminderSound sound) {
-        return switch (sound) {
-            case DEFAULT -> R.string.preset_sound_click;
-            case SINGLE_CLICK_ALT -> R.string.preset_sound_click_alt;
-            case DOUBLE_CLICK -> R.string.preset_sound_double_click;
-            case DOUBLE_CLICK_ALT -> R.string.preset_sound_double_click_alt;
-            case BIRD_SHARP -> R.string.preset_sound_bird_sharp;
-            case BIRD_SOFT -> R.string.preset_sound_bird_soft;
-            case CANARY -> R.string.preset_sound_canary;
-            case BIRDS_WATER -> R.string.preset_sound_birds_water;
-            case SILENT -> R.string.preset_sound_silent;
-            case ADHAN -> R.string.preset_sound_adhan;
-            case TAKBIR -> R.string.preset_sound_takbir;
-            case CUSTOM -> R.string.preset_sound_device;
-        };
     }
 
     private void addSound(String key, String name, Uri uri, boolean silent, boolean removable) {
@@ -206,10 +181,6 @@ public final class SoundLibraryActivity extends LocalizedActivity {
 
     private Uri downloadableUri(VoiceDownloads.Source source) {
         return Uri.fromFile(new File(new File(getFilesDir(), "prayer_voices"), source.file));
-    }
-
-    private Uri resourceUri(String name) {
-        return Uri.parse("android.resource://" + getPackageName() + "/raw/" + name);
     }
 
     private void fetchDownload(VoiceDownloads.Source source) {

@@ -378,13 +378,15 @@ public final class AlertScheduler {
             }
             if (!recording.isEmpty() && selected.getSound() != null
                     && selected.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
-                    && AdhanService.playEarlyAlert(context, key, title, body, recording)) return true;
+                    && AdhanService.playEarlyAlert(context, key, title, body,
+                            CueSounds.playbackPath(context, recording))) return true;
             notify(context, key, title, body, channel);
             return false;
         }
         if (tone == AppSettings.Tone.OFF) return false;
         String recording = type == ADHAN ? settings.adhanUriFor(prayer) : settings.iqamaSoundFor(prayer);
         if (type == IQAMA && AppSettings.IQAMA_NO_SOUND.equals(recording)) tone = AppSettings.Tone.SILENT;
+        if (type == IQAMA) recording = CueSounds.playbackPath(context, recording);
         boolean audioAllowed = !quiet && timelyAudio && tone != AppSettings.Tone.SILENT;
         PendingIntent screen = settings.otherNotifications && type == ADHAN && audioAllowed && settings.popupFor(prayer)
                 ? adhanScreenIntent(context, manager, key, title, body) : null;

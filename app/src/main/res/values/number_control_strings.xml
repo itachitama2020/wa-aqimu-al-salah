@@ -2,5 +2,4 @@
 <resources>
     <string name="number_control_decrease">أنقص واحدًا</string>
     <string name="number_control_increase">زِد واحدًا</string>
-    <string name="number_control_slider">ضبط %1$s، من %2$s إلى %3$s</string>
 </resources>

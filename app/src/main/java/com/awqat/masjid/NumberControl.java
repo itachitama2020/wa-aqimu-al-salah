@@ -15,7 +15,6 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.util.function.IntConsumer;
@@ -25,25 +24,24 @@ final class NumberControl extends LinearLayout {
     private final int maximum;
     private final boolean showPositiveSign;
     private final EditText field;
-    private final SeekBar slider;
     private final TextView minus;
     private final TextView plus;
     private IntConsumer valueListener;
     private IntConsumer commitListener;
-    private boolean tracking;
-    private boolean compactTrack;
-    private boolean stepper;
+    private int lastValidValue;
+    private final int fieldWidth;
+    private Integer legacyValue;
     private boolean positiveBefore;
     private TextView relativeHint;
     private int beforeLabel;
     private int atLabel;
     private int afterLabel;
 
-    NumberControl(Context context, Ui ui, String label, int low, int high, int sliderValue, String initialText) {
-        this(context, ui, label, low, high, sliderValue, initialText, false);
+    NumberControl(Context context, Ui ui, String label, int low, int high, int initialValue, String initialText) {
+        this(context, ui, label, low, high, initialValue, initialText, false);
     }
 
-    NumberControl(Context context, Ui ui, String label, int low, int high, int sliderValue, String initialText,
+    NumberControl(Context context, Ui ui, String label, int low, int high, int initialValue, String initialText,
                   boolean showPositiveSign) {
         super(context);
         minimum = low;
@@ -60,7 +58,8 @@ final class NumberControl extends LinearLayout {
         field = new EditText(context);
         field.setSingleLine(true);
         field.setHorizontallyScrolling(false);
-        field.setKeyListener(DigitsKeyListener.getInstance(DisplayFormat.numericKeyCharacters() + "−-+"));
+        String signs = minimum < 0 ? "−-+" : "";
+        field.setKeyListener(DigitsKeyListener.getInstance(DisplayFormat.numericKeyCharacters() + signs));
         field.setRawInputType(InputType.TYPE_CLASS_NUMBER | (minimum < 0 ? InputType.TYPE_NUMBER_FLAG_SIGNED : 0));
         field.setImeOptions(EditorInfo.IME_ACTION_DONE);
         field.setGravity(Gravity.CENTER);
@@ -84,36 +83,19 @@ final class NumberControl extends LinearLayout {
         });
 
         int target = ui.dp(TOUCH_TARGET_DP);
-        minus = ui.quietButton("−", () -> step(-1));
-        minus.setTextSize(20);
-        minus.setPadding(0, 0, 0, 0);
-        minus.setContentDescription(context.getString(R.string.number_control_decrease));
-        plus = ui.quietButton("+", () -> step(1));
-        plus.setTextSize(20);
-        plus.setPadding(0, 0, 0, 0);
-        plus.setContentDescription(context.getString(R.string.number_control_increase));
-
-        slider = new SeekBar(context);
-        ui.keepSliderDrag(slider);
-        slider.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        slider.setMax(maximum);
-        slider.setMin(minimum);
-        slider.setKeyProgressIncrement(1);
-        slider.setMinimumWidth(ui.dp(44));
-        slider.setContentDescription(context.getString(R.string.number_control_slider,
-                label, format(minimum), format(maximum)));
-        controls.addView(minus, new LayoutParams(target, target));
-        controls.addView(slider, new LayoutParams(0, target, 1));
+        minus = ui.stepButton("−", R.string.number_control_decrease, () -> step(-1), this::commit);
+        plus = ui.stepButton("+", R.string.number_control_increase, () -> step(1), this::commit);
         int characters = Math.max(format(minimum).length(), format(maximum).length());
-        int fieldWidth = Math.max(target, (int) Math.ceil(ui.dp(characters * 11 + 8)
+        fieldWidth = Math.max(target, (int) Math.ceil(ui.dp(characters * 11 + 8)
                 * Math.max(1f, getResources().getConfiguration().fontScale)));
-        controls.addView(field, new LayoutParams(fieldWidth, target));
+        controls.addView(minus, new LayoutParams(target, target));
+        controls.addView(field, new LayoutParams(fieldWidth, WRAP));
         controls.addView(plus, new LayoutParams(target, target));
 
-        int start = Math.max(minimum, Math.min(maximum, sliderValue));
-        field.setText(initialText == null ? format(start) : initialText);
+        lastValidValue = Math.max(minimum, Math.min(maximum, initialValue));
+        field.setText(initialText == null ? format(lastValidValue) : initialText);
         Integer entered = value();
-        slider.setProgress(entered == null ? start : entered);
+        if (entered != null) lastValidValue = entered;
         updateButtons();
         connectControls();
     }
@@ -143,6 +125,8 @@ final class NumberControl extends LinearLayout {
 
     View withRelativeLabel(Ui ui, String label, int before, int at, int after) {
         relativeHint = ui.text("", 11, SUB, false);
+        relativeHint.setLines(2);
+        relativeHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
         setRelativeAccessibility(before, at, after);
         return labeledControl(ui, label, relativeHint);
     }
@@ -151,54 +135,15 @@ final class NumberControl extends LinearLayout {
         positiveBefore = true;
     }
 
-    void useStepper() {
-        stepper = true;
-        slider.setVisibility(GONE);
-    }
-
-    void useCompactButtons() {
-        minus.getLayoutParams().width = dp(32);
-        plus.getLayoutParams().width = dp(32);
-        int digits = Math.max(format(minimum).length(), format(maximum).length());
-        field.getLayoutParams().width = Math.max(dp(40),
-                (int) Math.ceil(dp(5 + digits * 9) * Math.max(1f, getResources().getConfiguration().fontScale)));
-        requestLayout();
+    int minimumInlineWidth() {
+        return minus.getLayoutParams().width + fieldWidth + plus.getLayoutParams().width;
     }
 
     void setRelativeAccessibility(int before, int at, int after) {
         beforeLabel = before;
         atLabel = at;
         afterLabel = after;
-        setBoundLabels(relativeLabel(minimum), relativeLabel(maximum));
         refreshRelativeHint(value());
-    }
-
-    void useCompactTrack() {
-        compactTrack = true;
-        int padding = dp(4);
-        slider.setPadding(padding, slider.getPaddingTop(), padding, slider.getPaddingBottom());
-        slider.setMinimumWidth(dp(32));
-        requestLayout();
-    }
-
-    int minimumWidthWithCompactTrack() {
-        return minus.getLayoutParams().width + field.getLayoutParams().width + plus.getLayoutParams().width
-                + (stepper ? 0 : dp(32));
-    }
-
-    @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (compactTrack && !stepper) {
-            int fixedWidth = minus.getLayoutParams().width + field.getLayoutParams().width + plus.getLayoutParams().width;
-            int available = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight() - fixedWidth;
-            boolean show = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || available >= dp(32);
-            int visibility = show ? VISIBLE : GONE;
-            if (slider.getVisibility() != visibility) slider.setVisibility(visibility);
-        }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     void onValueChanged(IntConsumer listener) {
@@ -207,11 +152,6 @@ final class NumberControl extends LinearLayout {
 
     void onValueCommitted(IntConsumer listener) {
         commitListener = listener;
-    }
-
-    void setBoundLabels(String lower, String upper) {
-        slider.setContentDescription(getContext().getString(R.string.number_control_slider,
-                field.getContentDescription(), lower, upper));
     }
 
     String text() {
@@ -225,23 +165,40 @@ final class NumberControl extends LinearLayout {
     Integer value() {
         try {
             int entered = Integer.parseInt(DisplayFormat.asciiNumber(text()));
+            if (legacyValue != null && entered == legacyValue) return entered;
             return entered >= minimum && entered <= maximum ? entered : null;
         } catch (NumberFormatException invalid) {
             return null;
         }
     }
 
-    int sliderValue() {
-        return slider.getProgress();
+    int lastValidValue() {
+        return lastValidValue;
+    }
+
+    void setValue(int value) {
+        field.setText(format(Math.max(minimum, Math.min(maximum, value))));
+    }
+
+    void restoreLegacyValue(int stored, boolean untouched) {
+        lastValidValue = stored;
+        if (untouched) {
+            legacyValue = stored;
+            field.setText(format(stored));
+        } else updateButtons();
     }
 
     void setInputEnabled(boolean enabled) {
-        if (!enabled) field.clearFocus();
+        if (enabled == isEnabled()) return;
+        int focusPolicy = getDescendantFocusability();
+        // Enabling an EditText can focus it automatically and make its parent scroll.
+        if (enabled) setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         setEnabled(enabled);
         field.setEnabled(enabled);
-        slider.setEnabled(enabled);
+        if (!enabled) field.clearFocus();
         setAlpha(enabled ? 1f : .40f);
         updateButtons();
+        if (enabled) setDescendantFocusability(focusPolicy);
     }
 
     void restoreSelection(int start, int end) {
@@ -257,35 +214,23 @@ final class NumberControl extends LinearLayout {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
                 if (field.getError() != null) field.setError(null);
                 Integer entered = value();
-                if (entered != null) slider.setProgress(entered);
+                if (entered != null) {
+                    lastValidValue = entered;
+                    if (entered >= minimum) legacyValue = null;
+                } else if (legacyValue != null) {
+                    legacyValue = null;
+                }
                 updateButtons();
                 refreshRelativeHint(entered);
                 if (entered != null && valueListener != null) valueListener.accept(entered);
             }
             @Override public void afterTextChanged(Editable text) {}
         });
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fromUser) {
-                    display(progress);
-                    if (!tracking) commit();
-                }
-            }
-            @Override public void onStartTrackingTouch(SeekBar bar) { tracking = true; }
-            @Override public void onStopTrackingTouch(SeekBar bar) {
-                tracking = false;
-                commit();
-            }
-        });
     }
 
     private void step(int direction) {
-        int current = sliderValue();
-        int next = current + direction;
-        if (next >= minimum && next <= maximum) {
-            display(next);
-            commit();
-        }
+        setValue(lastValidValue + direction);
+        field.setSelection(field.length());
     }
 
     private void commit() {
@@ -294,16 +239,9 @@ final class NumberControl extends LinearLayout {
         if (entered != null) commitListener.accept(entered);
     }
 
-    private void display(int value) {
-        field.setText(format(value));
-        field.setSelection(field.length());
-    }
-
     private void updateButtons() {
-        int current = sliderValue();
-        minus.setEnabled(slider.isEnabled() && current > minimum);
-        plus.setEnabled(slider.isEnabled() && current < maximum);
-        if (Build.VERSION.SDK_INT >= 30) slider.setStateDescription(format(current));
+        minus.setEnabled(isEnabled() && lastValidValue > minimum);
+        plus.setEnabled(isEnabled() && lastValidValue < maximum);
     }
 
     private void refreshRelativeHint(Integer value) {
@@ -313,10 +251,7 @@ final class NumberControl extends LinearLayout {
             relativeHint.setVisibility(hint == null ? INVISIBLE : VISIBLE);
             if (hint != null) relativeHint.setText(hint);
         }
-        if (Build.VERSION.SDK_INT >= 30) {
-            field.setStateDescription(hint);
-            if (hint != null) slider.setStateDescription(hint);
-        }
+        if (Build.VERSION.SDK_INT >= 30) field.setStateDescription(hint);
     }
 
     private String relativeLabel(int value) {

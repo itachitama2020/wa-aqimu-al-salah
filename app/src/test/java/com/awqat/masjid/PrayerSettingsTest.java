@@ -54,105 +54,189 @@ import java.util.function.Predicate;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ")
 public class PrayerSettingsTest {
-    @Test public void earlyCueAndAdhanFadeExposeOnlyEnabledControls() {
+    @Test public void earlyCueAndAdhanFadeKeepControlsInPlaceWhenToggled() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, "الفجر");
-            String earlyTime = activity.getString(R.string.compact_early_time);
-            String fadeTime = activity.getString(R.string.compact_fade_time);
-            assertNull(prayerNumber(content(activity), earlyTime));
-            assertNull(prayerNumber(content(activity), fadeTime));
-            assertNull(findText(content(activity), "التنبيه المبكر والإقامة"));
+            View root = content(activity);
+            NumberControl early = prayerNumber(root, activity.getString(R.string.compact_early_time));
+            NumberControl seconds = prayerNumber(root, activity.getString(R.string.compact_fade_time));
+            assertFalse(early.field().isEnabled());
+            assertFalse(seconds.field().isEnabled());
+            assertNull(findText(root, "التنبيه المبكر والإقامة"));
 
-            ((Switch) findDescribedAction(content(activity), "التنبيه المبكر")).setChecked(true);
-            NumberControl early = prayerNumber(content(activity), earlyTime);
-            View earlySound = findDescribedAction(content(activity), activity.getString(R.string.compact_early_sound));
-            assertNotNull(early);
-            assertNotNull(earlySound);
-            assertSame(early.getParent(), earlySound.getParent());
-            assertEquals(15, early.sliderValue());
+            ((Switch) findDescribedAction(root, "التنبيه المبكر")).setChecked(true);
+            assertSame(root, content(activity));
+            assertSame(early, prayerNumber(root, activity.getString(R.string.compact_early_time)));
+            assertTrue(early.field().isEnabled());
+            assertEquals(15, early.lastValidValue());
+            early.field().setText("+١");
+            tapText(early, "−");
+            assertEquals(0, activity.settings.earlyOffsetFor(FAJR));
+            assertTrue(activity.settings.earlyEnabledFor(FAJR));
+            tapText(early, "−");
+            assertEquals(1, activity.settings.earlyOffsetFor(FAJR));
+            tapText(early, "+");
+            assertEquals(0, activity.settings.earlyOffsetFor(FAJR));
             early.field().setText("−٥");
             assertEquals(5, activity.settings.earlyOffsetFor(FAJR));
 
-            String fadeTitle = activity.getString(R.string.compact_fade);
-            View adhan = findDescribedAction(content(activity), "صوت الأذان ·");
-            Switch fade = (Switch) findDescribedAction(content(activity), fadeTitle);
-            assertNotNull(adhan);
-            assertNotNull(fade);
+            View adhan = findDescribedAction(root, "صوت الأذان ·");
+            Switch fade = (Switch) findDescribedAction(root, activity.getString(R.string.compact_fade));
             assertSame(adhan.getParent().getParent(), fade.getParent().getParent());
             fade.setChecked(true);
-            NumberControl seconds = prayerNumber(content(activity), fadeTime);
-            assertNotNull(seconds);
-            assertEquals(View.GONE, findView(seconds, SeekBar.class::isInstance).getVisibility());
+            assertTrue(seconds.field().isEnabled());
+            assertNull(findView(root, SeekBar.class::isInstance));
             seconds.field().setText("٧");
-            ((Switch) findDescribedAction(content(activity), fadeTitle)).setChecked(false);
-            assertNull(prayerNumber(content(activity), fadeTime));
+            fade.setChecked(false);
+            assertFalse(seconds.field().isEnabled());
             assertEquals(0, activity.settings.fadeFor(FAJR));
-            ((Switch) findDescribedAction(content(activity), fadeTitle)).setChecked(true);
+            fade.setChecked(true);
             assertEquals(7, activity.settings.fadeFor(FAJR));
         }
     }
 
-    @Test
-    @Config(qualifiers = "ar-rIQ-w320dp-h720dp-mdpi")
-    public void enlargedIqamaControlsStayOnOneScrollableRow() {
-        RuntimeEnvironment.setFontScale(1.5f);
-        AppSettings settings = new AppSettings(RuntimeEnvironment.getApplication());
+    @Test public void legacyNegativeIqamaIsPreservedUntilEditedAndCannotBeEnteredAgain() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
         settings.profile(FAJR).overrides.put(IQAMA_ENABLED, 1);
+        settings.profile(FAJR).overrides.put(AppSettings.PrayerOption.IQAMA_MINUTES,
+                AppSettings.storedPrayerValue(AppSettings.PrayerOption.IQAMA_MINUTES, -5));
         settings.save();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, "الفجر");
-            NumberControl offset = prayerNumber(content(activity), activity.getString(R.string.iqama_setting_minutes));
-            assertNotNull(offset);
-            View row = (View) offset.getParent();
-            assertTrue(row.getParent() instanceof android.widget.HorizontalScrollView);
-            assertNotNull(findAction(row, "+"));
+            String minutes = activity.getString(R.string.iqama_setting_minutes);
+            NumberControl iqama = prayerNumber(content(activity), minutes);
+            assertEquals(Integer.valueOf(-5), iqama.value());
+            assertFalse(findText(iqama, "−").isEnabled());
+            ((Switch) findDescribedAction(content(activity), "التنبيه المبكر")).setChecked(true);
+            tapText(activity, activity.getString(R.string.settings_save));
+            assertEquals(-5, new AppSettings(context).iqamaMinutesFor(FAJR));
+
+            iqama = prayerNumber(content(activity), minutes);
+            iqama.field().setText("");
+            controller.recreate();
+            activity = controller.get();
+            iqama = prayerNumber(content(activity), minutes);
+            assertEquals("", iqama.text());
+            tapText(iqama, "+");
+            assertEquals(Integer.valueOf(0), iqama.value());
+            assertFalse(findText(iqama, "−").isEnabled());
+            tapText(activity, activity.getString(R.string.settings_save));
+            assertEquals(0, new AppSettings(context).iqamaMinutesFor(FAJR));
         }
     }
 
-    @Test public void iqamaTimeAndSoundShareTheSwitchRowAndStayHiddenUntilEnabled() {
-        Context context = RuntimeEnvironment.getApplication();
+    @Test
+    @Config(qualifiers = "ar-rIQ-w320dp-h720dp-mdpi")
+    public void enlargedCueControlsFitWithoutHorizontalScrolling() {
+        RuntimeEnvironment.setFontScale(1.5f);
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
-            assertNull(findText(content(activity), "كل الصلوات"));
             tapText(activity, "الفجر");
-            String label = activity.getString(R.string.iqama_setting_title);
-            String minutes = activity.getString(R.string.iqama_setting_minutes);
-            String sound = activity.getString(R.string.iqama_setting_sound);
-            View toggle = findView(content(activity), view -> view instanceof Switch
-                    && TextUtils.equals(label, view.getContentDescription()));
-            assertNotNull(toggle);
-            assertNull(prayerNumber(content(activity), minutes));
-            assertNull(findView(content(activity), view -> view.getContentDescription() != null
-                    && view.getContentDescription().toString().startsWith(sound + " ·")));
-            ((Switch) toggle).setChecked(true);
-            toggle = findView(content(activity), view -> view instanceof Switch
-                    && TextUtils.equals(label, view.getContentDescription()));
-            NumberControl offset = prayerNumber(content(activity), minutes);
-            View selection = findView(content(activity), view -> view.getContentDescription() != null
-                    && view.getContentDescription().toString().startsWith(sound + " ·"));
-            assertNotNull(offset);
-            assertNotNull(selection);
-            assertSame(toggle.getParent(), offset.getParent());
-            assertSame(offset.getParent(), selection.getParent());
+            View root = content(activity);
+            layoutAt(root, 320, 720);
+            NumberControl early = prayerNumber(root, activity.getString(R.string.compact_early_time));
+            NumberControl iqama = prayerNumber(root, activity.getString(R.string.iqama_setting_minutes));
+            assertNull(findView(root, SeekBar.class::isInstance));
+            assertNull(findView(root, android.widget.HorizontalScrollView.class::isInstance));
+            assertTrue(early.field().getWidth() >= 48);
+            assertTrue(iqama.field().getWidth() >= 48);
+            assertTrue(iqama.field().getWidth() < iqama.getWidth());
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rIQ-w360dp-h680dp-mdpi")
+    public void cueTitlesOpenFullLibraryAndFirstEditKeepsViewportStable() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings before = new AppSettings(context);
+        String personal = "content://example/direct-cue";
+        before.voices.put(personal, "الصوت الشخصي");
+        before.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "الفجر");
+            View root = content(activity);
+            var scroll = (ScrollView) findView(root, ScrollView.class::isInstance);
+            layoutAt(root, 360, 680);
+            scroll.scrollTo(0, scroll.getChildAt(0).getHeight() - scroll.getHeight() - 36);
+            int initialScroll = scroll.getScrollY();
+            assertTrue(initialScroll > 0);
+            String iqama = activity.getString(R.string.iqama_setting_title);
+            Switch toggle = (Switch) findDescribedAction(root, iqama);
+            View row = (View) toggle.getParent();
+            android.graphics.Rect beforeBounds = bounds(row);
+            int viewportHeight = scroll.getHeight();
+            NumberControl offset = prayerNumber(root, activity.getString(R.string.iqama_setting_minutes));
+            assertFalse(offset.field().isEnabled());
+
+            tapText(activity, iqama);
+            assertChoices(activity, "الصوت الشخصي");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), "الصوت الشخصي");
+            layoutAt(root, 360, 680);
+            assertSame(root, content(activity));
+            assertEquals(viewportHeight, scroll.getHeight());
+            assertEquals(initialScroll, scroll.getScrollY());
+            assertEquals(beforeBounds, bounds(row));
+            assertFalse(activity.settings.iqamaEnabledFor(FAJR));
+
+            toggle.setChecked(true);
+            assertTrue(offset.field().isEnabled());
+            layoutAt(root, 360, 680);
+            assertEquals("Cue toggle keeps vertical scroll", initialScroll, scroll.getScrollY());
+            assertEquals(beforeBounds, bounds(row));
+            tapText(activity, "التنبيه المبكر");
+            assertChoices(activity, "الصوت الشخصي");
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(),
+                    activity.getString(R.string.preset_sound_canary));
+            layoutAt(root, 360, 680);
+            assertEquals("Early sound keeps vertical scroll", initialScroll, scroll.getScrollY());
+            assertEquals(beforeBounds, bounds(row));
+
             offset.field().setText("٥");
-            assertTrue(selection.performClick());
-            String quiet = activity.getString(R.string.preset_sound_silent);
-            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), quiet);
             tapText(activity, activity.getString(R.string.settings_save));
             AppSettings saved = new AppSettings(context);
             assertTrue(saved.iqamaEnabledFor(FAJR));
             assertFalse(saved.iqamaEnabledFor(ASR));
             assertEquals(5, saved.iqamaMinutesFor(FAJR));
-            assertEquals(AppSettings.IQAMA_NO_SOUND, saved.iqamaSoundFor(FAJR));
+            assertEquals(personal, saved.iqamaSoundFor(FAJR));
+            assertEquals("builtin:CANARY", saved.earlySoundFor(FAJR));
         }
+    }
+
+    private static void layoutAt(View root, int width, int height) {
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, width, height);
+    }
+
+    private static android.graphics.Rect bounds(View view) {
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        return new android.graphics.Rect(location[0], location[1],
+                location[0] + view.getWidth(), location[1] + view.getHeight());
+    }
+
+    private static void assertChoices(MainActivity activity, String personal) {
+        ListView choices = ShadowAlertDialog.getLatestAlertDialog().getListView();
+        var expected = new java.util.HashSet<String>();
+        CueSounds.BUILT_IN.values().forEach(sound -> expected.add(activity.getString(sound.label())));
+        expected.add(personal);
+        assertEquals(expected.size(), choices.getCount());
+        for (int index = 0; index < choices.getCount(); index++) {
+            assertTrue(expected.remove(choices.getItemAtPosition(index).toString()));
+        }
+        assertTrue(expected.isEmpty());
     }
 
     @Test public void removingTheOldSharedScreenPreservesPreviouslyEffectiveValues() {
@@ -280,12 +364,10 @@ public class PrayerSettingsTest {
             EditText input = editor.field();
             assertNotNull(input);
             input.setText("٢٧");
-            SeekBar slider = (SeekBar) findView(editor, SeekBar.class::isInstance);
-            assertEquals(View.GONE, slider.getVisibility());
-            assertEquals(27, slider.getProgress());
+            assertEquals(27, editor.lastValidValue());
             tapText(editor, "+");
             assertEquals("٢٨", input.getText().toString());
-            assertEquals(28, slider.getProgress());
+            assertEquals(28, editor.lastValidValue());
             tapText(editor, "−");
             assertEquals("٢٧", input.getText().toString());
             controller.recreate();
@@ -345,7 +427,7 @@ public class PrayerSettingsTest {
             assertNoVisibleSave(activity);
             assertNotNull(findDescribedAction(content(activity), "صوت الأذان ·"));
             assertTrue(prayerNumber(content(activity), "مستوى صوت الأذان").field().isEnabled());
-            assertNull(prayerNumber(content(activity), activity.getString(R.string.iqama_setting_minutes)));
+            assertFalse(prayerNumber(content(activity), activity.getString(R.string.iqama_setting_minutes)).field().isEnabled());
             View quiet = findView(content(activity), view -> view.getContentDescription() != null
                     && view.getContentDescription().toString().startsWith("الصامت التلقائي · "));
             assertNotNull(quiet);
@@ -1247,7 +1329,7 @@ public class PrayerSettingsTest {
         View caption = findText(content(activity), activity.getString(R.string.prayer_adhan_time));
         assertNotNull(save);
         assertNotNull(caption);
-        assertSame(caption.getParent(), save.getParent());
+        assertTrue(save.getParent() == caption.getParent() || save.getParent() == caption.getParent().getParent());
         assertTrue(save.isShown());
     }
 
@@ -1321,9 +1403,9 @@ public class PrayerSettingsTest {
         NumberControl control = prayerNumber(content(activity), label);
         assertNotNull(label, control);
         assertFalse(label, control.field().isEnabled());
-        SeekBar slider = (SeekBar) findView(control, SeekBar.class::isInstance);
-        assertNotNull(label, slider);
-        assertFalse(label, slider.isEnabled());
+        View plus = findText(control, "+");
+        assertNotNull(label, plus);
+        assertFalse(label, plus.isEnabled());
     }
 
     private static void assertUnavailableSetting(MainActivity activity, String label) {

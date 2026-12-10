@@ -73,7 +73,24 @@ final class ReminderAudio {
         return name == null ? null : bundled(context, name);
     }
 
-    private static Uri bundled(Context context, String name) {
+    static int label(AppSettings.ReminderSound sound) {
+        return switch (sound) {
+            case DEFAULT -> R.string.preset_sound_click;
+            case SINGLE_CLICK_ALT -> R.string.preset_sound_click_alt;
+            case DOUBLE_CLICK -> R.string.preset_sound_double_click;
+            case DOUBLE_CLICK_ALT -> R.string.preset_sound_double_click_alt;
+            case BIRD_SHARP -> R.string.preset_sound_bird_sharp;
+            case BIRD_SOFT -> R.string.preset_sound_bird_soft;
+            case CANARY -> R.string.preset_sound_canary;
+            case BIRDS_WATER -> R.string.preset_sound_birds_water;
+            case SILENT -> R.string.preset_sound_silent;
+            case ADHAN -> R.string.preset_sound_adhan;
+            case TAKBIR -> R.string.preset_sound_takbir;
+            case CUSTOM -> R.string.preset_sound_device;
+        };
+    }
+
+    static Uri bundled(Context context, String name) {
         return Uri.parse("android.resource://" + context.getPackageName() + "/raw/" + name);
     }
 }

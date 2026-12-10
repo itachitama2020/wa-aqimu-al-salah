@@ -18,8 +18,6 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.LinearLayout;
-import android.widget.SeekBar;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -119,25 +117,16 @@ public final class SignedTimingTest {
         assertFalse(invalid.isQuietAt(epoch(dhuhr.plusMinutes(15))));
     }
 
-    @Test public void compactTrackUsesWidthAndAnnouncesSignRelativeToAdhan() {
+    @Test public void signedFieldAnnouncesDirectionRelativeToAdhan() {
         Context context = RuntimeEnvironment.getApplication();
         Ui ui = new Ui(context);
         NumberControl number = new NumberControl(context, ui, "Iqama minutes", -180, 180, 12, null, true);
-        number.useCompactTrack();
         number.setRelativeAccessibility(R.string.relative_before_adhan, R.string.relative_at_adhan,
                 R.string.relative_after_adhan);
 
-        SeekBar slider = (SeekBar) ((LinearLayout) number.getChildAt(0)).getChildAt(1);
-        measure(number, ui.dp(165));
-        assertEquals(View.GONE, slider.getVisibility());
         assertTrue(number.text().startsWith("+"));
         assertEquals(context.getString(R.string.relative_after_adhan, DisplayFormat.digits(12)),
                 number.field().getStateDescription());
-
-        measure(number, ui.dp(235));
-        assertEquals(View.VISIBLE, slider.getVisibility());
-        assertEquals(ui.dp(4), slider.getPaddingLeft());
-        assertEquals(ui.dp(4), slider.getPaddingRight());
         number.field().setText("-8");
         assertEquals(context.getString(R.string.relative_before_adhan, DisplayFormat.digits(8)),
                 number.field().getStateDescription());
@@ -220,6 +209,8 @@ public final class SignedTimingTest {
         String recording = "content://example/short-recording";
         settings.voices.put(recording, "Early voice");
         settings.selectEarlySound(ASR, recording);
+        settings.selectEarlySound(DHUHR, "builtin:CANARY");
+        settings.selectIqamaSound(DHUHR, "builtin:DOUBLE_CLICK_ALT");
         settings.save();
         BackupData backup = BackupData.decode(BackupData.capture(context).encode());
         backup.remapAudio(path -> {
@@ -230,7 +221,12 @@ public final class SignedTimingTest {
         AppSettings restored = new AppSettings(context);
         assertEquals(AppSettings.EARLY_NO_SOUND, restored.earlySoundFor(FAJR));
         assertEquals("file:///backup_audio/early.ogg", restored.earlySoundFor(ASR));
-        assertEquals("", restored.earlySoundFor(DHUHR));
+        assertEquals("builtin:CANARY", restored.earlySoundFor(DHUHR));
+        assertEquals("builtin:DOUBLE_CLICK_ALT", restored.iqamaSoundFor(DHUHR));
+        assertEquals(ReminderAudio.uri(context, AppSettings.ReminderSound.CANARY, "").toString(),
+                CueSounds.playbackPath(context, restored.earlySoundFor(DHUHR)));
+        assertEquals(ReminderAudio.uri(context, AppSettings.ReminderSound.DOUBLE_CLICK_ALT, "").toString(),
+                CueSounds.playbackPath(context, restored.iqamaSoundFor(DHUHR)));
 
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
         LocalDate date = LocalDate.of(2026, 12, 11);

@@ -22,6 +22,7 @@ import android.view.ViewOutlineProvider;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
@@ -53,7 +54,8 @@ public final class MainActivity extends LocalizedActivity {
     private LinearLayout root;
     private LinearLayout backupAccountSlot;
     private TextView headerPlace;
-    private LinearLayout settingsSaveFooter;
+    private View settingsSaveFooter;
+    private FrameLayout scrollArea;
     private ScrollView scroll;
     private int tab;
     private PrayerEngine.Prayer schedulePrayer;
@@ -423,9 +425,14 @@ public final class MainActivity extends LocalizedActivity {
         scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
-        root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        scrollArea = new FrameLayout(this);
+        scrollArea.addView(scroll, new FrameLayout.LayoutParams(MATCH, MATCH));
+        root.addView(scrollArea, new LinearLayout.LayoutParams(MATCH, 0, 1));
         LinearLayout screen = ui.column();
-        ui.pad(screen, pageInset(20), 4, tab == 0 && schedulePrayer == null ? 8 : 20);
+        int bottomPadding = tab == 0 && schedulePrayer == null ? 8 : 20;
+        // Leave space at the end of an editable page for the floating action.
+        if (tab == 3 && preferences.hasSettingsDraft()) bottomPadding += TOUCH_TARGET_DP + 8;
+        ui.pad(screen, pageInset(20), 4, bottomPadding);
         scroll.addView(screen, new ScrollView.LayoutParams(MATCH, WRAP));
         if (schedulePrayer != null) {
             preferences.renderPrayerSettings(screen, schedulePrayer,
@@ -453,20 +460,19 @@ public final class MainActivity extends LocalizedActivity {
     void updateSettingsSave() {
         boolean show = tab == 3 && preferences.canSaveSection();
         if (!show) {
-            if (settingsSaveFooter != null) root.removeView(settingsSaveFooter);
+            if (settingsSaveFooter != null) scrollArea.removeView(settingsSaveFooter);
             settingsSaveFooter = null;
             return;
         }
         if (settingsSaveFooter != null) return;
-        settingsSaveFooter = ui.column();
-        ui.pad(settingsSaveFooter, pageInset(20), 6, 8);
         TextView save = ui.button(getString(R.string.settings_save), true, preferences::saveSection);
         save.setMinimumWidth(ui.dp(96));
         save.setElevation(ui.dp(2));
-        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(WRAP, WRAP);
-        position.gravity = Gravity.LEFT;
-        settingsSaveFooter.addView(save, position);
-        root.addView(settingsSaveFooter, root.indexOfChild(scroll) + 1, new LinearLayout.LayoutParams(MATCH, WRAP));
+        FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.LEFT | Gravity.BOTTOM);
+        position.leftMargin = ui.dp(pageInset(20));
+        position.bottomMargin = ui.dp(8);
+        scrollArea.addView(save, position);
+        settingsSaveFooter = save;
     }
 
     private void restoreScroll(int savedScroll) {

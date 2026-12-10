@@ -3,14 +3,11 @@ package com.awqat.masjid;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -22,19 +19,16 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.util.Locale;
 import java.util.function.IntConsumer;
 
 final class WidgetColorPicker extends LinearLayout {
-    private static final int[] HUES = {Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN,
-            Color.BLUE, Color.MAGENTA, Color.RED};
     private final float[] hsv = new float[3];
     private final IntConsumer update;
     private final ColorPlane plane;
-    private final SeekBar hue;
+    private final NumberControl hue;
     private final EditText code;
     private final TextView codeReadout;
     private int color;
@@ -50,15 +44,10 @@ final class WidgetColorPicker extends LinearLayout {
         LayoutParams square = new LayoutParams(Ui.MATCH, Ui.WRAP);
         square.gravity = Gravity.CENTER;
         addView(plane, square);
-        hue = new SeekBar(context);
-        ui.keepSliderDrag(hue);
+        String hueLabel = context.getString(R.string.widget_day_hue);
+        hue = new NumberControl(context, ui, hueLabel, 0, 359, Math.round(hsv[0]) % 360, null);
         hue.setId(R.id.widget_color_hue);
-        hue.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        hue.setContentDescription(context.getString(R.string.widget_day_hue));
-        hue.setMax(359);
-        hue.setProgressDrawable(new HueTrack(ui.dp(5)));
-        hue.setProgress(Math.round(hsv[0]) % 360);
-        addView(hue, new LayoutParams(Ui.MATCH, ui.dp(Ui.TOUCH_TARGET_DP)));
+        addView(hue.withLabel(ui, hueLabel), new LayoutParams(Ui.MATCH, Ui.WRAP));
         code = new EditText(context);
         code.setId(R.id.widget_color_hex);
         code.setSaveEnabled(false);
@@ -88,21 +77,27 @@ final class WidgetColorPicker extends LinearLayout {
         addView(codeReadout, new LayoutParams(Ui.MATCH, Ui.WRAP));
         addView(code, new LayoutParams(Ui.MATCH, Ui.WRAP));
         updateReadout();
-        hue.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (synchronizing) return;
-                hsv[0] = progress;
-                selectFromPlane();
+        hue.onValueChanged(value -> {
+            if (synchronizing) return;
+            hsv[0] = value;
+            selectFromPlane();
+        });
+        hue.field().addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (synchronizing || hue.value() != null) return;
+                hue.field().setError(context.getString(R.string.prayer_inline_number_range,
+                        DisplayFormat.digits(0), DisplayFormat.digits(359)));
+                update.accept(color);
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
         });
         code.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
                 if (synchronizing) return;
-                if (isValid()) {
+                if (validHex()) {
                     String digits = s.toString().replaceFirst("^#", "");
                     color = Color.BLACK | Integer.parseInt(digits, 16);
                     Color.colorToHSV(color, hsv);
@@ -116,7 +111,9 @@ final class WidgetColorPicker extends LinearLayout {
 
     int color() { return color; }
 
-    boolean isValid() { return code.getText().toString().matches("#?[0-9A-Fa-f]{6}"); }
+    boolean isValid() { return validHex() && hue.value() != null; }
+
+    private boolean validHex() { return code.getText().toString().matches("#?[0-9A-Fa-f]{6}"); }
 
     static String hex(int color) { return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF); }
 
@@ -124,6 +121,7 @@ final class WidgetColorPicker extends LinearLayout {
         Bundle state = new Bundle();
         state.putInt("color", color);
         state.putFloat("hue", hsv[0]);
+        state.putString("hueInput", hue.text());
         state.putString("code", code.getText().toString());
         state.putBoolean("editing", code.getVisibility() == VISIBLE);
         return state;
@@ -134,6 +132,11 @@ final class WidgetColorPicker extends LinearLayout {
         Color.colorToHSV(color, hsv);
         hsv[0] = state.getFloat("hue", hsv[0]);
         synchronizeHue();
+        if (state.containsKey("hueInput")) {
+            synchronizing = true;
+            hue.field().setText(state.getString("hueInput"));
+            synchronizing = false;
+        }
         setCode(state.getString("code", hex(color)));
         if (state.getBoolean("editing")) {
             codeReadout.setVisibility(GONE);
@@ -144,7 +147,7 @@ final class WidgetColorPicker extends LinearLayout {
 
     private void synchronizeHue() {
         synchronizing = true;
-        hue.setProgress(Math.round(hsv[0]) % 360);
+        hue.setValue(Math.round(hsv[0]) % 360);
         synchronizing = false;
         plane.invalidate();
     }
@@ -238,6 +241,7 @@ final class WidgetColorPicker extends LinearLayout {
                     return false;
             }
             if (!square.isEmpty()) {
+                if (hue.value() == null) synchronizeHue();
                 hsv[1] = clamp((event.getX() - square.left) / square.width());
                 hsv[2] = 1f - clamp((event.getY() - square.top) / square.height());
                 selectFromPlane();
@@ -248,27 +252,5 @@ final class WidgetColorPicker extends LinearLayout {
         @Override public boolean performClick() { return super.performClick(); }
 
         private float clamp(float fraction) { return Math.max(0f, Math.min(1f, fraction)); }
-    }
-
-    private static final class HueTrack extends Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int height;
-
-        HueTrack(int height) { this.height = height; }
-
-        @Override public void draw(Canvas canvas) {
-            if (getBounds().isEmpty()) return;
-            float left = getBounds().left;
-            float right = getBounds().right;
-            float center = getBounds().exactCenterY();
-            float radius = height / 2f;
-            paint.setShader(new LinearGradient(left, center, right, center, HUES, null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(left, center - radius, right, center + radius, radius, radius, paint);
-        }
-
-        @Override public int getIntrinsicHeight() { return height; }
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
-        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

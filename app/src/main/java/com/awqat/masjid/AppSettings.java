@@ -823,7 +823,7 @@ public final class AppSettings {
     }
 
     private boolean availableEarlySound(String sound) {
-        return sound != null && (sound.isEmpty() || EARLY_NO_SOUND.equals(sound) || voices.containsKey(sound));
+        return sound != null && (sound.isEmpty() || CueSounds.BUILT_IN.containsKey(sound) || voices.containsKey(sound));
     }
 
     String iqamaSoundFor(PrayerEngine.Prayer prayer) {

@@ -14,7 +14,6 @@ import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -22,7 +21,6 @@ import android.view.WindowInsets;
 import android.os.Build;
 import android.widget.LinearLayout;
 import android.widget.Button;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 final class Ui {
@@ -164,6 +162,25 @@ final class Ui {
         return control(label, false, true, run);
     }
 
+    TextView stepButton(String label, int description, Runnable run) {
+        return stepButton(label, description, run, null);
+    }
+
+    TextView stepButton(String label, int description, Runnable run, Runnable finish) {
+        return stepButton(label, description, run, finish, () -> true);
+    }
+
+    TextView stepButton(String label, int description, Runnable run, Runnable finish,
+                        java.util.function.BooleanSupplier canContinue) {
+        TextView button = button(label, false, null);
+        button.setTextSize(18);
+        button.setPadding(0, 0, 0, 0);
+        button.setBackground(new InsetDrawable(controlBackground(false, false), dp(4), dp(6), dp(4), dp(6)));
+        button.setContentDescription(context.getString(description));
+        new StepRepeat(button, run, finish, canContinue);
+        return button;
+    }
+
     TextView selector(String label, Runnable run) {
         return button(label, false, run);
     }
@@ -251,18 +268,6 @@ final class Ui {
         field.setIncludeFontPadding(false);
         field.setPadding(0, 0, 0, 0);
         field.setMinHeight(dp(TOUCH_TARGET_DP));
-    }
-
-    void keepSliderDrag(SeekBar slider) {
-        slider.setOnTouchListener((view, event) -> {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN -> view.getParent().requestDisallowInterceptTouchEvent(true);
-                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        view.getParent().requestDisallowInterceptTouchEvent(false);
-                default -> { }
-            }
-            return false;
-        });
     }
 
     void showDialog(AlertDialog dialog) {
