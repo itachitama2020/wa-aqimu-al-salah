@@ -26,7 +26,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 final class Ui {
-    static int BG, PAPER, INK, SUB, ACCENT, SOFT, LINE, RED, GOLD;
+    static int BG, PAPER, INK, SUB, ACCENT, SOFT, LINE, RED, GOLD, VIBRATION;
     static final int TOUCH_TARGET_DP = 48;
     static final int CARD_RADIUS_DP = 20;
     static final int CONTROL_RADIUS_DP = 12;
@@ -51,6 +51,7 @@ final class Ui {
         SOFT = context.getColor(dark ? R.color.surface_selected_dark : R.color.surface_selected_light);
         LINE = context.getColor(dark ? R.color.divider_dark : R.color.divider_light);
         RED = context.getColor(dark ? R.color.error_dark : R.color.error_light);
+        VIBRATION = context.getColor(dark ? R.color.prayer_vibration_dark : R.color.prayer_vibration_light);
         GOLD = context.getColor(R.color.accent_dark);
     }
 
@@ -164,12 +165,7 @@ final class Ui {
     }
 
     TextView selector(String label, Runnable run) {
-        TextView button = button(label, false, run);
-        android.graphics.drawable.Drawable chevron = context.getDrawable(R.drawable.ic_chevron_down).mutate();
-        chevron.setTint(SUB);
-        button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron, null);
-        button.setCompoundDrawablePadding(dp(5));
-        return button;
+        return button(label, false, run);
     }
 
     TextView updateButton(String label, Runnable run) {
@@ -346,7 +342,7 @@ final class Ui {
     static int quietModeColor(AppSettings.MuteMode mode) {
         return switch (mode) {
             case OFF -> ACCENT;
-            case VIBRATE -> RED;
+            case VIBRATE -> VIBRATION;
             case SILENT -> SUB;
         };
     }

@@ -53,6 +53,15 @@ final class SoundLibraryStore {
         return stored;
     }
 
+    static boolean addDownloaded(Context context, String uri, String name) {
+        if (uri == null || uri.isBlank()) return false;
+        AppSettings settings = new AppSettings(context);
+        settings.voices.put(uri, name == null || name.isBlank()
+                ? context.getString(R.string.sound_library_unknown_name) : name.trim());
+        return context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
+                .putString("voiceLibrary", new JSONObject(settings.voices).toString()).commit();
+    }
+
     static boolean remove(Context context, String path) {
         if (path == null || path.isBlank()) return false;
         AppSettings settings = new AppSettings(context);
@@ -67,6 +76,9 @@ final class SoundLibraryStore {
                 editor.remove("profile_" + prayer.name() + "_recording");
             }
             if (path.equals(profile.iqamaSound)) editor.remove("profile_" + prayer.name() + "_iqamaSound");
+            if (path.equals(profile.earlySound)) {
+                editor.remove("profile_" + prayer.name() + "_earlySound");
+            }
         }
         if (!editor.commit()) return false;
         Uri uri = Uri.parse(path);

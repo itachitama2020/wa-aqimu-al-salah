@@ -36,7 +36,7 @@ public final class AlertScheduler {
     static final String ADHAN_CHANNEL = "adhan_notification_v2";
     static final String IQAMA_CHANNEL = "iqama_notification_v2";
     static final String PLAYBACK_CHANNEL = "playing_prayer_audio";
-    private static final String EARLY_CHANNEL = "prayer_early_v2";
+    static final String EARLY_CHANNEL = "prayer_early_v2";
     static final String REMINDER_CHANNEL = "hijri_reminders_v2";
     private static final String WAKE_CHANNEL = "sunrise_suhoor_v2";
     private static final String DHIKR_CHANNEL = "preset_dhikr_v2";
@@ -280,7 +280,11 @@ public final class AlertScheduler {
         LocalDate today = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
         boolean quiet = synchronizeQuiet(context, settings.hasQuietWindows() ? plan(settings, today, false, false, false) : new Plan(), now);
         boolean audioAvailable = now - at <= 5 * MINUTE_MS;
-        events.sort(Comparator.comparingInt(event -> event.getInt("type") == ADHAN ? 0 : 1));
+        events.sort(Comparator.comparingInt(event -> switch (event.getInt("type")) {
+            case ADHAN -> 0;
+            case IQAMA -> 1;
+            default -> 2;
+        }));
         for (Bundle event : events) {
             int type = event.getInt("type");
             if (type == QUIET_BOUNDARY || type == WIDGET_BOUNDARY || type == STATUS_BOUNDARY || !isTimely(event, at, now)) continue;
@@ -358,13 +362,25 @@ public final class AlertScheduler {
         }
         PrayerEngine.Prayer prayer = null;
         AppSettings.Tone tone = AppSettings.Tone.ADHAN;
-        if (prayerAudio && event.containsKey("prayer")) {
+        if ((prayerAudio || type == EARLY) && event.containsKey("prayer")) {
             int position = event.getInt("prayer");
             PrayerEngine.Prayer[] prayers = PrayerEngine.Prayer.values();
             if (position >= 0 && position < prayers.length) {
                 prayer = prayers[position];
                 if (type == ADHAN) tone = settings.toneFor(prayer);
             }
+        }
+        if (type == EARLY) {
+            String recording = settings.earlySoundFor(prayer);
+            if (quiet || AppSettings.EARLY_NO_SOUND.equals(recording) || !timelyAudio && !recording.isEmpty()) {
+                notify(context, key, title, body, QUIET_CHANNEL);
+                return false;
+            }
+            if (!recording.isEmpty() && selected.getSound() != null
+                    && selected.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
+                    && AdhanService.playEarlyAlert(context, key, title, body, recording)) return true;
+            notify(context, key, title, body, channel);
+            return false;
         }
         if (tone == AppSettings.Tone.OFF) return false;
         String recording = type == ADHAN ? settings.adhanUriFor(prayer) : settings.iqamaSoundFor(prayer);
@@ -546,9 +562,8 @@ public final class AlertScheduler {
                 if (includeNotifications) addPrayerEvents(plan.timeline, settings, day, prayer, slot.getValue());
                 AppSettings.MuteMode quietMode = settings.quickQuietModeFor(prayer);
                 if (quietMode != AppSettings.MuteMode.OFF) {
-                    addPrayerQuiet(plan, slot.getValue(),
-                            settings.timingOffsetFor(prayer, AppSettings.PrayerOption.QUIET_BEFORE),
-                            settings.timingOffsetFor(prayer, AppSettings.PrayerOption.QUIET_AFTER), quietMode);
+                    addPrayerQuiet(plan, slot.getValue(), settings.quietLeadFor(prayer),
+                            settings.quietDurationFor(prayer), quietMode);
                 }
                 if (widget) {
                     addWidgetEvent(plan.timeline, slot.getValue());
@@ -566,13 +581,13 @@ public final class AlertScheduler {
             if (settings.quietFriday && day.getDayOfWeek() == DayOfWeek.FRIDAY) {
                 ZonedDateTime friday = settings.fridayHour < 0 ? times.get(PrayerEngine.Prayer.DHUHR) :
                         day.atTime(Math.min(23, settings.fridayHour), clampMinute(settings.fridayMinute)).atZone(zone);
-                addPrayerQuiet(plan, friday, settings.fridayQuietOffset(true), settings.fridayQuietOffset(false),
+                addPrayerQuiet(plan, friday, settings.fridayQuietLead(), settings.fridayQuietDuration(),
                         AppSettings.MuteMode.SILENT);
             }
             // The Ramadan night begins at sunset before the next displayed civil Hijri day.
             if (settings.quietTarawih && HijriEngine.date(day.plusDays(1), settings.calendar, settings.hijriAdjustment).month == 9) {
                 ZonedDateTime start = times.get(PrayerEngine.Prayer.ISHA).plusMinutes(settings.tarawihStartOffset());
-                addPrayerQuiet(plan, start, settings.tarawihQuietOffset(true), settings.tarawihQuietOffset(false),
+                addPrayerQuiet(plan, start, settings.tarawihQuietLead(), settings.tarawihQuietDuration(),
                         AppSettings.MuteMode.SILENT);
             }
             if (includeNotifications) {
@@ -600,6 +615,7 @@ public final class AlertScheduler {
             String title = earlyOffset < 0 ? tr("اقترب موعد صلاة ") : tr("تذكير بصلاة ");
             Bundle alert = event(EARLY, key + "/early", title + tr(prayer.label),
                     tr("أذان ") + tr(prayer.label) + location + tr(" الساعة ") + displayTime);
+            alert.putInt("prayer", prayer.ordinal());
             if (earlyOffset < 0) alert.putLong("before", epoch(start));
             add(timeline, epoch(start.plusMinutes(earlyOffset)), alert);
         }
@@ -723,9 +739,10 @@ public final class AlertScheduler {
         return "hijri/" + reminder.id + "/" + date;
     }
 
-    private static void addPrayerQuiet(Plan plan, ZonedDateTime time, int startOffset, int endOffset, AppSettings.MuteMode mode) {
-        if (time == null) return;
-        plan.addQuiet(time.plusMinutes(startOffset), time.plusMinutes(endOffset), mode);
+    private static void addPrayerQuiet(Plan plan, ZonedDateTime time, int lead, int duration, AppSettings.MuteMode mode) {
+        if (time == null || duration <= 0) return;
+        ZonedDateTime start = time.minusMinutes(lead);
+        plan.addQuiet(start, start.plusMinutes(duration), mode);
     }
 
     private static int clampMinute(int minute) {

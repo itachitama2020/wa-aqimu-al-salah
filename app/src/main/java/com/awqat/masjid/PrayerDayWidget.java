@@ -391,7 +391,7 @@ public final class PrayerDayWidget extends PrayerWidget {
                                       int background, int activeBackground) {
         int color = switch (mode) {
             case OFF -> context.getColor(light ? R.color.accent_light : R.color.accent_dark);
-            case VIBRATE -> context.getColor(light ? R.color.prayer_quiet_icon_light : R.color.prayer_quiet_icon_dark);
+            case VIBRATE -> context.getColor(light ? R.color.prayer_vibration_light : R.color.prayer_vibration_dark);
             case SILENT -> context.getColor(light ? R.color.text_secondary_light : R.color.text_secondary_dark);
         };
         int backing = 0;

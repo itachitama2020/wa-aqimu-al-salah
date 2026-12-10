@@ -230,6 +230,16 @@ public class ReminderTest {
             selectLatest(AppSettings.Repeat.DAILY.ordinal());
             field(form, "عنوان التذكير").setText("تنبيه يومي");
             EditText count = field(form, activity.getString(R.string.reminder_period));
+            assertNotNull(findDescription(form, activity.getString(R.string.number_control_decrease)));
+            assertNull(find(form, view -> view instanceof android.widget.SeekBar && view.isShown()));
+            count.setText("٠");
+            assertFalse(findDescription(form, activity.getString(R.string.number_control_decrease)).isEnabled());
+            findDescription(form, activity.getString(R.string.number_control_increase)).performClick();
+            assertEquals("1", DisplayFormat.asciiNumber(count.getText().toString()));
+            findDescription(form, activity.getString(R.string.number_control_decrease)).performClick();
+            assertNotNull(visibleLabel(form, activity.getString(R.string.reminder_unlimited)));
+            findDescription(form, activity.getString(R.string.number_control_decrease)).performClick();
+            assertEquals("999", DisplayFormat.asciiNumber(count.getText().toString()));
             count.setText("٩٩٩");
             View increase = findDescription(form, activity.getString(R.string.number_control_increase));
             increase.performClick();

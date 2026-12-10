@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="iqama_setting_title">الإقامة</string>
-    <string name="iqama_setting_minutes">وقت الإقامة بالدقائق نسبةً إلى الأذان</string>
+    <string name="iqama_setting_minutes">دقائق الإقامة بعد الأذان</string>
     <string name="iqama_setting_sound">صوت الإقامة</string>
     <string name="iqama_sound_bundled">الإقامة المدمجة</string>
 </resources>

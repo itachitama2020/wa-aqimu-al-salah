@@ -29,6 +29,7 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
@@ -329,12 +330,29 @@ public class PresetRemindersTest {
             PrayerOffsetControl offset = new PrayerOffsetControl(activity, -720, 720, -1, ignored -> {});
             TextView before = editOffset(activity, offset, -1);
             assertTrue(before.getText().toString().startsWith("قبل"));
-            View later = find(offset, view -> activity.getString(R.string.prayer_offset_move_later)
+            assertTrue(before.getText().toString().contains("+"));
+            TextView later = (TextView) find(offset, view -> activity.getString(R.string.prayer_offset_move_later)
                     .contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription()));
+            TextView earlier = (TextView) find(offset, view -> activity.getString(R.string.prayer_offset_move_earlier)
+                    .contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription()));
+            var slider = (android.widget.SeekBar) find(offset, view -> view instanceof android.widget.SeekBar);
+            assertEquals("−", later.getText().toString());
+            assertEquals("+", earlier.getText().toString());
+            assertEquals(721, slider.getProgress());
             assertTrue(later.performClick());
             assertTrue(editOffset(activity, offset, 0).getText().toString().contains("عند الموعد"));
             assertTrue(later.performClick());
-            assertTrue(editOffset(activity, offset, 1).getText().toString().startsWith("بعد"));
+            String after = editOffset(activity, offset, 1).getText().toString();
+            assertTrue(after.startsWith("بعد"));
+            assertTrue(after.contains("−"));
+            assertEquals(719, slider.getProgress());
+            assertEquals(1, offset.value());
+            assertTrue(earlier.performClick());
+            assertEquals(0, offset.value());
+            assertTrue(slider.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT,
+                    new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)));
+            assertEquals(-1, offset.value());
+            assertTrue(editOffset(activity, offset, -1).getText().toString().contains("+"));
             assertFalse(ShadowAlertDialog.getLatestAlertDialog() != null
                     && ShadowAlertDialog.getLatestAlertDialog().isShowing());
         }

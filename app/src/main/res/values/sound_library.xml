@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sound_library_title">الصوتيات</string>
+    <string name="sound_library_summary">كل الأصوات المدمجة والمضافة والتنزيلات في مكان واحد. استمع لأي صوت ثم أضفه من الهاتف عند الحاجة. المكتبة لا تعيّن صوتًا لأي صلاة.</string>
+    <string name="sound_library_back">رجوع</string>
+    <string name="sound_library_import">إضافة صوت من الهاتف</string>
+    <string name="sound_library_picker_unavailable">لا يوجد منتقي ملفات متاح.</string>
+    <string name="sound_library_import_failed">تعذّرت إضافة الملف. اختر ملفًا صوتيًا يدعم الوصول الدائم.</string>
+    <string name="sound_library_imported">أُضيف الصوت إلى المكتبة.</string>
+    <string name="sound_library_empty">لا توجد صوتيات محفوظة. أضف صوتًا من الهاتف أو نزّل صوت أذان.</string>
+    <string name="sound_library_unknown_name">صوت بلا اسم</string>
+    <string name="sound_library_preview">استماع</string>
+    <string name="sound_library_stop">إيقاف الاستماع</string>
+    <string name="sound_library_no_preview">صامت</string>
+    <string name="sound_library_preview_failed">تعذّر تشغيل هذا الملف الصوتي.</string>
+    <string name="sound_library_remove">إزالة</string>
+    <string name="sound_library_remove_title">إزالة الصوت</string>
+    <string name="sound_library_remove_message">هل تريد إزالة «%1$s» من مكتبة الصوتيات؟ سيبقى الملف الأصلي في هاتفك.</string>
+    <string name="sound_library_remove_failed">تعذّرت إزالة الصوت.</string>
+    <string name="sound_library_builtin_heading">الأصوات المدمجة</string>
+    <string name="sound_library_downloads_heading">أصوات الأذان للتنزيل</string>
+    <string name="sound_library_saved_heading">أصواتي</string>
+    <string name="sound_library_download">تنزيل وإضافة للمكتبة</string>
+    <string name="sound_library_add_download">إضافة للمكتبة</string>
+    <string name="sound_library_added">مضاف إلى المكتبة</string>
+    <string name="sound_library_downloading">جارٍ التنزيل…</string>
+    <string name="sound_library_download_failed">تعذّر تنزيل الصوت. تحقق من الاتصال ثم حاول مجددًا.</string>
+    <string name="sound_library_downloaded">تم تنزيل الصوت وإضافته للمكتبة.</string>
+</resources>

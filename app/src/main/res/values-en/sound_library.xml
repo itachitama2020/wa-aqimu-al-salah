@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sound_library_title">Audio library</string>
+    <string name="sound_library_summary">Built-in, added, and downloadable audio in one place. Preview sounds and add files from your phone. The library does not assign a sound to any prayer.</string>
+    <string name="sound_library_back">Back</string>
+    <string name="sound_library_import">Add audio from phone</string>
+    <string name="sound_library_picker_unavailable">No file picker is available.</string>
+    <string name="sound_library_import_failed">Could not add this file. Choose an audio file that allows persistent access.</string>
+    <string name="sound_library_imported">Audio added to the library.</string>
+    <string name="sound_library_empty">No saved audio. Add a file from your phone or download an adhan.</string>
+    <string name="sound_library_unknown_name">Unnamed audio</string>
+    <string name="sound_library_preview">Preview</string>
+    <string name="sound_library_stop">Stop preview</string>
+    <string name="sound_library_no_preview">Silent</string>
+    <string name="sound_library_preview_failed">Could not play this audio file.</string>
+    <string name="sound_library_remove">Remove</string>
+    <string name="sound_library_remove_title">Remove audio</string>
+    <string name="sound_library_remove_message">Remove “%1$s” from the audio library? The original file will remain on your phone.</string>
+    <string name="sound_library_remove_failed">Could not remove the audio.</string>
+    <string name="sound_library_builtin_heading">Built-in sounds</string>
+    <string name="sound_library_downloads_heading">Adhan sounds to download</string>
+    <string name="sound_library_saved_heading">My audio</string>
+    <string name="sound_library_download">Download and add</string>
+    <string name="sound_library_add_download">Add to library</string>
+    <string name="sound_library_added">Added to library</string>
+    <string name="sound_library_downloading">Downloading…</string>
+    <string name="sound_library_download_failed">Could not download this audio. Check your connection and try again.</string>
+    <string name="sound_library_downloaded">Audio downloaded and added to the library.</string>
+</resources>

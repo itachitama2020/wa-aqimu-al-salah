@@ -37,7 +37,8 @@ final class BackupData {
             "iqamaMinutes", "audioVolume", "fadeSeconds", "sunriseMinutes", "suhoorMinutes", "fastingHour", "fastingMinute",
             "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
             "fridayQuietAfterMinutes", "tarawihDelayMinutes", "tarawihDurationMinutes", "tarawihQuietBeforeMinutes",
-            AppSettings.FRIDAY_QUIET_START_KEY, AppSettings.FRIDAY_QUIET_END_KEY);
+            AppSettings.FRIDAY_QUIET_START_KEY, AppSettings.FRIDAY_QUIET_END_KEY,
+            AppSettings.FRIDAY_QUIET_DURATION_KEY, AppSettings.TARAWIH_QUIET_DURATION_KEY);
     private static final Set<String> STRINGS = names("city", "zone", "method", "highLatitude", "calendar", "fajrAngle",
             "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "quietMuteMode", "quietStartSound", "quietEndSound",
             "reminders", "savedPlaces", "voiceLibrary");
@@ -156,6 +157,9 @@ final class BackupData {
             if (key.equals("fridayHour")) return number >= -1 && number <= 23;
             if (key.equals("fastingHour")) return number >= 0 && number <= 23;
             if (key.equals("fridayMinute") || key.equals("fastingMinute")) return number >= 0 && number <= 59;
+            if (key.equals(AppSettings.FRIDAY_QUIET_DURATION_KEY) || key.equals(AppSettings.TARAWIH_QUIET_DURATION_KEY)) {
+                return number >= 0 && number <= AppSettings.MAX_QUIET_DURATION;
+            }
             return Math.abs((long) number) <= 10_000;
         }
         if (key.equals("latitude") || key.equals("longitude")) {
@@ -183,9 +187,17 @@ final class BackupData {
             String prefix = "profile_" + prayer.name() + "_";
             if (!key.startsWith(prefix)) continue;
             String field = key.substring(prefix.length());
-            if (field.equals("tone") || field.equals("recording") || field.equals("iqamaSound")) return value instanceof String;
+            if (field.equals("tone") || field.equals("recording") || field.equals("iqamaSound") || field.equals("earlySound")) {
+                return value instanceof String;
+            }
             if (field.equals(AppSettings.PrayerOption.QUIET_ENABLED.name())) {
                 return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 2;
+            }
+            if (field.equals(AppSettings.PrayerOption.FADE_ENABLED.name())) {
+                return value instanceof Integer number && (number == 0 || number == 1);
+            }
+            if (field.equals(AppSettings.PrayerOption.QUIET_DURATION.name())) {
+                return value instanceof Integer number && number >= 0 && number <= AppSettings.MAX_QUIET_DURATION;
             }
             for (AppSettings.PrayerOption option : AppSettings.PrayerOption.values()) {
                 if (option.name().equals(field)) return value instanceof Integer && Math.abs((long) (int) value) <= 10_000;
@@ -203,9 +215,10 @@ final class BackupData {
         for (var entry : settings.entrySet()) {
             String key = entry.getKey();
             if (key.equals("adhanUri") || key.startsWith("profile_")
-                    && (key.endsWith("_recording") || key.endsWith("_iqamaSound"))) {
+                    && (key.endsWith("_recording") || key.endsWith("_iqamaSound") || key.endsWith("_earlySound"))) {
                 String path = (String) entry.getValue();
-                if (key.endsWith("_iqamaSound") && AppSettings.IQAMA_NO_SOUND.equals(path)) continue;
+                if (key.endsWith("_iqamaSound") && AppSettings.IQAMA_NO_SOUND.equals(path)
+                        || key.endsWith("_earlySound") && AppSettings.EARLY_NO_SOUND.equals(path)) continue;
                 if (!path.isEmpty()) entry.setValue(names.translate(path));
             }
         }

@@ -389,7 +389,6 @@ public final class MainActivity extends LocalizedActivity {
 
     private void openSchedulePrayer(PrayerEngine.Prayer prayer, LocalDate calendarDate) {
         scheduleScroll = scroll.getScrollY();
-        preferences.resetPrayerGroups();
         schedulePrayer = prayer;
         schedulePrayerDate = calendarDate;
         render(true);

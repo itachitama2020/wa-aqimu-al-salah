@@ -28,20 +28,4 @@
     <string name="prayer_sound_from_phone">Add a sound from your phone</string>
     <string name="prayer_sound_manage">Manage sounds</string>
     <string name="prayer_sound_imported">Sound added and selected for the adhan.</string>
-    <string name="sound_library_title">Audio</string>
-    <string name="sound_library_summary">Add audio from your phone, preview it, or remove it. Adding a file here does not assign it to a prayer.</string>
-    <string name="sound_library_back">Back</string>
-    <string name="sound_library_import">Add audio from phone</string>
-    <string name="sound_library_picker_unavailable">No file picker is available.</string>
-    <string name="sound_library_import_failed">Could not add this file. Choose an audio file that allows persistent access.</string>
-    <string name="sound_library_imported">Audio added to the library.</string>
-    <string name="sound_library_empty">No saved audio. Add a file from your phone.</string>
-    <string name="sound_library_phone_file">Phone file</string>
-    <string name="sound_library_unknown_name">Unnamed audio</string>
-    <string name="sound_library_preview">Preview</string>
-    <string name="sound_library_preview_failed">Could not play this audio file.</string>
-    <string name="sound_library_remove">Remove</string>
-    <string name="sound_library_remove_title">Remove audio</string>
-    <string name="sound_library_remove_message">Remove “%1$s” from the audio library? The original file will remain on your phone.</string>
-    <string name="sound_library_remove_failed">Could not remove the audio.</string>
 </resources>

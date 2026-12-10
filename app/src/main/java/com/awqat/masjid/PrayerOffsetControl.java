@@ -48,16 +48,16 @@ final class PrayerOffsetControl extends LinearLayout {
         LinearLayout buttons = ui.row();
         buttons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         int touchTarget = ui.dp(TOUCH_TARGET_DP);
-        earlier = ui.button("−", false, () -> change(value - 1));
+        earlier = ui.quietButton("+", () -> change(value - 1));
         earlier.setTextSize(18);
         earlier.setContentDescription(activity.getString(R.string.prayer_offset_move_earlier));
-        later = ui.button("+", false, () -> change(value + 1));
+        later = ui.quietButton("−", () -> change(value + 1));
         later.setTextSize(18);
         later.setContentDescription(activity.getString(R.string.prayer_offset_move_later));
         duration = ui.button("", false, () -> restoreEditor(null));
         duration.setTextSize(16);
         duration.setFontFeatureSettings("tnum");
-        buttons.addView(earlier, new LayoutParams(touchTarget, WRAP));
+        buttons.addView(later, new LayoutParams(touchTarget, WRAP));
         LayoutParams numberSize = new LayoutParams(0, WRAP, 1);
         numberSize.setMargins(ui.dp(8), 0, ui.dp(8), 0);
         slider = new SeekBar(activity);
@@ -68,13 +68,13 @@ final class PrayerOffsetControl extends LinearLayout {
         slider.setContentDescription(activity.getString(R.string.prayer_offset_slider));
         buttons.addView(slider, new LayoutParams(0, touchTarget, 1));
         buttons.addView(duration, numberSize);
-        buttons.addView(later, new LayoutParams(touchTarget, WRAP));
+        buttons.addView(earlier, new LayoutParams(touchTarget, WRAP));
         addView(buttons, new LayoutParams(MATCH, WRAP));
 
         refreshValue(initial);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fromUser) change(progress + minimum);
+                if (fromUser) change(maximum - progress);
             }
 
             @Override public void onStartTrackingTouch(SeekBar bar) {}
@@ -85,14 +85,18 @@ final class PrayerOffsetControl extends LinearLayout {
     static String label(Context context, int minutes) {
         if (minutes == 0) return context.getString(R.string.prayer_offset_exact);
         return context.getString(minutes < 0 ? R.string.prayer_offset_before : R.string.prayer_offset_after,
-                duration(context, minutes));
+                duration(context, minutes, minutes < 0 ? "+" : "−"));
     }
 
     static String duration(Context context, int minutes) {
+        return duration(context, minutes, "");
+    }
+
+    private static String duration(Context context, int minutes, String sign) {
         int magnitude = Math.abs(minutes);
         String hours = DisplayFormat.digits(magnitude / MINUTES_PER_HOUR);
         String remaining = DisplayFormat.digits(String.format(Locale.ROOT, "%02d", magnitude % MINUTES_PER_HOUR));
-        return context.getString(R.string.prayer_offset_duration_format, hours, remaining);
+        return context.getString(R.string.prayer_offset_duration_format, sign + hours, remaining);
     }
 
     int value() { return value; }
@@ -100,11 +104,11 @@ final class PrayerOffsetControl extends LinearLayout {
     void refreshValue(int minutes) {
         value = Math.max(minimum, Math.min(maximum, minutes));
         String current = label(activity, value);
-        duration.setText(value == 0 ? duration(activity, 0) + "\n" + current : current);
+        duration.setText(value == 0 ? duration(activity, 0) + " · " + current : current);
         duration.setContentDescription(activity.getString(R.string.prayer_offset_edit, current));
         earlier.setEnabled(value > minimum);
         later.setEnabled(value < maximum);
-        slider.setProgress(value - minimum);
+        slider.setProgress(maximum - value);
         if (Build.VERSION.SDK_INT >= 30) slider.setStateDescription(current);
     }
 

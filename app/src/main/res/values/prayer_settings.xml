@@ -28,20 +28,4 @@
     <string name="prayer_sound_from_phone">إضافة صوت من الهاتف</string>
     <string name="prayer_sound_manage">إدارة الصوتيات</string>
     <string name="prayer_sound_imported">أُضيف الصوت واختِير للأذان.</string>
-    <string name="sound_library_title">الصوتيات</string>
-    <string name="sound_library_summary">أضف صوتيات من هاتفك، واستمع إليها أو أزلها. إضافة الملف هنا لا تعيّنه لأي صلاة.</string>
-    <string name="sound_library_back">رجوع</string>
-    <string name="sound_library_import">إضافة صوت من الهاتف</string>
-    <string name="sound_library_picker_unavailable">لا يوجد منتقي ملفات متاح.</string>
-    <string name="sound_library_import_failed">تعذّرت إضافة الملف. اختر ملفًا صوتيًا يدعم الوصول الدائم.</string>
-    <string name="sound_library_imported">أُضيف الصوت إلى المكتبة.</string>
-    <string name="sound_library_empty">لا توجد صوتيات محفوظة. أضف صوتًا من الهاتف.</string>
-    <string name="sound_library_phone_file">ملف من الهاتف</string>
-    <string name="sound_library_unknown_name">صوت بلا اسم</string>
-    <string name="sound_library_preview">استماع</string>
-    <string name="sound_library_preview_failed">تعذّر تشغيل هذا الملف الصوتي.</string>
-    <string name="sound_library_remove">إزالة</string>
-    <string name="sound_library_remove_title">إزالة الصوت</string>
-    <string name="sound_library_remove_message">هل تريد إزالة «%1$s» من مكتبة الصوتيات؟ سيبقى الملف الأصلي في هاتفك.</string>
-    <string name="sound_library_remove_failed">تعذّرت إزالة الصوت.</string>
 </resources>

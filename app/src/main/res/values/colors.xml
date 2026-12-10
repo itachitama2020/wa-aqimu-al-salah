@@ -9,6 +9,7 @@
     <color name="divider_light">#E4E0D8</color>
     <color name="error_light">#973B36</color>
     <color name="prayer_quiet_icon_light">#A2212D</color>
+    <color name="prayer_vibration_light">#235CA3</color>
     <color name="surface_background_dark">#17181B</color>
     <color name="surface_card_dark">#222327</color>
     <color name="text_primary_dark">#FBF4E5</color>
@@ -18,6 +19,7 @@
     <color name="divider_dark">#3F4047</color>
     <color name="error_dark">#F5ABA8</color>
     <color name="prayer_quiet_icon_dark">#FF666F</color>
+    <color name="prayer_vibration_dark">#87B9FF</color>
     <color name="metal_gold_light">#F5E2B5</color>
     <color name="metal_gold_mid">#EBD3A1</color>
     <color name="metal_gold_edge">#DDC18C</color>

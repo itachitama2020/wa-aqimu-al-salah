@@ -6,6 +6,8 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 
+import org.json.JSONObject;
+
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -29,6 +31,7 @@ public class SoundLibraryStoreTest {
         preferences.edit().putString("voiceLibrary", "{\"" + uri + "\":\"Recording\",\"keep\":\"Keep\"}")
                 .putString("adhanUri", uri).putBoolean("customPrayerSettings", true)
                 .putString("profile_FAJR_recording", uri).putString("profile_FAJR_iqamaSound", uri)
+                .putString("profile_FAJR_earlySound", uri)
                 .putString("profile_DHUHR_recording", "keep")
                 .putString("city", "Basra").commit();
 
@@ -38,6 +41,7 @@ public class SoundLibraryStoreTest {
         assertEquals("", preferences.getString("adhanUri", null));
         assertFalse(preferences.contains("profile_FAJR_recording"));
         assertFalse(preferences.contains("profile_FAJR_iqamaSound"));
+        assertFalse(preferences.contains("profile_FAJR_earlySound"));
         assertEquals("keep", preferences.getString("profile_DHUHR_recording", null));
         assertEquals("Basra", preferences.getString("city", null));
     }
@@ -48,5 +52,21 @@ public class SoundLibraryStoreTest {
         assertFalse(SoundLibraryStore.remove(context, "content://audio-provider/missing"));
         assertEquals("Mosul", preferences.getString("city", null));
         assertEquals("{}", preferences.getString("voiceLibrary", null));
+    }
+
+    @Test public void downloadedAudioJoinsLibraryWithoutChangingPrayerSelections() throws Exception {
+        var preferences = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        preferences.edit().putString("adhanUri", "existing-adhan")
+                .putString("profile_FAJR_iqamaSound", "existing-iqama")
+                .putString("profile_FAJR_earlySound", "existing-early").commit();
+
+        assertTrue(SoundLibraryStore.addDownloaded(context, "file:///private/voice.ogg", "Downloaded voice"));
+
+        JSONObject library = new JSONObject(preferences.getString("voiceLibrary", "{}"));
+        assertEquals("Downloaded voice", library.getString("file:///private/voice.ogg"));
+        assertTrue(library.has("existing-adhan"));
+        assertEquals("existing-adhan", preferences.getString("adhanUri", null));
+        assertEquals("existing-iqama", preferences.getString("profile_FAJR_iqamaSound", null));
+        assertEquals("existing-early", preferences.getString("profile_FAJR_earlySound", null));
     }
 }

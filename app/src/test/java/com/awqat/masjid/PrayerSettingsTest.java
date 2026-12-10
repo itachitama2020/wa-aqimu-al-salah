@@ -54,6 +54,47 @@ import java.util.function.Predicate;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ")
 public class PrayerSettingsTest {
+    @Test public void earlyCueAndAdhanFadeExposeOnlyEnabledControls() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "الفجر");
+            String earlyTime = activity.getString(R.string.compact_early_time);
+            String fadeTime = activity.getString(R.string.compact_fade_time);
+            assertNull(prayerNumber(content(activity), earlyTime));
+            assertNull(prayerNumber(content(activity), fadeTime));
+            assertNull(findText(content(activity), "التنبيه المبكر والإقامة"));
+
+            ((Switch) findDescribedAction(content(activity), "التنبيه المبكر")).setChecked(true);
+            NumberControl early = prayerNumber(content(activity), earlyTime);
+            View earlySound = findDescribedAction(content(activity), activity.getString(R.string.compact_early_sound));
+            assertNotNull(early);
+            assertNotNull(earlySound);
+            assertSame(early.getParent(), earlySound.getParent());
+            assertEquals(15, early.sliderValue());
+            early.field().setText("−٥");
+            assertEquals(5, activity.settings.earlyOffsetFor(FAJR));
+
+            String fadeTitle = activity.getString(R.string.compact_fade);
+            View adhan = findDescribedAction(content(activity), "صوت الأذان ·");
+            Switch fade = (Switch) findDescribedAction(content(activity), fadeTitle);
+            assertNotNull(adhan);
+            assertNotNull(fade);
+            assertSame(adhan.getParent().getParent(), fade.getParent().getParent());
+            fade.setChecked(true);
+            NumberControl seconds = prayerNumber(content(activity), fadeTime);
+            assertNotNull(seconds);
+            assertEquals(View.GONE, findView(seconds, SeekBar.class::isInstance).getVisibility());
+            seconds.field().setText("٧");
+            ((Switch) findDescribedAction(content(activity), fadeTitle)).setChecked(false);
+            assertNull(prayerNumber(content(activity), fadeTime));
+            assertEquals(0, activity.settings.fadeFor(FAJR));
+            ((Switch) findDescribedAction(content(activity), fadeTitle)).setChecked(true);
+            assertEquals(7, activity.settings.fadeFor(FAJR));
+        }
+    }
+
     @Test
     @Config(qualifiers = "ar-rIQ-w320dp-h720dp-mdpi")
     public void enlargedIqamaControlsStayOnOneScrollableRow() {
@@ -101,7 +142,7 @@ public class PrayerSettingsTest {
             assertNotNull(selection);
             assertSame(toggle.getParent(), offset.getParent());
             assertSame(offset.getParent(), selection.getParent());
-            offset.field().setText("−٥");
+            offset.field().setText("٥");
             assertTrue(selection.performClick());
             String quiet = activity.getString(R.string.preset_sound_silent);
             selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), quiet);
@@ -109,7 +150,7 @@ public class PrayerSettingsTest {
             AppSettings saved = new AppSettings(context);
             assertTrue(saved.iqamaEnabledFor(FAJR));
             assertFalse(saved.iqamaEnabledFor(ASR));
-            assertEquals(-5, saved.iqamaMinutesFor(FAJR));
+            assertEquals(5, saved.iqamaMinutesFor(FAJR));
             assertEquals(AppSettings.IQAMA_NO_SOUND, saved.iqamaSoundFor(FAJR));
         }
     }
@@ -223,37 +264,41 @@ public class PrayerSettingsTest {
     }
 
     @Test public void numericDraftSurvivesActivityRecreation() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.setPrayerQuietMode(FAJR, AppSettings.MuteMode.SILENT);
+        settings.save();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
-            int storedMinutes = new AppSettings(activity).optionFor(FAJR, QUIET_AFTER);
+            int storedMinutes = new AppSettings(activity).quietDurationFor(FAJR);
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, "الفجر");
             assertNull(ShadowAlertDialog.getLatestAlertDialog());
-            NumberControl editor = prayerNumber(content(activity), "إنهاء الصامت");
+            NumberControl editor = prayerNumber(content(activity), "مدة الصامت");
             assertNotNull(editor);
             EditText input = editor.field();
             assertNotNull(input);
             input.setText("٢٧");
             SeekBar slider = (SeekBar) findView(editor, SeekBar.class::isInstance);
-            assertNotNull(slider);
+            assertEquals(View.GONE, slider.getVisibility());
             assertEquals(27, slider.getProgress());
             tapText(editor, "+");
-            assertEquals("+٢٨", input.getText().toString());
+            assertEquals("٢٨", input.getText().toString());
             assertEquals(28, slider.getProgress());
             tapText(editor, "−");
-            assertEquals("+٢٧", input.getText().toString());
+            assertEquals("٢٧", input.getText().toString());
             controller.recreate();
 
             assertNull(ShadowAlertDialog.getLatestAlertDialog());
-            NumberControl restored = prayerNumber(content(controller.get()), "إنهاء الصامت");
+            NumberControl restored = prayerNumber(content(controller.get()), "مدة الصامت");
             EditText draft = restored == null ? null : restored.field();
             assertNotNull(draft);
-            assertEquals("+٢٧", draft.getText().toString());
-            assertEquals(storedMinutes, new AppSettings(controller.get()).optionFor(FAJR, QUIET_AFTER));
+            assertEquals("٢٧", draft.getText().toString());
+            assertEquals(storedMinutes, new AppSettings(controller.get()).quietDurationFor(FAJR));
             assertFixedSave(controller.get());
             tapText(controller.get(), "حفظ");
-            assertEquals(27, new AppSettings(controller.get()).optionFor(FAJR, QUIET_AFTER));
+            assertEquals(27, new AppSettings(controller.get()).quietDurationFor(FAJR));
         }
     }
 
@@ -261,26 +306,27 @@ public class PrayerSettingsTest {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings settings = new AppSettings(context);
         settings.quietAfterMinutes = 15;
+        settings.setPrayerQuietMode(FAJR, AppSettings.MuteMode.SILENT);
         settings.save();
 
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             tapText(activity, "الفجر");
-            NumberControl control = prayerNumber(content(activity), "إنهاء الصامت");
+            NumberControl control = prayerNumber(content(activity), "مدة الصامت");
             assertNotNull(control);
             control.field().requestFocus();
             control.field().setText("١٤");
             control.field().setText("١٤٠٠");
             activity.settings.quietTarawih = true;
             activity.settings.save();
-            assertEquals(15, new AppSettings(activity).optionFor(FAJR, QUIET_AFTER));
+            assertEquals(15, new AppSettings(activity).quietDurationFor(FAJR));
 
-            control = prayerNumber(content(activity), "إنهاء الصامت");
+            control = prayerNumber(content(activity), "مدة الصامت");
             assertNotNull(control);
             control.field().requestFocus();
             control.field().setText("٢٠");
             control.field().clearFocus();
-            assertEquals(20, new AppSettings(activity).optionFor(FAJR, QUIET_AFTER));
+            assertEquals(20, new AppSettings(activity).quietDurationFor(FAJR));
         }
     }
 
@@ -297,7 +343,7 @@ public class PrayerSettingsTest {
             assertNull(ShadowAlertDialog.getLatestAlertDialog());
             assertNull(findText(content(activity), "صلوات اليوم"));
             assertNoVisibleSave(activity);
-            assertNotNull(findAction(content(activity), "صوت الأذان"));
+            assertNotNull(findDescribedAction(content(activity), "صوت الأذان ·"));
             assertTrue(prayerNumber(content(activity), "مستوى صوت الأذان").field().isEnabled());
             assertNull(prayerNumber(content(activity), activity.getString(R.string.iqama_setting_minutes)));
             View quiet = findView(content(activity), view -> view.getContentDescription() != null
@@ -305,28 +351,28 @@ public class PrayerSettingsTest {
             assertNotNull(quiet);
             assertTrue(quiet.isEnabled());
             assertNotNull(prayerNumber(content(activity), "بدء الصامت"));
-            assertNotNull(prayerNumber(content(activity), "إنهاء الصامت"));
+            assertNotNull(prayerNumber(content(activity), "مدة الصامت"));
             assertEquals(activity.time(originalAdhan), centeredAdhanTime(activity));
 
             View plus = findAction(content(activity), "+");
             View minus = findAction(content(activity), "−");
             assertNotNull(plus);
             assertNotNull(minus);
-            assertTrue(plus.performClick());
-            assertSame(plus, findAction(content(activity), "+"));
+            assertTrue(minus.performClick());
+            assertSame(minus, findAction(content(activity), "−"));
             assertInlineSave(activity);
             assertEquals(activity.time(originalAdhan.plusMinutes(1)), centeredAdhanTime(activity));
-            assertTrue(plus.performClick());
-            assertFalse(plus.isEnabled());
-            assertTrue(minus.isEnabled());
+            assertTrue(minus.performClick());
+            assertFalse(minus.isEnabled());
+            assertTrue(plus.isEnabled());
             assertEquals(AppSettings.MAX_PRAYER_OFFSET - 2, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
 
             controller.recreate();
             activity = controller.get();
-            assertNotNull(findAction(content(activity), "صوت الأذان"));
+            assertNotNull(findDescribedAction(content(activity), "صوت الأذان ·"));
             assertTrue(prayerNumber(content(activity), "مستوى صوت الأذان").field().isEnabled());
-            assertFalse(findText(content(activity), "+").isEnabled());
+            assertFalse(findText(content(activity), "−").isEnabled());
             assertInlineSave(activity);
             assertEquals(activity.time(originalAdhan.plusMinutes(2)), centeredAdhanTime(activity));
             assertEquals(AppSettings.MAX_PRAYER_OFFSET - 2, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
@@ -338,8 +384,8 @@ public class PrayerSettingsTest {
             assertNotNull(findText(content(activity), "صلوات اليوم"));
             assertFalse(activity.isFinishing());
             tapText(activity, "الفجر");
-            tapText(activity, "−");
-            assertFalse(findText(content(activity), "−").isEnabled());
+            tapText(activity, "+");
+            assertFalse(findText(content(activity), "+").isEnabled());
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
             tapText(activity, "حفظ");
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
@@ -390,7 +436,7 @@ public class PrayerSettingsTest {
             MainActivity activity = controller.get();
             tapText(activity, "العصر");
             tapText(activity, "+");
-            View adhan = findAction(content(activity), "الأذان عند دخول الوقت");
+            View adhan = findDescribedAction(content(activity), "الأذان عند دخول الوقت");
             assertTrue(adhan instanceof android.widget.Switch);
             adhan.performClick();
             assertNull(ShadowAlertDialog.getLatestAlertDialog());
@@ -399,12 +445,12 @@ public class PrayerSettingsTest {
             assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertInlineSave(activity);
             tapText(activity, "حفظ");
-            assertEquals(1, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            assertEquals(-1, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertNoVisibleSave(activity);
         }
     }
 
-    @Test public void quietValuesStayVisibleAndCanBeCustomizedInlineWhileOff() {
+    @Test public void quietValuesStayVisibleButAreGreyUntilTheModeIsEnabled() {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings settings = new AppSettings(context);
         settings.quietEnabled = false;
@@ -416,9 +462,11 @@ public class PrayerSettingsTest {
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, "الفجر");
             NumberControl before = prayerNumber(content(activity), "بدء الصامت");
-            NumberControl after = prayerNumber(content(activity), "إنهاء الصامت");
+            NumberControl after = prayerNumber(content(activity), "مدة الصامت");
             assertNotNull(before);
             assertNotNull(after);
+            assertFalse(before.field().isEnabled());
+            assertFalse(after.field().isEnabled());
             View mode = findView(content(activity), view -> view.isClickable() && view.getContentDescription() != null
                     && view.getContentDescription().toString().startsWith("الصامت التلقائي ·"));
             assertNotNull(mode);
@@ -432,19 +480,15 @@ public class PrayerSettingsTest {
                     && view.getContentDescription().toString().startsWith("الصامت التلقائي ·"));
             assertNotNull(mode);
             assertEquals(AppSettings.MuteMode.SILENT, activity.settings.effectiveQuietMode(FAJR));
-            assertTrue(mode.performClick());
-            assertEquals(AppSettings.MuteMode.OFF, activity.settings.effectiveQuietMode(FAJR));
-
-            after = prayerNumber(content(activity), "إنهاء الصامت");
-            assertNotNull(after);
+            after = prayerNumber(content(activity), "مدة الصامت");
+            assertTrue(after.field().isEnabled());
+            assertTrue(after.getAlpha() > .5f);
             after.field().setText("١٨");
-            assertEquals(Integer.valueOf(18), activity.settings.prayerOverride(FAJR, AppSettings.PrayerOption.QUIET_AFTER));
-            assertNull(findAction(content(activity), "استخدام الإعداد العام"));
-            assertNull(new AppSettings(activity).prayerOverride(FAJR, QUIET_AFTER));
-            assertFalse(activity.settings.quietFor(FAJR));
+            assertEquals(18, activity.settings.quietDurationFor(FAJR));
+            assertEquals(15, new AppSettings(activity).quietDurationFor(FAJR));
             tapText(activity, activity.getString(R.string.settings_save));
-            assertEquals(Integer.valueOf(18), new AppSettings(activity).prayerOverride(FAJR, QUIET_AFTER));
-            assertEquals(15, new AppSettings(activity).optionFor(ASR, QUIET_AFTER));
+            assertEquals(18, new AppSettings(activity).quietDurationFor(FAJR));
+            assertEquals(15, new AppSettings(activity).quietDurationFor(ASR));
         }
     }
 
@@ -537,7 +581,7 @@ public class PrayerSettingsTest {
             tapText(activity, "+");
             tapText(activity, "حفظ");
             AppSettings afterPrayerEdit = new AppSettings(activity);
-            assertEquals(1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
+            assertEquals(-1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
             assertEquals("مدينة محفوظة من جلسة أخرى", afterPrayerEdit.city);
         }
     }
@@ -702,7 +746,7 @@ public class PrayerSettingsTest {
             assertFixedSave(activity);
             tapText(activity, "حفظ");
             assertNoVisibleSave(activity);
-            assertEquals(1, new AppSettings(activity).prayerOffset(FAJR));
+            assertEquals(-1, new AppSettings(activity).prayerOffset(FAJR));
         }
     }
 
@@ -830,7 +874,7 @@ public class PrayerSettingsTest {
             assertFalse(backups.dirty());
             tapText(activity, activity.getString(R.string.settings_save));
             idle();
-            assertEquals(originalOffset + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+            assertEquals(originalOffset - 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
             assertTrue(backups.dirty());
 
             activity.openTab(3);
@@ -847,43 +891,14 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void discardingVoiceRemovalLeavesTheSavedRecordingAndItsFile() throws Exception {
-        Context context = RuntimeEnvironment.getApplication();
-        File folder = new File(context.getFilesDir(), "prayer_voices");
-        Files.createDirectories(folder.toPath());
-        File recording = new File(folder, VoiceDownloads.Source.ISAAC.file);
-        Files.write(recording.toPath(), new byte[]{1, 2, 3});
-        String path = Uri.fromFile(recording).toString();
-        String name = "تسجيل للاختبار";
-        AppSettings settings = new AppSettings(context);
-        settings.voices.put(path, name);
-        settings.adhanUri = path;
-        settings.save();
-
+    @Test public void audioLibraryOpensDirectlyFromSettings() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(3);
-            tapText(activity, "إعدادات الصلوات");
-            tapText(activity, "الفجر");
-            tapText(activity, "صوت الأذان");
-            tapText(activity, activity.getString(R.string.prayer_sound_manage));
-            tapText(activity, "التسجيلات المحفوظة");
-            tapText(activity, "إزالة");
-            tapText(activity, activity.getString(R.string.prayer_remove_recording));
-            assertNull(ShadowAlertDialog.getLatestAlertDialog());
-            idle();
-            assertFalse(activity.settings.voices.containsKey(path));
-            assertTrue(recording.isFile());
-
-            activity.onBackPressed();
-            AlertDialog discard = ShadowAlertDialog.getLatestAlertDialog();
-            tapText(discard.getWindow().getDecorView(), "تجاهل التغييرات");
-            idle();
-            assertEquals(path, new AppSettings(context).adhanUri);
-            assertEquals(name, activity.settings.voices.get(path));
-            assertTrue(recording.isFile());
-        } finally {
-            Files.deleteIfExists(recording.toPath());
+            tapText(activity, activity.getString(R.string.sound_library_title));
+            var result = Shadows.shadowOf(activity).getNextStartedActivityForResult();
+            assertEquals(MainActivity.SOUND_LIBRARY, result.requestCode);
+            assertEquals(SoundLibraryActivity.class.getName(), result.intent.getComponent().getClassName());
         }
     }
 
@@ -901,17 +916,19 @@ public class PrayerSettingsTest {
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, "العصر");
-            tapText(activity, "صوت الأذان");
+            findDescribedAction(content(activity), "صوت الأذان ·").performClick();
             String builtIn = activity.getString(R.string.prayer_sound_bundled);
-            assertNotNull(findAction(content(activity), builtIn));
-            tapText(activity, activity.getString(R.string.prayer_sound_from_phone));
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(),
+                    activity.getString(R.string.prayer_sound_from_phone));
             var picker = Shadows.shadowOf(activity).getNextStartedActivityForResult();
             assertEquals(MainActivity.AUDIO, picker.requestCode);
             assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.intent.getAction());
             assertEquals("audio/*", picker.intent.getType());
             activity.onActivityResult(MainActivity.AUDIO, Activity.RESULT_CANCELED, null);
             assertTrue(activity.settings.voices.isEmpty());
-            tapText(activity, activity.getString(R.string.prayer_sound_from_phone));
+            findDescribedAction(content(activity), "صوت الأذان ·").performClick();
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(),
+                    activity.getString(R.string.prayer_sound_from_phone));
             controller.recreate();
             activity = controller.get();
             activity.onActivityResult(MainActivity.AUDIO, Activity.RESULT_OK, new Intent().setData(audio)
@@ -923,21 +940,25 @@ public class PrayerSettingsTest {
             assertEquals(audio.toString(), activity.settings.adhanUriFor(ASR));
             assertEquals("", activity.settings.adhanUriFor(FAJR));
             assertEquals(AppSettings.Tone.TAKBIR, new AppSettings(activity).selectedToneFor(ASR));
-            assertNotNull(findAction(content(activity), AudioNameProvider.NAME));
-            assertNotNull(findAction(content(activity), builtIn));
+            assertNotNull(findDescribedAction(content(activity), "صوت الأذان · " + AudioNameProvider.NAME));
             tapText(activity, "حفظ");
             assertEquals(audio.toString(), new AppSettings(activity).adhanUriFor(ASR));
 
-            tapText(activity, builtIn);
+            findDescribedAction(content(activity), "صوت الأذان ·").performClick();
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), builtIn);
             assertEquals("", activity.settings.adhanUriFor(ASR));
-            tapText(activity, AudioNameProvider.NAME);
+            findDescribedAction(content(activity), "صوت الأذان ·").performClick();
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), AudioNameProvider.NAME);
             assertEquals(audio.toString(), activity.settings.adhanUriFor(ASR));
             assertNull(findText(content(activity), "الإعدادات العامة"));
-            tapText(activity, builtIn);
+            findDescribedAction(content(activity), "صوت الأذان ·").performClick();
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), builtIn);
             assertEquals("", activity.settings.adhanUriFor(ASR));
 
             Uri discarded = Uri.parse("content://" + authority + "/discarded");
-            tapText(activity, activity.getString(R.string.prayer_sound_from_phone));
+            findDescribedAction(content(activity), "صوت الأذان ·").performClick();
+            selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(),
+                    activity.getString(R.string.prayer_sound_from_phone));
             activity.onActivityResult(MainActivity.AUDIO, Activity.RESULT_OK, new Intent().setData(discarded)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             assertTrue(activity.settings.voices.containsKey(discarded.toString()));
@@ -1008,7 +1029,7 @@ public class PrayerSettingsTest {
             tapSelectedSettingsTab(activity);
             tapText(activity, "الإشعارات");
             assertUnavailableSetting(activity, "صلاة الجمعة");
-            assertPrayerNumberDisabled(activity, "إنهاء صامت التراويح");
+            assertPrayerNumberDisabled(activity, "مدة صامت التراويح");
             tapSelectedSettingsTab(activity);
             tapText(activity, "الموقع والحساب");
             assertUnavailableSetting(activity, "طريقة حساب المواقيت");
@@ -1284,6 +1305,11 @@ public class PrayerSettingsTest {
             }
         }
         return null;
+    }
+
+    private static View findDescribedAction(View view, String prefix) {
+        return findView(view, item -> item.isClickable() && item.getContentDescription() != null
+                && item.getContentDescription().toString().startsWith(prefix));
     }
 
     private static NumberControl prayerNumber(View root, String label) {

@@ -443,7 +443,7 @@ public final class NotificationReliabilityTest {
             tapRow(content, "الفجر");
             content = activity.findViewById(android.R.id.content);
             assertNotNull(label(content, "بدء الصامت"));
-            assertNotNull(label(content, "إنهاء الصامت"));
+            assertNotNull(label(content, "مدة الصامت"));
             assertNull(label(content, "صامت الصلوات اليومية"));
 
             tapRow(content, activity.getString(R.string.prayer_back_directory));

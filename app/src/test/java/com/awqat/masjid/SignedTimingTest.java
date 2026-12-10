@@ -4,6 +4,7 @@ import static com.awqat.masjid.AppSettings.PrayerOption.EARLY_MINUTES;
 import static com.awqat.masjid.AppSettings.PrayerOption.IQAMA_MINUTES;
 import static com.awqat.masjid.AppSettings.PrayerOption.QUIET_AFTER;
 import static com.awqat.masjid.AppSettings.PrayerOption.QUIET_BEFORE;
+import static com.awqat.masjid.PrayerEngine.Prayer.ASR;
 import static com.awqat.masjid.PrayerEngine.Prayer.DHUHR;
 import static com.awqat.masjid.PrayerEngine.Prayer.FAJR;
 import static com.awqat.masjid.PrayerEngine.Prayer.ISHA;
@@ -12,6 +13,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.AlarmManager;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
@@ -22,10 +25,12 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
@@ -136,6 +141,122 @@ public final class SignedTimingTest {
         number.field().setText("-8");
         assertEquals(context.getString(R.string.relative_before_adhan, DisplayFormat.digits(8)),
                 number.field().getStateDescription());
+    }
+
+    @Test public void quietDurationPreservesLegacyTimelineAndMovesWithSignedStart() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var stored = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        stored.edit().putBoolean("customPrayerSettings", true).putBoolean("quietFriday", true)
+                .putInt("profile_FAJR_QUIET_ENABLED", 1).putInt("profile_FAJR_QUIET_BEFORE", 12)
+                .putInt("profile_FAJR_QUIET_AFTER", 25).putInt(AppSettings.FRIDAY_QUIET_START_KEY, 10)
+                .putInt(AppSettings.FRIDAY_QUIET_END_KEY, 30)
+                .putInt("tarawihQuietBeforeMinutes", -10).putInt("tarawihDurationMinutes", 10).apply();
+        AppSettings settings = new AppSettings(context);
+        assertEquals(12, settings.quietLeadFor(FAJR));
+        assertEquals(37, settings.quietDurationFor(FAJR));
+        assertEquals(-10, settings.fridayQuietLead());
+        assertEquals(20, settings.fridayQuietDuration());
+        assertEquals(0, settings.tarawihQuietDuration());
+
+        LocalDate friday = LocalDate.of(2026, 12, 11);
+        ZonedDateTime fajr = settings.prayerTimes(friday).get(FAJR);
+        AlertScheduler.Plan legacy = AlertScheduler.plan(settings, friday, false, false, false);
+        assertFalse(legacy.isQuietAt(epoch(fajr.minusMinutes(13))));
+        assertTrue(legacy.isQuietAt(epoch(fajr.minusMinutes(12))));
+        assertFalse(legacy.isQuietAt(epoch(fajr.plusMinutes(25))));
+
+        settings.setQuietLead(FAJR, -5);
+        settings.setFridayQuietLead(7);
+        settings.setTarawihQuietLead(15);
+        settings.setTarawihQuietDuration(40);
+        settings.save();
+        BackupData backup = BackupData.decode(BackupData.capture(context).encode());
+        stored.edit().clear().apply();
+        backup.restore(context);
+        AppSettings restored = new AppSettings(context);
+        assertEquals(-5, restored.quietLeadFor(FAJR));
+        assertEquals(37, restored.quietDurationFor(FAJR));
+        assertEquals(7, restored.fridayQuietLead());
+        assertEquals(20, restored.fridayQuietDuration());
+        assertEquals(15, restored.tarawihQuietLead());
+        assertEquals(40, restored.tarawihQuietDuration());
+        AlertScheduler.Plan moved = AlertScheduler.plan(restored, friday, false, false, false);
+        assertFalse(moved.isQuietAt(epoch(fajr.plusMinutes(4))));
+        assertTrue(moved.isQuietAt(epoch(fajr.plusMinutes(5))));
+        assertTrue(moved.isQuietAt(epoch(fajr.plusMinutes(41))));
+        assertFalse(moved.isQuietAt(epoch(fajr.plusMinutes(42))));
+    }
+
+    @Test public void fadeControlsRetainLegacyNonzeroDurationWhenDisabledAndRestore() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var stored = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        stored.edit().putInt("fadeSeconds", 0).putBoolean("customPrayerSettings", true)
+                .putInt("profile_FAJR_FADE", 17).apply();
+        AppSettings settings = new AppSettings(context);
+        assertEquals(17, settings.fadeFor(FAJR));
+        assertFalse(settings.fadeEnabledFor(ASR));
+        settings.setFadeEnabled(FAJR, false);
+        settings.setFadeDuration(ASR, 21);
+        settings.save();
+        BackupData backup = BackupData.decode(BackupData.capture(context).encode());
+        stored.edit().clear().apply();
+        backup.restore(context);
+        AppSettings restored = new AppSettings(context);
+        assertEquals(0, restored.fadeFor(FAJR));
+        assertEquals(17, restored.fadeDurationFor(FAJR));
+        assertFalse(restored.fadeEnabledFor(ASR));
+        restored.setFadeEnabled(FAJR, true);
+        restored.setFadeEnabled(ASR, true);
+        assertEquals(17, restored.fadeFor(FAJR));
+        assertEquals(21, restored.fadeFor(ASR));
+    }
+
+    @Test public void earlySoundUsesPrayerProfileAndBackupRemapsOnlyRecordings() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.otherNotifications = true;
+        settings.earlyEnabled = true;
+        settings.selectEarlySound(FAJR, AppSettings.EARLY_NO_SOUND);
+        String recording = "content://example/short-recording";
+        settings.voices.put(recording, "Early voice");
+        settings.selectEarlySound(ASR, recording);
+        settings.save();
+        BackupData backup = BackupData.decode(BackupData.capture(context).encode());
+        backup.remapAudio(path -> {
+            assertEquals(recording, path);
+            return "file:///backup_audio/early.ogg";
+        });
+        backup.restore(context);
+        AppSettings restored = new AppSettings(context);
+        assertEquals(AppSettings.EARLY_NO_SOUND, restored.earlySoundFor(FAJR));
+        assertEquals("file:///backup_audio/early.ogg", restored.earlySoundFor(ASR));
+        assertEquals("", restored.earlySoundFor(DHUHR));
+
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        LocalDate date = LocalDate.of(2026, 12, 11);
+        ZonedDateTime early = restored.prayerTimes(date).get(FAJR).plusMinutes(restored.earlyOffsetFor(FAJR));
+        long time = epoch(early);
+        deliverAt(context, time);
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        var notice = Arrays.stream(notifications.getActiveNotifications())
+                .filter(item -> (date + "/FAJR/early").equals(item.getTag())).findFirst().orElseThrow();
+        assertEquals(AlertScheduler.QUIET_CHANNEL, notice.getNotification().getChannelId());
+
+        ZonedDateTime asrEarly = restored.prayerTimes(date).get(ASR).plusMinutes(restored.earlyOffsetFor(ASR));
+        deliverAt(context, epoch(asrEarly));
+        var playback = Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService();
+        assertNotNull(playback);
+        assertEquals(date + "/ASR/early", playback.getStringExtra("key"));
+        assertEquals("file:///backup_audio/early.ogg", playback.getStringExtra("customSound"));
+        assertTrue(playback.getBooleanExtra("earlyClip", false));
+    }
+
+    private static void deliverAt(Context context, long time) {
+        AlertScheduler.reschedule(context, false, time - 10_000L);
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        var pending = Shadows.shadowOf(alarms).getScheduledAlarms().stream()
+                .filter(alarm -> alarm.triggerAtTime == time).findFirst().orElseThrow();
+        AlertScheduler.deliver(context, Shadows.shadowOf(pending.operation).getSavedIntent(), time);
     }
 
     private static void measure(View view, int width) {

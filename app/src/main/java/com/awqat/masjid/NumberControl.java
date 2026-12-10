@@ -32,6 +32,8 @@ final class NumberControl extends LinearLayout {
     private IntConsumer commitListener;
     private boolean tracking;
     private boolean compactTrack;
+    private boolean stepper;
+    private boolean positiveBefore;
     private TextView relativeHint;
     private int beforeLabel;
     private int atLabel;
@@ -51,6 +53,7 @@ final class NumberControl extends LinearLayout {
         setOrientation(VERTICAL);
 
         LinearLayout controls = ui.row();
+        controls.setGravity(Gravity.CENTER);
         controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         addView(controls, new LayoutParams(MATCH, WRAP));
 
@@ -81,11 +84,13 @@ final class NumberControl extends LinearLayout {
         });
 
         int target = ui.dp(TOUCH_TARGET_DP);
-        minus = ui.button("−", false, () -> step(-1));
+        minus = ui.quietButton("−", () -> step(-1));
         minus.setTextSize(20);
+        minus.setPadding(0, 0, 0, 0);
         minus.setContentDescription(context.getString(R.string.number_control_decrease));
-        plus = ui.button("+", false, () -> step(1));
+        plus = ui.quietButton("+", () -> step(1));
         plus.setTextSize(20);
+        plus.setPadding(0, 0, 0, 0);
         plus.setContentDescription(context.getString(R.string.number_control_increase));
 
         slider = new SeekBar(context);
@@ -141,12 +146,29 @@ final class NumberControl extends LinearLayout {
         return labeledControl(ui, label, relativeHint);
     }
 
+    void usePositiveBefore() {
+        positiveBefore = true;
+    }
+
+    void useStepper() {
+        stepper = true;
+        slider.setVisibility(GONE);
+    }
+
+    void useCompactButtons() {
+        minus.getLayoutParams().width = dp(32);
+        plus.getLayoutParams().width = dp(32);
+        int digits = Math.max(format(minimum).length(), format(maximum).length());
+        field.getLayoutParams().width = Math.max(dp(40),
+                (int) Math.ceil(dp(5 + digits * 9) * Math.max(1f, getResources().getConfiguration().fontScale)));
+        requestLayout();
+    }
+
     void setRelativeAccessibility(int before, int at, int after) {
         beforeLabel = before;
         atLabel = at;
         afterLabel = after;
-        setBoundLabels(getContext().getString(before, DisplayFormat.digits(Math.abs(minimum))),
-                getContext().getString(after, DisplayFormat.digits(Math.abs(maximum))));
+        setBoundLabels(relativeLabel(minimum), relativeLabel(maximum));
         refreshRelativeHint(value());
     }
 
@@ -159,11 +181,12 @@ final class NumberControl extends LinearLayout {
     }
 
     int minimumWidthWithCompactTrack() {
-        return minus.getLayoutParams().width + field.getLayoutParams().width + plus.getLayoutParams().width + dp(32);
+        return minus.getLayoutParams().width + field.getLayoutParams().width + plus.getLayoutParams().width
+                + (stepper ? 0 : dp(32));
     }
 
     @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (compactTrack) {
+        if (compactTrack && !stepper) {
             int fixedWidth = minus.getLayoutParams().width + field.getLayoutParams().width + plus.getLayoutParams().width;
             int available = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight() - fixedWidth;
             boolean show = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || available >= dp(32);
@@ -215,7 +238,7 @@ final class NumberControl extends LinearLayout {
         if (!enabled) field.clearFocus();
         field.setEnabled(enabled);
         slider.setEnabled(enabled);
-        setAlpha(enabled ? 1f : .55f);
+        setAlpha(enabled ? 1f : .40f);
         updateButtons();
     }
 
@@ -283,8 +306,7 @@ final class NumberControl extends LinearLayout {
 
     private void refreshRelativeHint(Integer value) {
         if (beforeLabel == 0) return;
-        String hint = value == null ? null : getContext().getString(value < 0 ? beforeLabel : value > 0 ? afterLabel : atLabel,
-                DisplayFormat.digits(Math.abs(value)));
+        String hint = value == null ? null : relativeLabel(value);
         if (relativeHint != null) {
             relativeHint.setVisibility(hint == null ? INVISIBLE : VISIBLE);
             if (hint != null) relativeHint.setText(hint);
@@ -293,6 +315,12 @@ final class NumberControl extends LinearLayout {
             field.setStateDescription(hint);
             if (hint != null) slider.setStateDescription(hint);
         }
+    }
+
+    private String relativeLabel(int value) {
+        int chronological = positiveBefore ? -value : value;
+        return getContext().getString(chronological < 0 ? beforeLabel : chronological > 0 ? afterLabel : atLabel,
+                DisplayFormat.digits(Math.abs(value)));
     }
 
     private String format(int value) {

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compact_normal">Normal</string>
+    <string name="compact_quiet_duration">Mute length</string>
+    <string name="compact_fade">Fade in</string>
+    <string name="compact_fade_time">Fade-in seconds</string>
+    <string name="compact_fade_caption">Fade in (s)</string>
+    <string name="compact_early_time">Early alert minutes from adhan</string>
+    <string name="compact_early_sound">Early alert sound</string>
+    <string name="compact_friday_duration">Friday mute length</string>
+    <string name="compact_tarawih_duration">Tarawih mute length</string>
+    <string name="compact_before_schedule">%1$s min earlier</string>
+    <string name="compact_at_schedule">No adjustment</string>
+    <string name="compact_after_schedule">%1$s min later</string>
+</resources>

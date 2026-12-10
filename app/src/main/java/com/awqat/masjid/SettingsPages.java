@@ -32,7 +32,6 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
@@ -44,7 +43,6 @@ import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.lang.ref.WeakReference;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -71,23 +69,14 @@ final class SettingsPages {
     private final PrayerLocation location;
     private boolean locationPermissionPending;
     private View quietHeading;
-    private int soundSelection;
     private final List<AlertDialog> openDialogs = new ArrayList<>();
     private enum Section { PRAYERS, NOTIFICATIONS, LOCATION, CALENDAR, APPEARANCE, BACKUP, ABOUT }
     private Section section;
     private Bundle draftBaseline;
     private boolean draftDirty;
-    private final ArrayList<String> draftVoiceRemovals = new ArrayList<>();
     private final ArrayList<String> draftVoiceGrants = new ArrayList<>();
     private Prayer prayerPage;
     private boolean prayerDirectoryFromNotifications;
-    private enum PrayerGroup { ADHAN, ALERTS }
-    private final java.util.EnumSet<PrayerGroup> prayerGroups = java.util.EnumSet.noneOf(PrayerGroup.class);
-    private enum VoiceList { MANAGE, SAVED, DOWNLOAD }
-    private String inlinePrayerOption;
-    private VoiceList voiceList;
-    private String voiceToRemove;
-    private View inlinePrayerStart;
     private final Map<String, NumberControl> prayerNumberControls = new HashMap<>();
     private final Map<String, String[]> restoredPrayerNumberDrafts = new HashMap<>();
     private Integer directPrayerOffset;
@@ -98,7 +87,6 @@ final class SettingsPages {
     private String[] restoredValues;
     private Prayer pendingRecording;
     private boolean recordingPending;
-    private TextView dailyQuietHint;
 
     SettingsPages(MainActivity activity) {
         this.activity = activity;
@@ -111,12 +99,7 @@ final class SettingsPages {
     void saveState(Bundle state) {
         state.putBoolean("prayerDirectoryFromNotifications", prayerDirectoryFromNotifications);
         if (directPrayerOffset != null) state.putInt("directPrayerOffset", directPrayerOffset);
-        ArrayList<String> groups = new ArrayList<>();
-        for (PrayerGroup group : prayerGroups) groups.add(group.name());
-        state.putStringArrayList("prayerGroups", groups);
-        state.putString("inlinePrayerOption", inlinePrayerOption);
         if (!draftVoiceGrants.isEmpty()) state.putStringArrayList("draftVoiceGrants", new ArrayList<>(draftVoiceGrants));
-        if (voiceList != null) state.putString("prayerVoiceList", voiceList.name());
         Bundle prayerNumbers = new Bundle();
         for (Map.Entry<String, NumberControl> entry : prayerNumberControls.entrySet()) {
             NumberControl control = entry.getValue();
@@ -137,7 +120,6 @@ final class SettingsPages {
             }
             state.putBundle("settingsBaseline", original);
             state.putBundle("settingsDraft", changes);
-            state.putStringArrayList("settingsDraftVoiceRemovals", new ArrayList<>(draftVoiceRemovals));
         }
         if (prayerPage != null) state.putString("settingsPrayerPage", prayerPage.name());
         if (pendingRecording != null) state.putString("settingsPendingRecording", pendingRecording.name());
@@ -151,17 +133,11 @@ final class SettingsPages {
     void restoreState(Bundle state) {
         prayerDirectoryFromNotifications = state.getBoolean("prayerDirectoryFromNotifications");
         if (state.containsKey("directPrayerOffset")) directPrayerOffset = state.getInt("directPrayerOffset");
-        ArrayList<String> groups = state.getStringArrayList("prayerGroups");
-        if (groups != null) for (PrayerGroup group : PrayerGroup.values()) {
-            if (groups.contains(group.name())) prayerGroups.add(group);
-        }
-        inlinePrayerOption = state.getString("inlinePrayerOption");
         Bundle prayerNumbers = state.getBundle("settingsPrayerNumberDrafts");
         if (prayerNumbers != null) for (String key : prayerNumbers.keySet()) {
             String[] values = prayerNumbers.getStringArray(key);
             if (values != null) restoredPrayerNumberDrafts.put(key, values);
         }
-        voiceList = AppSettings.readEnum(VoiceList.class, state.getString("prayerVoiceList", ""), null);
         locationPermissionPending = state.getBoolean("settingsLocationPermissionPending");
         String savedSection = state.getString("settingsSection");
         if (savedSection != null) section = AppSettings.readEnum(Section.class, savedSection, null);
@@ -178,8 +154,6 @@ final class SettingsPages {
             settings.restoreSnapshot(restored);
             draftBaseline.putAll(baseline);
             draftDirty = true;
-            ArrayList<String> removals = state.getStringArrayList("settingsDraftVoiceRemovals");
-            if (removals != null) draftVoiceRemovals.addAll(removals);
         }
         pendingRecording = readPrayer(state.getString("settingsPendingRecording", "all"));
         ArrayList<String> voiceGrants = state.getStringArrayList("draftVoiceGrants");
@@ -266,14 +240,14 @@ final class SettingsPages {
         LinearLayout prayer = settingsGroup(page, R.string.settings_group_prayer_calendar);
         directoryLink(prayer, Section.PRAYERS, R.string.settings_entry_prayers);
         directoryLink(prayer, Section.NOTIFICATIONS, R.string.settings_entry_notifications);
+        navigation(prayer, activity.getString(R.string.sound_library_title), "",
+                () -> activity.startActivityForResult(new Intent(activity, SoundLibraryActivity.class),
+                        MainActivity.SOUND_LIBRARY));
         directoryLink(prayer, Section.LOCATION, R.string.settings_entry_location);
         directoryLink(prayer, Section.CALENDAR, R.string.settings_entry_calendar);
         ui.gap(page, 18);
         LinearLayout preferences = settingsGroup(page, R.string.settings_group_preferences_data);
         directoryLink(preferences, Section.APPEARANCE, R.string.settings_entry_appearance);
-        navigation(preferences, activity.getString(R.string.sound_library_title),
-                activity.getString(R.string.sound_library_summary), () -> activity.startActivityForResult(
-                        new Intent(activity, SoundLibraryActivity.class), MainActivity.SOUND_LIBRARY));
         navigation(preferences, activity.getString(R.string.widget_settings_entry_title),
                 activity.getString(R.string.widget_settings_entry_summary),
                 () -> activity.startActivity(new Intent(activity, WidgetSettingsActivity.class)));
@@ -456,23 +430,6 @@ final class SettingsPages {
         renderNotificationPermissions(permissions);
     }
 
-    private void disclosureRow(LinearLayout card, String title, String detail, boolean expanded, Runnable toggle) {
-        LinearLayout row = (LinearLayout) settingsRow(card, title, detail, "", null);
-        ImageView chevron = new ImageView(activity);
-        chevron.setImageResource(R.drawable.ic_chevron_down);
-        chevron.setColorFilter(expanded ? ACCENT : SUB);
-        chevron.setRotation(expanded ? 180 : 0);
-        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(chevron, new LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)));
-        row.setContentDescription(detail.isEmpty() ? title : title + ". " + detail);
-        row.getChildAt(0).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        if (Build.VERSION.SDK_INT >= 30) {
-            row.setStateDescription(activity.getString(expanded
-                    ? R.string.settings_panel_expanded : R.string.settings_panel_collapsed));
-        }
-        ui.action(row, expanded ? SOFT : Color.TRANSPARENT, CONTROL_RADIUS_DP, toggle);
-    }
-
     private void renderNotificationPermissions(LinearLayout notifications) {
         option(notifications, tr("إشعارات Android"), activity.notificationsAllowed() ? tr("مسموح") : tr("مطلوب لإظهار التنبيهات"),
                 activity::requestNotifications);
@@ -518,20 +475,21 @@ final class SettingsPages {
             prayerOptionRow(quiet, tr("موعد صامت الجمعة"), activity.clockTime(settings.fridayHour, settings.fridayMinute),
                     locked ? null : this::fixedFridayTime);
         }
-        TextView fridayHint = quietRangeHint();
-        fridayDurationRow(quiet, true, fridayHint);
-        fridayDurationRow(quiet, false, fridayHint);
-        showQuietRangeHint(fridayHint, settings.quietFriday, settings.fridayQuietOffset(true), settings.fridayQuietOffset(false));
-        addRow(quiet, fridayHint);
+        relativeNumberSetting(quiet, R.string.timing_friday_quiet_start, -settings.fridayQuietLead(),
+                AppSettings.MAX_QUIET_OFFSET, !locked && settings.quietFriday, R.string.relative_before_friday,
+                R.string.relative_at_friday, R.string.relative_after_friday, value -> settings.setFridayQuietLead(-value));
+        durationSetting(quiet, R.string.compact_friday_duration, settings.fridayQuietDuration(),
+                !locked && settings.quietFriday, settings::setFridayQuietDuration);
+
         quietToggle(quiet, tr("التراويح في رمضان"), settings.quietTarawih, flag -> settings.quietTarawih = flag);
         relativeNumberSetting(quiet, R.string.timing_tarawih_start, settings.tarawihStartOffset(),
-                AppSettings.MAX_ALERT_OFFSET, !locked, R.string.relative_before_isha,
+                AppSettings.MAX_ALERT_OFFSET, !locked && settings.quietTarawih, R.string.relative_before_isha,
                 R.string.relative_at_isha, R.string.relative_after_isha, value -> settings.tarawihDelayMinutes = value);
-        TextView tarawihHint = quietRangeHint();
-        tarawihDurationRow(quiet, true, tarawihHint);
-        tarawihDurationRow(quiet, false, tarawihHint);
-        showQuietRangeHint(tarawihHint, settings.quietTarawih, settings.tarawihQuietOffset(true), settings.tarawihQuietOffset(false));
-        addRow(quiet, tarawihHint);
+        relativeNumberSetting(quiet, R.string.timing_tarawih_quiet_start, -settings.tarawihQuietLead(),
+                AppSettings.MAX_QUIET_OFFSET, !locked && settings.quietTarawih, R.string.relative_before_tarawih,
+                R.string.relative_at_tarawih, R.string.relative_after_tarawih, value -> settings.setTarawihQuietLead(-value));
+        durationSetting(quiet, R.string.compact_tarawih_duration, settings.tarawihQuietDuration(),
+                !locked && settings.quietTarawih, settings::setTarawihQuietDuration);
     }
 
     private void quietSoundOption(LinearLayout parent, boolean starting) {
@@ -579,10 +537,16 @@ final class SettingsPages {
     }
 
     private void quietToggle(LinearLayout card, String label, boolean state, Consumer<Boolean> set) {
-        if (settings.prayersLocked()) prayerOptionRow(card, label, enabledLabel(state), null);
-        else toggle(card, label, state, value -> {
-            if (!settings.prayersLocked()) set.accept(value);
+        Switch control = settingsSwitch(label, state);
+        boolean edit = !settings.prayersLocked();
+        control.setEnabled(edit);
+        control.setAlpha(edit ? 1f : .40f);
+        if (edit) control.setOnCheckedChangeListener((view, value) -> {
+            if (settings.prayersLocked()) return;
+            set.accept(value);
+            activity.changed();
         });
+        addRow(card, control);
     }
 
     void openNotificationSettings(Runnable afterOpen) {
@@ -669,10 +633,6 @@ final class SettingsPages {
         if (!canSaveSection()) return;
         settings.saveChanges(draftBaseline);
         settings.reload();
-        for (String path : draftVoiceRemovals) {
-            if (!usesVoice(path)) removeVoiceFile(path);
-        }
-        draftVoiceRemovals.clear();
         draftVoiceGrants.clear();
         draftDirty = false;
         beginDraft();
@@ -716,7 +676,6 @@ final class SettingsPages {
 
     void onDirectPrayerClosed() {
         cancelPrayerAudioSelection();
-        resetPrayerGroups();
     }
 
     private void confirmDiscard(int message, Runnable discard) {
@@ -729,10 +688,8 @@ final class SettingsPages {
         if (!hasSettingsDraft()) return;
         cancelLocation();
         cancelPrayerAudioSelection();
-        resetPrayerGroups();
         draftBaseline = null;
         draftDirty = false;
-        draftVoiceRemovals.clear();
         for (String path : draftVoiceGrants) {
             if (!usesVoice(path)) removeVoiceFile(path);
         }
@@ -740,7 +697,6 @@ final class SettingsPages {
     }
 
     private void cancelPrayerAudioSelection() {
-        soundSelection++;
         recordingPending = false;
         pendingRecording = null;
     }
@@ -813,9 +769,6 @@ final class SettingsPages {
         TextView clock = ui.number(time, 15, SUB);
         clock.setPaddingRelative(ui.dp(6), 0, ui.dp(7), 0);
         row.addView(clock);
-        View arrow = ui.icon("back", SUB, 17);
-        if (L10n.layout() == View.LAYOUT_DIRECTION_LTR) arrow.setScaleX(-1);
-        row.addView(arrow);
         row.setContentDescription(tr(prayer.label) + " · " + time + (status.isEmpty() ? "" : " · " + status));
         label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         clock.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -826,23 +779,9 @@ final class SettingsPages {
     private void openPrayerSettings(Prayer prayer) {
         resolveDraft(() -> {
             prayerPage = prayer;
-            resetPrayerGroups();
             beginDraft();
             activity.render(true);
         });
-    }
-
-    void resetPrayerGroups() {
-        prayerGroups.clear();
-        closeInlinePrayerOption();
-    }
-
-    private LinearLayout prayerGroup(LinearLayout page, PrayerGroup group, String title) {
-        TextView heading = ui.text(title, 17, INK, true);
-        if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        ui.pad(heading, 12, 13, 5);
-        addRow(page, heading);
-        return page;
     }
 
     private boolean canEditPrayerOptions(Prayer prayer) {
@@ -867,7 +806,6 @@ final class SettingsPages {
         if (Build.VERSION.SDK_INT >= 30) control.setStateDescription(activity.getString(state));
         ui.action(control, locked ? Color.TRANSPARENT : SOFT, CONTROL_RADIUS_DP, () -> {
             settings.savePrayersLocked(!settings.prayersLocked());
-            if (settings.prayersLocked()) soundSelection++;
             activity.render(false);
         });
         return control;
@@ -875,8 +813,6 @@ final class SettingsPages {
 
     void renderPrayerSettings(LinearLayout page, Prayer prayer, LocalDate date, String backLabel, Runnable back,
                               boolean inlineTiming) {
-        inlinePrayerStart = null;
-        dailyQuietHint = null;
         prayerNumberControls.clear();
         boolean edit = canEditPrayerOptions(prayer);
         prayerPageHeading(page, tr(prayer.label), backLabel, back);
@@ -926,20 +862,16 @@ final class SettingsPages {
         if (prayer == Prayer.SUNRISE) return;
         ui.gap(page, 10);
         LinearLayout options = ui.card(page);
-        booleanOption(options, prayer, PrayerOption.ALERTS_ENABLED,
-                "تنبيهات هذه الصلاة", edit);
-        ui.line(options);
+        booleanOption(options, prayer, PrayerOption.ALERTS_ENABLED, "تنبيهات هذه الصلاة", edit);
         renderPrayerQuiet(options, prayer, edit, inlineTiming);
-        LinearLayout adhan = prayerGroup(options, PrayerGroup.ADHAN, tr("الأذان"));
-        renderPrayerAdhan(adhan, prayer, edit, inlineTiming);
 
-        LinearLayout alerts = prayerGroup(options, PrayerGroup.ALERTS, tr("التنبيه المبكر والإقامة"));
-        booleanOption(alerts, prayer, PrayerOption.EARLY_ENABLED, "التنبيه المبكر", edit);
-        if (settings.optionFor(prayer, PrayerOption.EARLY_ENABLED) != 0) {
-            prayerNumberRow(alerts, prayer, PrayerOption.EARLY_MINUTES, "وقت التنبيه", edit, inlineTiming);
-        }
-        renderIqamaRow(alerts, prayer, edit, inlineTiming);
-
+        boolean alerts = settings.prayerAlertsEnabledFor(prayer);
+        ui.gap(page, 8);
+        renderPrayerAdhan(ui.card(page), prayer, edit && alerts, inlineTiming);
+        ui.gap(page, 8);
+        LinearLayout reminders = ui.card(page);
+        renderPrayerCue(reminders, prayer, true, edit && alerts, inlineTiming);
+        renderPrayerCue(reminders, prayer, false, edit && alerts, inlineTiming);
     }
 
     private void prayerPageHeading(LinearLayout page, String title, String backLabel, Runnable back) {
@@ -959,143 +891,242 @@ final class SettingsPages {
     }
 
     private void renderPrayerQuiet(LinearLayout card, Prayer prayer, boolean edit, boolean inlineTiming) {
-        AppSettings.MuteMode selected = settings.effectiveQuietMode(prayer);
-        LinearLayout modeRow = ui.row();
-        ui.pad(modeRow, 10, 1, 1);
-        ui.weighted(modeRow, ui.text(tr("الصامت التلقائي"), 15, INK, true));
-        int iconColor = Ui.quietModeColor(selected);
-        TextView modeLabel = ui.text(quietModeLabel(selected), 13, iconColor, false);
-        modeLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        modeRow.addView(modeLabel, new LinearLayout.LayoutParams(WRAP, WRAP));
-        View modeIcon = ui.quietModeIcon(selected, iconColor, 28);
-        modeIcon.setContentDescription(tr("الصامت التلقائي") + " · " + quietModeLabel(selected));
-        modeIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        if (Build.VERSION.SDK_INT >= 30) modeIcon.setStateDescription(quietModeLabel(selected));
-        modeIcon.setEnabled(edit);
-        modeIcon.setAlpha(edit ? 1f : .55f);
-        if (edit) ui.action(modeIcon, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> {
+        AppSettings.MuteMode mode = settings.effectiveQuietMode(prayer);
+        String state = switch (mode) {
+            case OFF -> activity.getString(R.string.compact_normal);
+            case VIBRATE -> tr("اهتزاز");
+            case SILENT -> tr("صامت");
+        };
+        int color = edit && mode == AppSettings.MuteMode.VIBRATE ? Ui.quietModeColor(mode) : edit ? INK : SUB;
+        int target = ui.dp(TOUCH_TARGET_DP);
+        LinearLayout row = ui.row();
+        LinearLayout modeControl = ui.row();
+        modeControl.setMinimumHeight(target);
+        View icon = ui.quietModeIcon(mode, edit ? Ui.quietModeColor(mode) : SUB, 24);
+        modeControl.addView(icon, new LinearLayout.LayoutParams(ui.dp(36), target));
+        TextView label = ui.text(state, 16, color, true);
+        modeControl.addView(label, new LinearLayout.LayoutParams(WRAP, WRAP));
+        modeControl.setContentDescription(tr("الصامت التلقائي") + " · " + state);
+        if (Build.VERSION.SDK_INT >= 30) modeControl.setStateDescription(state);
+        modeControl.setEnabled(edit);
+        if (edit) ui.action(modeControl, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> {
             if (!canEditPrayerOptions(prayer)) return;
-            settings.setPrayerQuietMode(prayer, nextQuietMode(settings.effectiveQuietMode(prayer)));
+            AppSettings.MuteMode next = switch (settings.effectiveQuietMode(prayer)) {
+                case OFF -> AppSettings.MuteMode.VIBRATE;
+                case VIBRATE -> AppSettings.MuteMode.SILENT;
+                case SILENT -> AppSettings.MuteMode.OFF;
+            };
+            settings.setPrayerQuietMode(prayer, next);
             activity.changed();
         });
-        modeRow.addView(modeIcon, new LinearLayout.LayoutParams(ui.dp(TOUCH_TARGET_DP), ui.dp(TOUCH_TARGET_DP)));
-        addRow(card, modeRow);
-        prayerNumberRow(card, prayer, PrayerOption.QUIET_BEFORE,
-                activity.getString(R.string.timing_quiet_start), edit, inlineTiming);
-        prayerNumberRow(card, prayer, PrayerOption.QUIET_AFTER,
-                activity.getString(R.string.timing_quiet_end), edit, inlineTiming);
-        dailyQuietHint = quietRangeHint();
-        card.addView(dailyQuietHint);
-        updateDailyQuietHint(prayer);
-        if (edit && selected != AppSettings.MuteMode.OFF && !AlertScheduler.hasQuietPermission(activity)) {
+        else modeControl.setAlpha(.40f);
+        row.addView(modeControl);
+        boolean timingEnabled = edit && mode != AppSettings.MuteMode.OFF;
+        String startLabel = activity.getString(R.string.timing_quiet_start);
+        String durationLabel = activity.getString(R.string.compact_quiet_duration);
+        NumberControl start = prayerValue(prayer, "quietLead", startLabel, settings.quietLeadFor(prayer),
+                -AppSettings.MAX_QUIET_OFFSET, AppSettings.MAX_QUIET_OFFSET, true, timingEnabled,
+                inlineTiming, value -> settings.setQuietLead(prayer, value));
+        start.useCompactButtons();
+        start.useCompactTrack();
+        configureAdhanRelative(start);
+        NumberControl duration = prayerValue(prayer, "quietDuration", durationLabel, settings.quietDurationFor(prayer),
+                0, AppSettings.MAX_QUIET_DURATION, false, timingEnabled, inlineTiming,
+                value -> settings.setQuietDuration(prayer, value));
+        duration.useCompactButtons();
+        duration.useStepper();
+        row.addView(captionedNumber(start, startLabel, timingEnabled),
+                new LinearLayout.LayoutParams(start.minimumWidthWithCompactTrack(), WRAP));
+        row.addView(captionedNumber(duration, durationLabel, timingEnabled),
+                new LinearLayout.LayoutParams(duration.minimumWidthWithCompactTrack(), WRAP));
+        addRow(card, scrollableRow(row));
+        if (edit && mode != AppSettings.MuteMode.OFF && !AlertScheduler.hasQuietPermission(activity)) {
             option(card, activity.getString(R.string.prayer_quiet_permission_title), "", this::quietPermission);
         }
     }
 
-    private AppSettings.MuteMode nextQuietMode(AppSettings.MuteMode current) {
-        return switch (current) {
-            case OFF -> AppSettings.MuteMode.VIBRATE;
-            case VIBRATE -> AppSettings.MuteMode.SILENT;
-            case SILENT -> AppSettings.MuteMode.OFF;
-        };
+    private View captionedNumber(NumberControl number, String label, boolean enabled) {
+        LinearLayout group = ui.column();
+        TextView title = ui.text(label, 11, SUB, false);
+        title.setGravity(Gravity.CENTER);
+        title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        title.setAlpha(enabled ? 1f : .60f);
+        group.addView(title, new LinearLayout.LayoutParams(MATCH, WRAP));
+        group.addView(number, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return group;
     }
 
-    private void updateDailyQuietHint(Prayer prayer) {
-        if (dailyQuietHint == null) return;
-        NumberControl start = prayerNumberControls.get(prayer.name() + ":" + PrayerOption.QUIET_BEFORE.name());
-        NumberControl end = prayerNumberControls.get(prayer.name() + ":" + PrayerOption.QUIET_AFTER.name());
-        Integer first = start == null ? null : start.value();
-        Integer last = end == null ? null : end.value();
-        if (first == null || last == null) dailyQuietHint.setVisibility(View.GONE);
-        else showQuietRangeHint(dailyQuietHint, settings.quietFor(prayer), first, last);
+    private void renderPrayerAdhan(LinearLayout card, Prayer prayer, boolean edit, boolean inlineTiming) {
+        boolean enabled = settings.optionFor(prayer, PrayerOption.ADHAN_ENABLED) != 0
+                && settings.selectedToneFor(prayer) != AppSettings.Tone.OFF;
+        String title = tr("الأذان");
+        LinearLayout adhan = ui.row();
+        TextView heading = ui.text(title, 15, edit ? INK : SUB, true);
+        heading.setPaddingRelative(ui.dp(8), 0, ui.dp(8), 0);
+        adhan.addView(heading);
+        adhan.addView(soundButton(adhanSoundLabel(prayer), tr("صوت الأذان"),
+                        edit && enabled, () -> chooseAdhanSound(prayer)),
+                new LinearLayout.LayoutParams(0, WRAP, 1));
+        adhan.addView(rowSwitch(tr("الأذان عند دخول الوقت"), enabled, edit,
+                value -> changePrayerOption(prayer, PrayerOption.ADHAN_ENABLED, value ? 1 : 0)), toggleSize());
+        addRow(card, adhan);
+
+        boolean fade = settings.fadeEnabledFor(prayer);
+        String fadeTitle = activity.getString(R.string.compact_fade);
+        LinearLayout fadeRow = ui.row();
+        TextView fadeLabel = ui.text(fade ? activity.getString(R.string.compact_fade_caption) : fadeTitle,
+                14, edit && enabled ? INK : SUB, false);
+        fadeLabel.setPaddingRelative(ui.dp(8), 0, 0, 0);
+        ui.weighted(fadeRow, fadeLabel);
+        if (fade) {
+            String seconds = activity.getString(R.string.compact_fade_time);
+            NumberControl fadeTime = prayerValue(prayer, "fadeDuration", seconds, settings.fadeDurationFor(prayer),
+                    1, AppSettings.MAX_FADE_SECONDS, false, edit && enabled, inlineTiming,
+                    value -> settings.setFadeDuration(prayer, value));
+            fadeTime.useStepper();
+            fadeTime.useCompactButtons();
+            fadeRow.addView(fadeTime, new LinearLayout.LayoutParams(fadeTime.minimumWidthWithCompactTrack(), WRAP));
+        }
+        fadeRow.addView(rowSwitch(fadeTitle, fade, edit && enabled, value -> {
+            settings.setFadeEnabled(prayer, value);
+            activity.changed();
+        }), toggleSize());
+        addRow(card, fadeRow);
+
+        String volume = tr("مستوى صوت الأذان");
+        NumberControl level = prayerValue(prayer, "volume", volume, settings.volumeFor(prayer), 1, 100,
+                false, edit && enabled, inlineTiming,
+                value -> settings.profile(prayer).overrides.put(PrayerOption.VOLUME, value));
+        addRow(card, level.withLabel(ui, volume));
+        booleanOption(card, prayer, PrayerOption.POPUP, "شاشة الأذان عند قفل الهاتف", edit && enabled);
+        booleanOption(card, prayer, PrayerOption.FLIP, "أوقف صوت الأذان عند قلب الهاتف", edit && enabled);
     }
 
-    private String quietModeLabel(AppSettings.MuteMode mode) {
-        return switch (mode) {
-            case OFF -> tr("إيقاف");
-            case VIBRATE -> tr("اهتزاز");
-            case SILENT -> tr("صامت");
-        };
-    }
-
-    private void renderPrayerAdhan(LinearLayout adhan, Prayer prayer, boolean edit, boolean inlineTiming) {
-        booleanOption(adhan, prayer, PrayerOption.ADHAN_ENABLED, "الأذان عند دخول الوقت", edit);
-        String sound = adhanSoundLabel(prayer);
-        prayerEditorRow(adhan, "tone", tr("صوت الأذان"), sound, edit);
-        if (edit && "tone".equals(inlinePrayerOption)) renderPrayerSounds(adhan, prayer);
-        prayerNumberRow(adhan, prayer, PrayerOption.VOLUME, "مستوى صوت الأذان", edit, inlineTiming);
-        prayerNumberRow(adhan, prayer, PrayerOption.FADE, "تدرّج بدء صوت الأذان بالثواني", edit, inlineTiming);
-        booleanOption(adhan, prayer, PrayerOption.POPUP, "شاشة الأذان عند قفل الهاتف", edit);
-        booleanOption(adhan, prayer, PrayerOption.FLIP, "أوقف صوت الأذان عند قلب الهاتف", edit);
-    }
-
-    private void renderIqamaRow(LinearLayout card, Prayer prayer, boolean edit, boolean inlineTiming) {
-        boolean enabled = settings.optionFor(prayer, PrayerOption.IQAMA_ENABLED) != 0;
-        String title = activity.getString(R.string.iqama_setting_title);
+    private void renderPrayerCue(LinearLayout card, Prayer prayer, boolean early, boolean edit, boolean inlineTiming) {
+        PrayerOption toggleOption = early ? PrayerOption.EARLY_ENABLED : PrayerOption.IQAMA_ENABLED;
+        PrayerOption timeOption = early ? PrayerOption.EARLY_MINUTES : PrayerOption.IQAMA_MINUTES;
+        boolean enabled = settings.optionFor(prayer, toggleOption) != 0;
+        String title = early ? tr("التنبيه المبكر") : activity.getString(R.string.iqama_setting_title);
+        String soundTitle = activity.getString(early ? R.string.compact_early_sound : R.string.iqama_setting_sound);
+        String sound = early ? settings.earlySoundFor(prayer) : settings.iqamaSoundFor(prayer);
         LinearLayout row = ui.row();
-        row.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
-        TextView label = ui.text(title, 13, edit ? INK : SUB, true);
-        label.setPaddingRelative(ui.dp(3), 0, 0, 0);
-        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(label, new LinearLayout.LayoutParams(WRAP, WRAP));
-        int touch = ui.dp(TOUCH_TARGET_DP);
-        Switch toggle = settingsSwitch(title, enabled);
-        toggle.setText("");
+        LinearLayout soundColumn = ui.column();
+        ui.pad(soundColumn, 7, 0, 0);
+        LinearLayout name = ui.row();
+        name.setMinimumHeight(ui.dp(enabled ? 27 : TOUCH_TARGET_DP));
+        if (enabled) name.addView(ui.icon("speaker", edit ? ACCENT : SUB, 14),
+                new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
+        TextView nameLabel = ui.text(title, 14, edit ? INK : SUB, true);
+        nameLabel.setMaxLines(1);
+        name.addView(nameLabel);
+        soundColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+        soundColumn.setEnabled(enabled && edit);
+        if (enabled) {
+            TextView display = ui.text(cueSoundLabel(sound, early), 11, edit ? SUB : LINE, false);
+            display.setMaxLines(1);
+            display.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            soundColumn.addView(display, new LinearLayout.LayoutParams(MATCH, WRAP));
+            soundColumn.setContentDescription(soundTitle + " · " + display.getText());
+            if (edit) ui.action(soundColumn, Color.TRANSPARENT, CONTROL_RADIUS_DP,
+                    () -> chooseCueSound(prayer, early, soundTitle));
+            else soundColumn.setAlpha(.40f);
+        }
+        int titleWidth = (int) Math.ceil(nameLabel.getPaint().measureText(title)) + ui.dp(33);
+        if (!enabled) {
+            ui.weighted(row, soundColumn);
+        } else {
+            String minutes = activity.getString(early ? R.string.compact_early_time : R.string.iqama_setting_minutes);
+            int offset = AppSettings.signedPrayerValue(timeOption, settings.optionFor(prayer, timeOption));
+            int limit = AppSettings.signedPrayerLimit(timeOption);
+            NumberControl number = prayerValue(prayer, timeOption.name(), minutes, early ? -offset : offset,
+                    early ? -limit : Math.min(offset, 0), limit, early, edit,
+                    inlineTiming, value -> settings.profile(prayer).overrides.put(timeOption,
+                            AppSettings.storedPrayerValue(timeOption, early ? -value : value)));
+            number.useCompactButtons();
+            if (early) {
+                number.useCompactTrack();
+                number.usePositiveBefore();
+            } else number.useStepper();
+            number.setRelativeAccessibility(R.string.relative_before_adhan,
+                    early ? R.string.relative_early_off_at_zero : R.string.relative_at_adhan,
+                    R.string.relative_after_adhan);
+            int numberWidth = number.minimumWidthWithCompactTrack();
+            int required = titleWidth + numberWidth + ui.dp(TOUCH_TARGET_DP);
+            int available = settingsWidth();
+            boolean scrolling = available > 0 && available < required;
+            row.addView(soundColumn, scrolling ? new LinearLayout.LayoutParams(titleWidth, WRAP)
+                    : new LinearLayout.LayoutParams(0, WRAP, 1));
+            row.addView(number, new LinearLayout.LayoutParams(numberWidth, WRAP));
+        }
+        row.addView(rowSwitch(title, enabled, edit, value ->
+                changePrayerOption(prayer, toggleOption, value ? 1 : 0)), toggleSize());
+        addRow(card, scrollableRow(row));
+    }
+
+    private TextView soundButton(String value, String title, boolean edit, Runnable onClick) {
+        TextView button = ui.button(value, false, edit ? onClick : null);
+        button.setMaxLines(1);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setContentDescription(title + " · " + value);
+        button.setEnabled(edit);
+        button.setAlpha(edit ? 1f : .40f);
+        return button;
+    }
+
+    private Switch rowSwitch(String title, boolean state, boolean edit, Consumer<Boolean> onChange) {
+        Switch toggle = settingsSwitch("", state);
         toggle.setContentDescription(title);
         toggle.setPadding(0, 0, 0, 0);
         toggle.setGravity(Gravity.CENTER);
         toggle.setEnabled(edit);
-        toggle.setOnCheckedChangeListener((view, checked) ->
-                changePrayerOption(prayer, PrayerOption.IQAMA_ENABLED, checked ? 1 : 0));
-        row.addView(toggle, new LinearLayout.LayoutParams(touch, touch));
-        View container = row;
-        if (enabled) {
-            String minutes = activity.getString(R.string.iqama_setting_minutes);
-            NumberControl number = prayerNumber(prayer, PrayerOption.IQAMA_MINUTES, minutes, edit, inlineTiming);
-            number.useCompactTrack();
-            number.setRelativeAccessibility(R.string.relative_before_adhan, R.string.relative_at_adhan,
-                    R.string.relative_after_adhan);
-            int controlsWidth = number.minimumWidthWithCompactTrack();
-            int titleWidth = (int) Math.ceil(label.getPaint().measureText(title)) + ui.dp(3);
-            int requiredWidth = titleWidth + 2 * touch + controlsWidth;
-            int availableWidth = ui.dp(activity.getResources().getConfiguration().screenWidthDp - 40);
-            boolean scrolling = availableWidth > 0 && availableWidth < requiredWidth;
-            row.addView(number, scrolling ? new LinearLayout.LayoutParams(controlsWidth, WRAP)
-                    : new LinearLayout.LayoutParams(0, WRAP, 1));
-            String sound = settings.iqamaSoundFor(prayer);
-            boolean silent = AppSettings.IQAMA_NO_SOUND.equals(sound);
-            View audio = ui.icon(silent ? "speaker-muted" : "speaker", edit ? ACCENT : SUB, 18);
-            audio.setContentDescription(activity.getString(R.string.iqama_setting_sound) + " · " + iqamaSoundLabel(sound));
-            audio.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            audio.setEnabled(edit);
-            if (edit) ui.action(audio, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> chooseIqamaSound(prayer));
-            row.addView(audio, new LinearLayout.LayoutParams(touch, touch));
-            if (scrolling) {
-                HorizontalScrollView viewport = new HorizontalScrollView(activity);
-                viewport.setLayoutDirection(L10n.layout());
-                viewport.setHorizontalScrollBarEnabled(true);
-                viewport.addView(row, new android.widget.FrameLayout.LayoutParams(WRAP, WRAP));
-                container = viewport;
-            }
-        }
-        addRow(card, container);
+        toggle.setAlpha(edit ? 1f : .40f);
+        if (edit) toggle.setOnCheckedChangeListener((view, checked) -> onChange.accept(checked));
+        return toggle;
     }
 
-    private String iqamaSoundLabel(String sound) {
-        if (sound.isEmpty()) return activity.getString(R.string.iqama_sound_bundled);
+    private LinearLayout.LayoutParams toggleSize() {
+        int target = ui.dp(TOUCH_TARGET_DP);
+        return new LinearLayout.LayoutParams(target, target);
+    }
+
+    private int settingsWidth() {
+        return ui.dp(activity.getResources().getConfiguration().screenWidthDp - 40);
+    }
+
+    private View scrollableRow(LinearLayout row) {
+        HorizontalScrollView viewport = new HorizontalScrollView(activity);
+        viewport.setFillViewport(true);
+        viewport.setLayoutDirection(L10n.layout());
+        viewport.setHorizontalScrollBarEnabled(false);
+        viewport.addView(row, new android.widget.FrameLayout.LayoutParams(WRAP, WRAP));
+        return viewport;
+    }
+
+    private void configureAdhanRelative(NumberControl control) {
+        control.usePositiveBefore();
+        control.setRelativeAccessibility(R.string.relative_before_adhan, R.string.relative_at_adhan,
+                R.string.relative_after_adhan);
+    }
+
+    private String cueSoundLabel(String sound, boolean early) {
+        if (sound.isEmpty()) return activity.getString(early ? R.string.preset_sound_click : R.string.iqama_sound_bundled);
         if (AppSettings.IQAMA_NO_SOUND.equals(sound)) return activity.getString(R.string.preset_sound_silent);
         return recordingLabel(sound);
     }
 
-    private void chooseIqamaSound(Prayer prayer) {
+    private void chooseCueSound(Prayer prayer, boolean early, String title) {
         if (!canEditPrayerOptions(prayer)) return;
         ArrayList<String> sounds = new ArrayList<>();
         sounds.add("");
         sounds.add(AppSettings.IQAMA_NO_SOUND);
         sounds.addAll(settings.voices.keySet());
-        int current = sounds.indexOf(settings.iqamaSoundFor(prayer));
-        choose(activity.getString(R.string.iqama_setting_sound), sounds.toArray(String[]::new), current,
-                this::iqamaSoundLabel, index -> settings.selectIqamaSound(prayer, sounds.get(index)));
+        String current = early ? settings.earlySoundFor(prayer) : settings.iqamaSoundFor(prayer);
+        if (!sounds.contains(current)) sounds.add(current);
+        choose(title, sounds.toArray(String[]::new), sounds.indexOf(current), value -> cueSoundLabel(value, early),
+                index -> {
+                    if (early) settings.selectEarlySound(prayer, sounds.get(index));
+                    else settings.selectIqamaSound(prayer, sounds.get(index));
+                });
     }
 
     private String prayerScheduleSummary(Prayer prayer, LocalDate date, ZonedDateTime at) {
@@ -1118,148 +1149,118 @@ final class SettingsPages {
         return summary.toString();
     }
 
-    private String signedMinutes(int minutes) {
-        return readableNumber((minutes > 0 ? "+" : "") + signed(minutes)) + tr(" دقيقة");
-    }
-
     private String readableNumber(String value) {
         return L10n.english() ? value : "\u2066" + value + "\u2069";
     }
 
     private void adjustmentRow(LinearLayout card, Prayer prayer, boolean inlineTiming, TextView inlineSave,
                                Runnable refreshTime) {
-        int offset = inlineTiming && directPrayerOffset != null ? directPrayerOffset : settings.prayerOffset(prayer);
-        LinearLayout row = ui.row();
-        ui.pad(row, 13, 6, 6);
-        LinearLayout label = ui.column();
-        label.addView(ui.text(tr("تقديم أو تأخير الموعد"), 15, INK, true));
-        TextView currentOffset = ui.text(signedMinutes(offset), 12, SUB, false);
-        if (!inlineTiming) currentOffset.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        label.addView(currentOffset);
-        ui.weighted(row, label);
-        if (!settings.prayersLocked()) {
-            LinearLayout stepper = ui.row();
-            stepper.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            ui.segments(stepper);
-            TextView minus = ui.quietButton("−", null);
-            minus.setContentDescription(tr("قدّم الموعد دقيقة"));
-            minus.setEnabled(offset > -AppSettings.MAX_PRAYER_OFFSET);
-            TextView plus = ui.quietButton("+", null);
-            plus.setContentDescription(tr("أخّر الموعد دقيقة"));
-            plus.setEnabled(offset < AppSettings.MAX_PRAYER_OFFSET);
-            IntConsumer update = updatedOffset -> {
-                currentOffset.setText(signedMinutes(updatedOffset));
-                minus.setEnabled(updatedOffset > -AppSettings.MAX_PRAYER_OFFSET);
-                plus.setEnabled(updatedOffset < AppSettings.MAX_PRAYER_OFFSET);
-                if (inlineSave != null) inlineSave.setVisibility(directPrayerOffset == null ? View.GONE : View.VISIBLE);
-            };
-            IntConsumer adjust = step -> {
+        int saved = settings.prayerOffset(prayer);
+        int current = inlineTiming && directPrayerOffset != null ? directPrayerOffset : saved;
+        int minimum = -Math.max(AppSettings.MAX_PRAYER_OFFSET, Math.max(saved, current));
+        int maximum = Math.max(AppSettings.MAX_PRAYER_OFFSET, -Math.min(saved, current));
+        String label = tr("تقديم أو تأخير الموعد");
+        String key = prayer.name() + ":adhanOffset";
+        String[] restored = restoredPrayerNumberDrafts.remove(key);
+        NumberControl control = new NumberControl(activity, ui, label, minimum, maximum, -current,
+                restored == null ? null : restored[0], true);
+        control.usePositiveBefore();
+        boolean editable = !settings.prayersLocked();
+        control.setInputEnabled(editable);
+        if (editable) {
+            control.onValueChanged(displayed -> {
                 if (settings.prayersLocked()) return;
+                int updated = -displayed;
                 if (inlineTiming) {
-                    int saved = settings.prayerOffset(prayer);
-                    int current = directPrayerOffset == null ? saved : directPrayerOffset;
-                    int updated = AppSettings.steppedPrayerOffset(current, step);
-                    directPrayerOffset = updated == saved ? null : updated;
-                    update.accept(updated);
-                } else if (settings.adjustPrayerOffset(prayer, step)) {
+                    directPrayerOffset = updated == settings.prayerOffset(prayer) ? null : updated;
+                    if (inlineSave != null) inlineSave.setVisibility(directPrayerOffset == null ? View.GONE : View.VISIBLE);
+                } else if (settings.adjustPrayerOffset(prayer, updated - settings.prayerOffset(prayer))) {
                     markDraftChanged();
-                    update.accept(settings.prayerOffset(prayer));
                     activity.updateSettingsSave();
                 }
                 refreshTime.run();
-            };
-            minus.setOnClickListener(view -> adjust.accept(-1));
-            plus.setOnClickListener(view -> adjust.accept(1));
-            if (inlineSave != null) {
-                inlineSave.setVisibility(directPrayerOffset == null ? View.GONE : View.VISIBLE);
-                inlineSave.setOnClickListener(view -> {
-                    if (directPrayerOffset == null || settings.prayersLocked()) return;
-                    settings.savePrayerOffset(prayer, directPrayerOffset);
-                    directPrayerOffset = null;
-                    if (inlineSave.hasFocus()) (plus.isEnabled() ? plus : minus).requestFocus();
-                    update.accept(settings.prayerOffset(prayer));
-                    refreshTime.run();
-                    activity.refreshSchedule();
-                    activityToast(activity.getString(R.string.prayer_offset_saved));
-                });
+            });
+            control.field().addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    validatePrayerNumber(control, minimum, maximum);
+                    if (inlineSave != null) inlineSave.setVisibility(control.value() != null
+                            && directPrayerOffset != null ? View.VISIBLE : View.GONE);
+                    activity.updateSettingsSave();
+                }
+                @Override public void afterTextChanged(Editable s) {}
+            });
+            if (restored != null && restored.length >= 4) {
+                validatePrayerNumber(control, minimum, maximum);
+                control.post(() -> control.restoreSelection(parseNumber(restored, 2, -1), parseNumber(restored, 3, -1)));
             }
-            LinearLayout.LayoutParams buttonSize = new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48));
-            minus.setTextSize(19);
-            plus.setTextSize(19);
-            stepper.addView(minus, buttonSize);
-            stepper.addView(plus, new LinearLayout.LayoutParams(buttonSize));
-            LinearLayout.LayoutParams groupSize = new LinearLayout.LayoutParams(WRAP, WRAP);
-            groupSize.setMarginStart(ui.dp(8));
-            row.addView(stepper, groupSize);
         }
-        addRow(card, row);
-    }
-
-    private String enabledLabel(boolean enabled) {
-        return tr(enabled ? "مفعّل" : "متوقف");
+        if (inlineSave != null) {
+            inlineSave.setVisibility(directPrayerOffset == null || control.value() == null ? View.GONE : View.VISIBLE);
+            inlineSave.setOnClickListener(view -> {
+                if (directPrayerOffset == null || control.value() == null || settings.prayersLocked()) return;
+                settings.savePrayerOffset(prayer, directPrayerOffset);
+                directPrayerOffset = null;
+                inlineSave.setVisibility(View.GONE);
+                refreshTime.run();
+                activity.refreshSchedule();
+                activityToast(activity.getString(R.string.prayer_offset_saved));
+            });
+        }
+        prayerNumberControls.put(key, control);
+        addRow(card, control.withRelativeLabel(ui, label, R.string.compact_before_schedule,
+                R.string.compact_at_schedule, R.string.compact_after_schedule));
     }
 
     private void booleanOption(LinearLayout card, Prayer prayer, PrayerOption field, String label, boolean edit) {
         String title = tr(label);
         boolean enabled = settings.optionFor(prayer, field) != 0;
-        if (!edit) {
-            prayerOptionRow(card, title, enabledLabel(enabled), null);
-            return;
-        }
-        LinearLayout group = ui.column();
-        addToggle(group, title, enabled, value -> changePrayerOption(prayer, field, value ? 1 : 0));
-        if (field == PrayerOption.ALERTS_ENABLED) {
-            TextView scope = ui.text(activity.getString(R.string.prayer_alerts_scope), 12, SUB, false);
-            ui.pad(scope, 13, 0, 5);
-            group.addView(scope);
-        }
-        addRow(card, group);
+        Switch control = settingsSwitch(title, enabled);
+        control.setEnabled(edit);
+        control.setAlpha(edit ? 1f : .40f);
+        if (edit) control.setOnCheckedChangeListener((view, checked) ->
+                changePrayerOption(prayer, field, checked ? 1 : 0));
+        addRow(card, control);
     }
 
-    private void prayerNumberRow(LinearLayout card, Prayer prayer, PrayerOption field, String label, boolean edit,
-                                 boolean inlineTiming) {
-        String title = tr(label);
-        NumberControl control = prayerNumber(prayer, field, title, edit, inlineTiming);
-        View row = AppSettings.isSignedPrayerOption(field) ? control.withRelativeLabel(ui, title,
-                R.string.relative_before_adhan,
-                field == PrayerOption.EARLY_MINUTES ? R.string.relative_early_off_at_zero : R.string.relative_at_adhan,
-                R.string.relative_after_adhan)
-                : control.withLabel(ui, title);
-        addRow(card, row);
-    }
-
-    private NumberControl prayerNumber(Prayer prayer, PrayerOption field, String title,
-                                       boolean edit, boolean inlineTiming) {
-        int value = AppSettings.signedPrayerValue(field, settings.optionFor(prayer, field));
-        boolean signed = AppSettings.isSignedPrayerOption(field);
-        int high = signed ? AppSettings.signedPrayerLimit(field) : (field == PrayerOption.VOLUME ? 100 : 45);
-        int low = signed ? -high : (field == PrayerOption.VOLUME ? 1 : 0);
-        String key = prayer.name() + ":" + field.name();
+    private NumberControl prayerValue(Prayer prayer, String field, String title, int value, int low, int high,
+                                      boolean signed, boolean edit, boolean inlineTiming, IntConsumer save) {
+        String key = prayer.name() + ":" + field;
         String[] restored = restoredPrayerNumberDrafts.remove(key);
         NumberControl control = new NumberControl(activity, ui, title, low, high,
                 restored == null ? value : parseNumber(restored, 1, value),
                 restored == null ? null : restored[0], signed);
         control.setInputEnabled(edit);
-        control.onValueChanged(updated -> {
-            if (!edit || !canEditPrayerOptions(prayer) || inlineTiming) return;
-            setPrayerNumber(prayer, field, updated, false);
-        });
-        if (inlineTiming && edit) {
-            control.onValueCommitted(updated -> {
-                if (canEditPrayerOptions(prayer)) setPrayerNumber(prayer, field, updated, true);
+        if (edit && inlineTiming) {
+            control.onValueCommitted(new IntConsumer() {
+                private int applied = value;
+
+                @Override public void accept(int updated) {
+                    if (updated == applied || !canEditPrayerOptions(prayer)) return;
+                    applied = updated;
+                    save.accept(updated);
+                    settings.save();
+                    activity.refreshSchedule();
+                }
+            });
+        } else if (edit) {
+            control.onValueChanged(updated -> {
+                if (!canEditPrayerOptions(prayer)) return;
+                save.accept(updated);
+                markDraftChanged();
+                activity.updateSettingsSave();
             });
         }
         control.field().addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 validatePrayerNumber(control, low, high);
-                if (field == PrayerOption.QUIET_BEFORE || field == PrayerOption.QUIET_AFTER) updateDailyQuietHint(prayer);
                 activity.updateSettingsSave();
             }
             @Override public void afterTextChanged(Editable s) {}
         });
         prayerNumberControls.put(key, control);
-        if (restored != null && restored.length >= 4) {
+        if (restored != null && restored.length >= 4 && edit) {
             validatePrayerNumber(control, low, high);
             control.post(() -> control.restoreSelection(parseNumber(restored, 2, -1), parseNumber(restored, 3, -1)));
         }
@@ -1271,19 +1272,6 @@ final class SettingsPages {
                 digits(low), digits(high)) : null);
     }
 
-    private void setPrayerNumber(Prayer prayer, PrayerOption option, int signed, boolean commit) {
-        int value = AppSettings.storedPrayerValue(option, signed);
-        if (settings.optionFor(prayer, option) == value) return;
-        settings.profile(prayer).overrides.put(option, value);
-        if (commit) {
-            settings.save();
-            activity.refreshSchedule();
-        } else {
-            markDraftChanged();
-            activity.updateSettingsSave();
-        }
-    }
-
     private int parseNumber(String[] values, int index, int fallback) {
         if (index >= values.length) return fallback;
         try {
@@ -1293,30 +1281,11 @@ final class SettingsPages {
         }
     }
 
-    private void prayerEditorRow(LinearLayout card, String key, String title, String value, boolean edit) {
-        if (edit) valueRow(card, title, value, () -> toggleInlinePrayerOption(key), true);
-        else prayerOptionRow(card, title, value, null);
-    }
-
-    private void closeInlinePrayerOption() {
-        inlinePrayerOption = null;
-        voiceList = null;
-        voiceToRemove = null;
-    }
-
-    private void toggleInlinePrayerOption(String option) {
-        boolean expanding = !option.equals(inlinePrayerOption);
-        closeInlinePrayerOption();
-        if (expanding) inlinePrayerOption = option;
-        activity.render(false);
-        View start = inlinePrayerStart;
-        if (expanding && start != null) start.post(() -> start.requestRectangleOnScreen(
-                new android.graphics.Rect(0, 0, start.getWidth(), Math.min(start.getHeight(), ui.dp(130))), false));
-    }
-
     private void changePrayerOption(Prayer prayer, PrayerOption field, int value) {
         if (!canEditPrayerOptions(prayer)) return;
-        closeInlinePrayerOption();
+        if (field == PrayerOption.ADHAN_ENABLED && value != 0 && settings.selectedToneFor(prayer) == AppSettings.Tone.OFF) {
+            settings.selectAdhanSound(prayer, AppSettings.Tone.ADHAN, settings.adhanUriFor(prayer));
+        }
         settings.profile(prayer).overrides.put(field, value);
         activity.changed();
     }
@@ -1369,8 +1338,8 @@ final class SettingsPages {
     private View settingsRow(LinearLayout card, String title, String detail, String indicator, Runnable action, boolean enabled) {
         LinearLayout line = ui.row();
         line.setEnabled(enabled);
-        ui.pad(line, 13, 8, 8);
-        line.setMinimumHeight(ui.dp(54));
+        ui.pad(line, 11, 5, 5);
+        line.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
         LinearLayout label = ui.column();
         label.addView(ui.text(title, 15, enabled ? INK : SUB, true));
         if (!detail.isEmpty()) label.addView(ui.text(detail, 12, SUB, false));
@@ -1379,10 +1348,6 @@ final class SettingsPages {
             TextView marker = ui.text(indicator, 18, ACCENT, true);
             marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             line.addView(marker);
-        } else if (action != null) {
-            View arrow = ui.icon("back", SUB, 17);
-            if (L10n.layout() == View.LAYOUT_DIRECTION_LTR) arrow.setScaleX(-1);
-            line.addView(arrow);
         }
         if (action != null) ui.action(line, Color.TRANSPARENT, 8, action);
         if (!enabled) {
@@ -1673,35 +1638,6 @@ final class SettingsPages {
         }
     }
 
-    private void renderPrayerRecordings(LinearLayout card, Prayer prayer) {
-        LinearLayout actions = ui.column();
-        ui.pad(actions, 12, 5, 5);
-        AppSettings.Tone selected = settings.selectedToneFor(prayer);
-        if (selected != AppSettings.Tone.SILENT && selected != AppSettings.Tone.OFF) {
-            actions.addView(ui.quietButton(tr("استماع إلى الصوت المحدد"), () -> {
-                if (!AlertScheduler.previewTone(activity, settings.adhanUriFor(prayer), selected,
-                        settings.volumeFor(prayer), settings.fadeFor(prayer))) activityToast(tr("تعذّر تشغيل الصوت"));
-            }));
-        }
-        actions.addView(ui.quietButton(tr("إيقاف الاستماع"), () -> AlertScheduler.stopAdhan(activity)));
-        addRow(card, actions);
-        if (!settings.voices.isEmpty()) {
-            disclosureRow(card, tr("التسجيلات المحفوظة"), "", voiceList == VoiceList.SAVED,
-                    () -> showVoiceList(VoiceList.SAVED));
-            if (voiceList == VoiceList.SAVED) renderVoiceLibrary(card, prayer);
-        }
-        disclosureRow(card, tr("تنزيل أصوات"), "", voiceList == VoiceList.DOWNLOAD,
-                () -> showVoiceList(VoiceList.DOWNLOAD));
-        if (voiceList == VoiceList.DOWNLOAD) renderDownloadableVoices(card, prayer);
-    }
-
-    private void showVoiceList(VoiceList list) {
-        if (list == VoiceList.MANAGE) voiceList = voiceList == null ? VoiceList.MANAGE : null;
-        else voiceList = voiceList == list ? VoiceList.MANAGE : list;
-        voiceToRemove = null;
-        activity.render(false);
-    }
-
     private void pickPrayerAudio(Prayer prayer) {
         if (recordingPending || !canEditPrayerOptions(prayer)) return;
         pendingRecording = prayer;
@@ -1746,58 +1682,8 @@ final class SettingsPages {
 
     private void choosePrayerSound(Prayer prayer, AppSettings.Tone tone, String path) {
         if (!canEditPrayerOptions(prayer)) return;
-        soundSelection++;
         settings.selectAdhanSound(prayer, tone, path);
         activity.changed();
-    }
-
-    private void renderDownloadableVoices(LinearLayout card, Prayer prayer) {
-        for (VoiceDownloads.Source source : VoiceDownloads.Source.values()) {
-            boolean available = VoiceDownloads.available(activity, source);
-            LinearLayout row = ui.column();
-            ui.pad(row, 13, 7, 4);
-            row.addView(ui.text(tr(source.label), 15, INK, true));
-            row.addView(ui.text(source.license + " · Wikimedia Commons", 12, SUB, false));
-            LinearLayout actions = ui.row();
-            TextView use = ui.quietButton(tr(available ? "استخدام" : "تنزيل واستخدام"), () -> downloadVoice(source, prayer));
-            use.setContentDescription(use.getText() + " · " + tr(source.label));
-            ui.weighted(actions, use);
-            TextView attribution = ui.quietButton(tr("المصدر"), () -> {
-                try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(source.sourcePage))); }
-                catch (ActivityNotFoundException unavailableBrowser) { activityToast(tr("تعذّر فتح رابط المصدر")); }
-            });
-            attribution.setContentDescription(tr("المصدر") + " · " + tr(source.label));
-            ui.weighted(actions, attribution);
-            row.addView(actions);
-            addRow(card, row);
-        }
-    }
-
-    private void downloadVoice(VoiceDownloads.Source source, Prayer prayer) {
-        if (!canEditPrayerOptions(prayer)) return;
-        activityToast(tr("جارٍ تجهيز التسجيل…"));
-        int requested = ++soundSelection;
-        Bundle requestedDraft = draftBaseline;
-        WeakReference<SettingsPages> owner = new WeakReference<>(this);
-        Handler main = handler;
-        VoiceDownloads.fetchAsync(activity, source).whenComplete((uri, error) -> main.post(() -> {
-            SettingsPages pages = owner.get();
-            if (pages != null) pages.recordingDownloaded(source, prayer, requested, requestedDraft, uri, error);
-        }));
-    }
-
-    private void recordingDownloaded(VoiceDownloads.Source source, Prayer prayer, int requested, Bundle requestedDraft,
-                                     String uri, Throwable error) {
-        if (activity.isDestroyed() || activity.isFinishing() || !canEditPrayerOptions(prayer)) return;
-        if (requestedDraft != draftBaseline || requestedDraft == null && requested != soundSelection) return;
-        if (error != null) {
-            activityToast(tr("تعذّر تنزيل التسجيل. تحقّق من اتصال الإنترنت."));
-            return;
-        }
-        settings.voices.put(uri, source.label);
-        if (requested == soundSelection) applyRecording(prayer, uri);
-        else activity.changed();
-        activityToast(tr("تم حفظ التسجيل"));
     }
 
     private String voiceName(Uri uri) {
@@ -1807,50 +1693,6 @@ final class SettingsPages {
             // Some providers don't return document metadata.
         }
         return tr("صوت مخصص");
-    }
-
-    private void renderVoiceLibrary(LinearLayout card, Prayer prayer) {
-        for (var saved : settings.voices.entrySet()) {
-            String path = saved.getKey();
-            String name = tr(saved.getValue());
-            LinearLayout row = ui.column();
-            ui.pad(row, 13, 6, 5);
-            row.addView(ui.text(name, 15, INK, true));
-            LinearLayout actions = ui.row();
-            boolean confirming = path.equals(voiceToRemove);
-            if (confirming) {
-                TextView cancel = ui.quietButton(tr("إلغاء"), () -> {
-                    voiceToRemove = null;
-                    activity.render(false);
-                });
-                cancel.setContentDescription(cancel.getText() + " · " + name);
-                ui.weighted(actions, cancel);
-            }
-            TextView remove = ui.quietButton(confirming ? activity.getString(R.string.prayer_remove_recording) : tr("إزالة"), () -> {
-                if (confirming) removePrayerRecording(prayer, path);
-                else {
-                    voiceToRemove = path;
-                    activity.render(false);
-                }
-            });
-            remove.setContentDescription(remove.getText() + " · " + name);
-            ui.weighted(actions, remove);
-            row.addView(actions);
-            addRow(card, row);
-        }
-    }
-
-    private void removePrayerRecording(Prayer prayer, String path) {
-        if (!canEditPrayerOptions(prayer)) return;
-        voiceToRemove = null;
-        settings.voices.remove(path);
-        if (path.equals(settings.adhanUri)) settings.adhanUri = "";
-        for (Prayer item : Prayer.values()) {
-            if (path.equals(settings.profile(item).recording)) settings.profile(item).recording = "";
-        }
-        if (hasSettingsDraft()) draftVoiceRemovals.add(path);
-        else removeVoiceFile(path);
-        activity.changed();
     }
 
     private void removeVoiceFile(String path) {
@@ -1869,7 +1711,8 @@ final class SettingsPages {
     private boolean usesVoice(String path) {
         if (settings.voices.containsKey(path) || path.equals(settings.adhanUri)) return true;
         for (Prayer prayer : Prayer.values()) {
-            if (path.equals(settings.profile(prayer).recording)) return true;
+            if (path.equals(settings.profile(prayer).recording) || path.equals(settings.iqamaSoundFor(prayer))
+                    || path.equals(settings.earlySoundFor(prayer))) return true;
         }
         return false;
     }
@@ -1885,39 +1728,41 @@ final class SettingsPages {
                 : tr(settings.voices.getOrDefault(path, "صوت مخصص"));
     }
 
-    private void renderPrayerSounds(LinearLayout card, Prayer prayer) {
-        AppSettings.Tone chosen = settings.selectedToneFor(prayer);
-        String playingFile = settings.adhanUriFor(prayer);
-        String explicitFile = playingFile;
-        inlinePrayerStart = settingsRow(card, activity.getString(R.string.prayer_sound_from_phone),
-                "", "", () -> pickPrayerAudio(prayer));
-        AppSettings.Tone[] tones = {AppSettings.Tone.ADHAN, AppSettings.Tone.TAKBIR,
-                AppSettings.Tone.SYSTEM, AppSettings.Tone.SILENT, AppSettings.Tone.OFF};
-        for (AppSettings.Tone tone : tones) {
-            String label = tone == AppSettings.Tone.ADHAN ? activity.getString(R.string.prayer_sound_bundled)
-                    : tr(tone.label);
-            boolean selected = tone == chosen && (tone != AppSettings.Tone.ADHAN || explicitFile.isEmpty());
-            soundChoice(card, label, "", selected, () -> choosePrayerSound(prayer, tone, ""));
+    private record AdhanChoice(AppSettings.Tone tone, String path, String label) {}
+
+    private void chooseAdhanSound(Prayer prayer) {
+        if (!canEditPrayerOptions(prayer)) return;
+        ArrayList<AdhanChoice> choices = new ArrayList<>();
+        AppSettings.Tone currentTone = settings.selectedToneFor(prayer);
+        String currentPath = settings.adhanUriFor(prayer);
+        for (AppSettings.Tone tone : List.of(AppSettings.Tone.ADHAN, AppSettings.Tone.TAKBIR,
+                AppSettings.Tone.SYSTEM, AppSettings.Tone.SILENT)) {
+            choices.add(new AdhanChoice(tone, "", tone == AppSettings.Tone.ADHAN
+                    ? activity.getString(R.string.prayer_sound_bundled) : tr(tone.label)));
         }
         for (String path : settings.voices.keySet()) {
-            soundChoice(card, recordingLabel(path), "", chosen == AppSettings.Tone.ADHAN && path.equals(explicitFile),
-                    () -> applyRecording(prayer, path));
+            choices.add(new AdhanChoice(AppSettings.Tone.ADHAN, path, recordingLabel(path)));
         }
-        if (!playingFile.isEmpty() && !settings.voices.containsKey(playingFile)) {
-            soundChoice(card, recordingLabel(playingFile), "", chosen == AppSettings.Tone.ADHAN && playingFile.equals(explicitFile),
-                    () -> applyRecording(prayer, playingFile));
+        if (!currentPath.isEmpty() && !settings.voices.containsKey(currentPath)) {
+            choices.add(new AdhanChoice(AppSettings.Tone.ADHAN, currentPath, recordingLabel(currentPath)));
         }
-        String manage = activity.getString(R.string.prayer_sound_manage);
-        disclosureRow(card, manage, "", voiceList != null, () -> showVoiceList(VoiceList.MANAGE));
-        if (voiceList != null) renderPrayerRecordings(card, prayer);
-    }
-
-    private void soundChoice(LinearLayout card, String label, String detail, boolean selected, Runnable apply) {
-        View row = settingsRow(card, label, detail, selected ? "✓" : "○", () -> {
-            if (!selected) apply.run();
-        });
-        row.setSelected(selected);
-        if (Build.VERSION.SDK_INT >= 30) row.setStateDescription(tr(selected ? "محدد" : "غير محدد"));
+        int selected = -1;
+        for (int i = 0; i < choices.size(); i++) {
+            AdhanChoice choice = choices.get(i);
+            if (currentTone == choice.tone() && (currentTone != AppSettings.Tone.ADHAN
+                    || currentPath.equals(choice.path()))) {
+                selected = i;
+                break;
+            }
+        }
+        choices.add(new AdhanChoice(null, "", activity.getString(R.string.prayer_sound_from_phone)));
+        show(new AlertDialog.Builder(activity).setTitle(tr("صوت الأذان")).setSingleChoiceItems(
+                choices.stream().map(AdhanChoice::label).toArray(String[]::new), selected, (dialog, index) -> {
+                    dialog.dismiss();
+                    AdhanChoice choice = choices.get(index);
+                    if (choice.tone() == null) pickPrayerAudio(prayer);
+                    else choosePrayerSound(prayer, choice.tone(), choice.path());
+                }).setNegativeButton(android.R.string.cancel, null).create());
     }
 
     private void fixedFridayTime() {
@@ -1928,37 +1773,6 @@ final class SettingsPages {
                 settings.fridayHour = picker.getHour();
                 settings.fridayMinute = picker.getMinute();
             });
-    }
-
-    private void fridayDurationRow(LinearLayout card, boolean starting, TextView hint) {
-        int title = starting ? R.string.timing_friday_quiet_start : R.string.timing_friday_quiet_end;
-        relativeNumberSetting(card, title, settings.fridayQuietOffset(starting), AppSettings.MAX_QUIET_OFFSET,
-                !settings.prayersLocked(), R.string.relative_before_friday, R.string.relative_at_friday,
-                R.string.relative_after_friday, value -> {
-            settings.setFridayQuietOffset(starting, value);
-            showQuietRangeHint(hint, settings.quietFriday, settings.fridayQuietOffset(true), settings.fridayQuietOffset(false));
-        });
-    }
-
-    private void tarawihDurationRow(LinearLayout card, boolean starting, TextView hint) {
-        int title = starting ? R.string.timing_tarawih_quiet_start : R.string.timing_tarawih_quiet_end;
-        relativeNumberSetting(card, title, settings.tarawihQuietOffset(starting), AppSettings.MAX_QUIET_OFFSET,
-                !settings.prayersLocked(), R.string.relative_before_tarawih, R.string.relative_at_tarawih,
-                R.string.relative_after_tarawih, value -> {
-            settings.setTarawihQuietOffset(starting, value);
-            showQuietRangeHint(hint, settings.quietTarawih, settings.tarawihQuietOffset(true), settings.tarawihQuietOffset(false));
-        });
-    }
-
-    private TextView quietRangeHint() {
-        TextView hint = ui.text(activity.getString(R.string.timing_quiet_range_hint), 12, SUB, false);
-        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        ui.pad(hint, 13, 5, 8);
-        return hint;
-    }
-
-    private static void showQuietRangeHint(TextView hint, boolean enabled, int start, int end) {
-        hint.setVisibility(enabled && end <= start ? View.VISIBLE : View.GONE);
     }
 
     private void timeEditor(String key, String title, int hour, int minute, Consumer<TimePicker> save) {
@@ -1985,21 +1799,30 @@ final class SettingsPages {
 
     private void numberSetting(LinearLayout card, String label, int value, int low, int high, boolean enabled,
                                IntConsumer save) {
-        numberSetting(card, "setting:" + label, label, value, low, high, enabled, 0, 0, 0, save);
+        numberSetting(card, "setting:" + label, label, value, low, high, enabled, false, 0, 0, 0, save);
+    }
+
+    private void durationSetting(LinearLayout card, int title, int value, boolean enabled, IntConsumer save) {
+        String key = "setting:" + activity.getResources().getResourceEntryName(title);
+        numberSetting(card, key, activity.getString(title), value, 0, AppSettings.MAX_QUIET_DURATION,
+                enabled, true, 0, 0, 0, save);
     }
 
     private void relativeNumberSetting(LinearLayout card, int title, int value, int limit, boolean enabled,
                                        int before, int at, int after, IntConsumer save) {
         String key = "setting:" + activity.getResources().getResourceEntryName(title);
-        numberSetting(card, key, activity.getString(title), value, -limit, limit, enabled, before, at, after, save);
+        numberSetting(card, key, activity.getString(title), -value, -limit, limit, enabled, false,
+                before, at, after, displayed -> save.accept(-displayed));
     }
 
     private void numberSetting(LinearLayout card, String key, String label, int value, int low, int high, boolean enabled,
-                               int before, int at, int after, IntConsumer save) {
+                               boolean stepper, int before, int at, int after, IntConsumer save) {
         String[] restored = restoredPrayerNumberDrafts.remove(key);
         boolean relative = before != 0;
         NumberControl control = new NumberControl(activity, ui, label, low, high,
                 restored == null ? value : parseNumber(restored, 1, value), restored == null ? null : restored[0], relative);
+        if (relative) control.usePositiveBefore();
+        if (stepper) control.useStepper();
         View row = relative ? control.withRelativeLabel(ui, label, before, at, after) : control.withLabel(ui, label);
         if (!enabled) {
             row.setEnabled(false);
