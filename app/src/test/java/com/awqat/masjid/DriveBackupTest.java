@@ -172,6 +172,7 @@ public final class DriveBackupTest {
             assertEquals(Intent.ACTION_CREATE_DOCUMENT, picker.intent.getAction());
             assertEquals(BackupArchive.FILE_TYPE, picker.intent.getType());
             assertTrue((picker.intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0);
+            activity.onActivityResult(picker.requestCode, android.app.Activity.RESULT_CANCELED, null);
             DriveBackups.get(app).incompleteConsent();
             assertNotNull(find(root, activity.getString(R.string.backup_consent_incomplete)));
             assertNotNull(find(root, activity.getString(R.string.backup_never)));
@@ -197,6 +198,33 @@ public final class DriveBackupTest {
         assertEquals("Saved on document selection", savedCity(context, file));
         assertFalse(backups.automatic());
         assertFalse(backups.dirty());
+    }
+
+    @Test public void saveOffersARetryableSystemPickerWhenGooglePermissionIsPending() {
+        var app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("drive_backup", Context.MODE_PRIVATE).edit().clear()
+                .putBoolean("cloudAccessNeeded", true).apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            click(activity.findViewById(android.R.id.content), activity.getString(R.string.backup_settings));
+            View root = activity.findViewById(android.R.id.content);
+            assertNotNull(find(root, activity.getString(R.string.backup_drive_permission_pending)));
+            click(root, activity.getString(R.string.settings_save));
+            var shadow = Shadows.shadowOf(activity);
+            assertEquals(Intent.ACTION_CREATE_DOCUMENT, shadow.getNextStartedActivityForResult().intent.getAction());
+            assertFalse(find(root, activity.getString(R.string.settings_save)).isEnabled());
+            controller.recreate();
+            activity = controller.get();
+            shadow = Shadows.shadowOf(activity);
+            root = activity.findViewById(android.R.id.content);
+            assertFalse(find(root, activity.getString(R.string.settings_save)).isEnabled());
+            activity.onActivityResult(BackupPage.LINK_DRIVE_DOCUMENT, android.app.Activity.RESULT_CANCELED, null);
+            assertTrue(find(root, activity.getString(R.string.settings_save)).isEnabled());
+            assertNull(shadow.getNextStartedActivityForResult());
+            click(root, activity.getString(R.string.backup_restore));
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, shadow.getNextStartedActivityForResult().intent.getAction());
+        }
     }
 
     @Test public void firstWriteThroughDriveDoesNotOverwriteAFileChangedAfterLinking() throws Exception {

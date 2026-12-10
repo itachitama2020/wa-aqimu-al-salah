@@ -62,6 +62,7 @@
     <string name="backup_document_permission">تعذّر الوصول إلى الملف. اختر «حفظ عبر تطبيق Google Drive» لتحديد ملف.</string>
     <string name="backup_consent_incomplete">لم يكتمل الربط. أعد المحاولة واضغط «سماح» عندما يطلب Google الوصول إلى نسختك الاحتياطية.</string>
     <string name="backup_drive_permission">اختر حساب Google، ثم اضغط «سماح» عند طلب الوصول إلى النسخة الاحتياطية.</string>
+    <string name="backup_drive_permission_pending">إذن Google Drive مطلوب. اضغط «ربط Google Drive» لإعادة طلبه، أو اختر «حفظ عبر تطبيق Google Drive».</string>
     <string name="backup_choose_other_account">اختيار حساب آخر</string>
     <string name="backup_account_picker_failed">تعذّر فتح قائمة حسابات Google على الهاتف.</string>
     <string name="backup_drive_unavailable">الربط المباشر بحساب Drive غير متاح في هذا الإصدار. يمكنك الربط عبر تطبيق Google Drive أو استعادة نسخة محفوظة.</string>

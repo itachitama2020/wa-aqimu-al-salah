@@ -68,8 +68,9 @@ final class DriveBackups {
     private long authorizationSequence;
     private Runnable authorizationTimeout;
     private boolean retryWithGoogleAccountPicker;
+    private boolean driveDocumentPickerOpen;
     enum CloudAction { LINK, LOOK_UP, SAVE, RESTORE, SAVE_NOW }
-    record ConsentPrompt(CloudAction action, IntentSender sender) {}
+    record ConsentPrompt(CloudAction action, IntentSender sender, boolean googleChoosesAccount) {}
 
     static synchronized DriveBackups get(Context context) {
         Context application = context.getApplicationContext();
@@ -140,7 +141,7 @@ final class DriveBackups {
     int message() {
         if (message != 0) return message;
         if (conflict()) return R.string.backup_changed_elsewhere;
-        if (accessNeeded()) return R.string.backup_access_required;
+        if (accessNeeded()) return R.string.backup_drive_permission_pending;
         return automaticPaused() ? R.string.backup_automatic_paused : 0;
     }
     Candidate candidate() { return candidate; }
@@ -169,17 +170,17 @@ final class DriveBackups {
         return pending;
     }
 
-    private void queueConsent(CloudAction action, IntentSender sender) {
-        queuedConsent = new ConsentPrompt(action, sender);
+    private void queueConsent(ConsentPrompt consent) {
+        queuedConsent = consent;
         notifyObservers();
     }
 
     void cloudInteractive(CloudAction action) {
-        cloud(action, sender -> queueConsent(action, sender));
+        cloud(action, this::queueConsent);
     }
 
     void saveManuallyInteractive() {
-        saveManually(sender -> queueConsent(CloudAction.SAVE_NOW, sender));
+        saveManually(this::queueConsent);
     }
 
     void observe(Runnable observer) { observers.add(observer); }
@@ -187,7 +188,8 @@ final class DriveBackups {
 
     void resume() {
         reconcileAutomaticSave();
-        if (!automaticSavePending() && !automaticPaused() && cloudLinked() && !accessNeeded() && !busy() && !profileRequested
+        if (!driveDocumentPickerOpen && !automaticSavePending() && !automaticPaused()
+                && cloudLinked() && !accessNeeded() && !busy() && !profileRequested
                 && (!state.getBoolean("cloudProfileKnown", false)
                 || state.getBoolean("cloudProfileHasPhoto", false) && !profilePhotoCache.isFile())) {
             profileRequested = true;
@@ -209,7 +211,7 @@ final class DriveBackups {
     }
 
     boolean startAutomaticSave(Runnable finished) {
-        if (!automaticSavePending() || busy() || wallTime.getAsLong() < automaticDueAt()) return false;
+        if (driveDocumentPickerOpen || !automaticSavePending() || busy() || wallTime.getAsLong() < automaticDueAt()) return false;
         if (!state.edit().putLong(AUTOMATIC_ATTEMPT, wallTime.getAsLong()).commit()) return false;
         automaticCompletion = finished;
         retryAutomatic = false;
@@ -217,6 +219,11 @@ final class DriveBackups {
         if (cloudLinked()) cloud(CloudAction.SAVE, null);
         else saveNow();
         return true;
+    }
+
+    void setDriveDocumentPickerOpen(boolean open) {
+        driveDocumentPickerOpen = open;
+        if (!open) reconcileAutomaticSave();
     }
 
     void reconcileAutomaticSave() {
@@ -277,7 +284,7 @@ final class DriveBackups {
         if ((firstChange || retryingAfterChange) && automatic() && linked()) reconcileAutomaticSave();
     }
 
-    void saveManually(Consumer<IntentSender> prompt) {
+    void saveManually(Consumer<ConsentPrompt> prompt) {
         if (busy() || candidate != null) return;
         if (legacyLinked() && !cloudLinked()) {
             if (conflict()) inspectLinked();
@@ -324,7 +331,7 @@ final class DriveBackups {
         if (legacyLinked()) inspect(Uri.parse(state.getString("document", "")), READ | WRITE);
     }
 
-    void cloud(CloudAction action, Consumer<IntentSender> prompt) {
+    void cloud(CloudAction action, Consumer<ConsentPrompt> prompt) {
         if (busy() || !cloudAvailable() || action == CloudAction.SAVE_NOW && candidate != null) return;
         if (action != CloudAction.RESTORE) discardInspection = false;
         begin();
@@ -336,7 +343,7 @@ final class DriveBackups {
         requestAuthorization(action, prompt, true);
     }
 
-    private void requestAuthorization(CloudAction action, Consumer<IntentSender> prompt, boolean mayRefresh) {
+    private void requestAuthorization(CloudAction action, Consumer<ConsentPrompt> prompt, boolean mayRefresh) {
         String account = authorizationEmail();
         if (prompt != null && retryWithGoogleAccountPicker) {
             retryWithGoogleAccountPicker = false;
@@ -345,7 +352,7 @@ final class DriveBackups {
         requestAuthorization(action, prompt, mayRefresh, account);
     }
 
-    private void requestAuthorization(CloudAction action, Consumer<IntentSender> prompt, boolean mayRefresh, String account) {
+    private void requestAuthorization(CloudAction action, Consumer<ConsentPrompt> prompt, boolean mayRefresh, String account) {
         long request = waitForAuthorization(action);
         try {
             authorization.request(account, result -> main.post(() -> {
@@ -360,9 +367,9 @@ final class DriveBackups {
                 } else if (result != null && result.consent != null && prompt != null && !discardInspection) {
                     awaitingConsent = true;
                     finish(0);
-                    prompt.accept(result.consent);
+                    prompt.accept(new ConsentPrompt(action, result.consent, account.isEmpty()));
                 } else {
-                    int status = result == null || result.message == 0 ? R.string.backup_access_required : result.message;
+                    int status = result == null || result.message == 0 ? R.string.backup_drive_permission_pending : result.message;
                     if (status == R.string.backup_drive_services && prompt != null && !account.isEmpty() && !discardInspection) {
                         // Let Google choose the account once. cloudWork still validates the originally selected account.
                         requestAuthorization(action, prompt, mayRefresh, "");
@@ -378,27 +385,37 @@ final class DriveBackups {
         }
     }
 
-    private void acceptToken(CloudAction action, String token, Consumer<IntentSender> prompt, boolean mayRefresh) {
+    private void acceptToken(CloudAction action, String token, Consumer<ConsentPrompt> prompt, boolean mayRefresh) {
+        retryWithGoogleAccountPicker = false;
         sessionToken = token;
         sessionExpiresAt = SystemClock.elapsedRealtime() + TOKEN_TTL_MS;
         state.edit().remove("cloudAccessNeeded").apply();
         cloudWork(action, token, prompt, mayRefresh);
     }
 
-    void finishConsent(CloudAction action, Intent data) {
-        if (data == null || busy || !cloudAvailable()) return;
+    void finishConsent(CloudAction action, boolean approved, Intent data, boolean googleChoosesAccount) {
+        if (busy || !cloudAvailable()) return;
         awaitingConsent = false;
         queuedConsent = null;
-        DriveAuthorization.Result result = authorization.resolve(data);
-        if (result == null || result.token == null) {
-            int status = result == null || result.message == 0 ? R.string.backup_consent_incomplete : result.message;
-            if (status == R.string.backup_drive_services) retryWithGoogleAccountPicker = true;
-            if (requiresAccountAccess(status)) state.edit().putBoolean("cloudAccessNeeded", true).apply();
-            finish(status);
+        DriveAuthorization.Result result = data == null ? null : authorization.resolve(data);
+        int status = result == null || result.message == 0 ? R.string.backup_consent_incomplete : result.message;
+        if (approved && result != null && result.token != null) {
+            begin();
+            acceptToken(action, result.token, null, true);
             return;
         }
-        begin();
-        acceptToken(action, result.token, null, true);
+        if (status == R.string.backup_drive_services) retryWithGoogleAccountPicker = true;
+        if (approved && (status == R.string.backup_consent_incomplete || status == R.string.backup_drive_services
+                || status == R.string.backup_drive_permission_pending)) {
+            // The Google flow can report success without returning an access token to this activity.
+            begin();
+            requestAuthorization(action, null, true, googleChoosesAccount ? "" : authorizationEmail());
+            return;
+        }
+        if (requiresAccountAccess(status) || status == R.string.backup_consent_incomplete) {
+            state.edit().putBoolean("cloudAccessNeeded", true).apply();
+        }
+        finish(status);
     }
 
     void incompleteConsent() {
@@ -420,7 +437,7 @@ final class DriveBackups {
         finish(0);
     }
 
-    private void cloudWork(CloudAction action, String token, Consumer<IntentSender> prompt, boolean mayRefresh) {
+    private void cloudWork(CloudAction action, String token, Consumer<ConsentPrompt> prompt, boolean mayRefresh) {
         long expectedGeneration = generation;
         String expectedEmail = authorizationEmail();
         Candidate selected = candidate;
@@ -489,11 +506,12 @@ final class DriveBackups {
     }
 
     private static boolean requiresAccountAccess(int status) {
-        return status == R.string.backup_access_required || status == R.string.backup_drive_scope_required
+        return status == R.string.backup_access_required || status == R.string.backup_drive_permission_pending
+                || status == R.string.backup_drive_scope_required
                 || status == R.string.backup_drive_account_required || status == R.string.backup_drive_session_expired;
     }
 
-    private void renewToken(CloudAction action, String rejected, Consumer<IntentSender> prompt) {
+    private void renewToken(CloudAction action, String rejected, Consumer<ConsentPrompt> prompt) {
         sessionToken = null;
         long clearing = waitForAuthorization(action);
         Runnable authorizeAgain = () -> main.post(() -> {

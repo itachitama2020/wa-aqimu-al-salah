@@ -147,7 +147,7 @@ public final class CloudDriveBackupTest {
     @Test public void playFailureAfterConsentUsesGoogleAccountSelectionOnTheNextExplicitSave() throws Exception {
         assertTrue(backups.chooseCloudAccount("user@example.test"));
         consentError = R.string.backup_drive_services;
-        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, new Intent());
+        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, false, new Intent(), false);
         assertEquals(R.string.backup_drive_services, backups.message());
         city("Saved after consent recovery");
         backups.saveManually(sender -> {});
@@ -174,6 +174,81 @@ public final class CloudDriveBackupTest {
         assertFalse(backups.busy());
         assertFalse(backups.cloudLinked());
         assertFalse(backups.needsAccountSelection());
+    }
+
+    @Test public void approvedConsentWithoutResultDataContinuesOriginalManualSaveWithTheSameAccount() throws Exception {
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        city("Saved after Google approval");
+        authorized = false;
+        consent = PendingIntent.getActivity(context, 902, new Intent(context, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE).getIntentSender();
+        backups.saveManuallyInteractive();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(backups.takeConsentPrompt());
+
+        authorized = true;
+        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, true, null, false);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(java.util.List.of("user@example.test", "user@example.test"), requestedAccounts);
+        assertEquals("Saved after Google approval", storedCity());
+    }
+
+    @Test public void approvedGoogleAccountPickerResumesWithoutReusingTheRejectedPinnedRequest() throws Exception {
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        city("Saved after approval through Google account selection");
+        playRejectsPinnedAccount = true;
+        authorized = false;
+        consent = PendingIntent.getActivity(context, 904, new Intent(context, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE).getIntentSender();
+        backups.saveManuallyInteractive();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        var prompt = backups.takeConsentPrompt();
+        assertNotNull(prompt);
+        assertTrue(prompt.googleChoosesAccount());
+
+        authorized = true;
+        consentError = R.string.backup_drive_services;
+        backups.finishConsent(prompt.action(), true, new Intent(), prompt.googleChoosesAccount());
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(java.util.List.of("user@example.test", "", ""), requestedAccounts);
+        assertEquals("Saved after approval through Google account selection", storedCity());
+    }
+
+    @Test public void canceledConsentNeverStartsAnotherAuthorizationOrWrite() {
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        city("Unsaved local settings");
+        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, false, new Intent(), false);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, authorizationRequests);
+        assertEquals(0, drive.writes);
+        assertTrue(backups.dirty());
+        assertTrue(backups.accessNeeded());
+    }
+
+    @Test public void approvalThatStillNeedsConsentWaitsForAnExplicitRetry() {
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        authorized = false;
+        consent = PendingIntent.getActivity(context, 903, new Intent(context, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE).getIntentSender();
+        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, true, null, false);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, authorizationRequests);
+        assertNull(backups.takeConsentPrompt());
+        assertEquals(R.string.backup_drive_permission_pending, backups.message());
+        assertTrue(backups.accessNeeded());
+        assertEquals(0, drive.writes);
+    }
+
+    @Test public void selectingADriveFileDefersAnAutomaticSaveUntilThePickerCloses() {
+        action(DriveBackups.CloudAction.LINK);
+        backups.setDriveDocumentPickerOpen(true);
+        passBackupInterval();
+        assertEquals(0, drive.writes);
+
+        backups.setDriveDocumentPickerOpen(false);
+        assertTrue(backups.startAutomaticSave(() -> {}));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, drive.writes);
     }
 
     @Test public void failedUpdateKeepsTheExistingArchiveAndDoesNotCreateAnother() throws Exception {
@@ -341,7 +416,7 @@ public final class CloudDriveBackupTest {
                 new Intent("com.awqat.masjid.TEST_GOOGLE_CONSENT").setPackage(context.getPackageName()),
                 PendingIntent.FLAG_IMMUTABLE).getIntentSender();
         AtomicReference<IntentSender> requested = new AtomicReference<>();
-        backups.saveManually(requested::set);
+        backups.saveManually(prompt -> requested.set(prompt.sender()));
         Shadows.shadowOf(Looper.getMainLooper()).idle();
 
         assertEquals(consent, requested.get());
@@ -349,7 +424,7 @@ public final class CloudDriveBackupTest {
         assertEquals(0, drive.writes);
 
         authorized = true;
-        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, new Intent());
+        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, true, new Intent(), false);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertTrue(backups.cloudLinked());
         assertEquals("Local settings", storedCity());

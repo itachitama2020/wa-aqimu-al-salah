@@ -289,7 +289,7 @@ public final class MainActivity extends LocalizedActivity {
             return;
         }
         if (request == BackupPage.AUTHORIZE_DRIVE) {
-            backupPage.handleResult(request, data);
+            backupPage.handleConsentResult(result == RESULT_OK, data);
             return;
         }
         if (request == BackupPage.OPEN_DOCUMENT || request == BackupPage.LINK_DRIVE_DOCUMENT
