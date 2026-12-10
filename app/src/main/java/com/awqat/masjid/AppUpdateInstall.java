@@ -12,7 +12,9 @@ import android.os.Handler;
 import android.os.Looper;
 
 import java.io.File;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.concurrent.Executor;
@@ -32,6 +34,7 @@ final class AppUpdateInstall {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Runnable observer;
     private State state = State.IDLE;
+    private int failureMessage;
     private Intent confirmation;
     private boolean openedPermissionSettings;
     private boolean hidden;
@@ -57,6 +60,7 @@ final class AppUpdateInstall {
     }
 
     State state() { return state; }
+    int failureMessage() { return failureMessage; }
     String failedDownloadUrl() {
         return state == State.DOWNLOAD_FAILED && release != null ? release.downloadUrl().toExternalForm() : null;
     }
@@ -177,8 +181,9 @@ final class AppUpdateInstall {
         if (state != State.DOWNLOAD_FAILED && state != State.FAILED && state != State.CANCELED) return false;
         GitHubReleases previousSource = source;
         GitHubReleases.Release previousRelease = release;
+        boolean refreshRelease = failureMessage == R.string.update_release_unavailable;
         dismiss();
-        if (previousRelease == null) return false;
+        if (previousRelease == null || refreshRelease) return false;
         start(previousSource, previousRelease);
         return true;
     }
@@ -220,15 +225,18 @@ final class AppUpdateInstall {
                 } catch (IOException | RuntimeException failure) {
                     // Network exceptions can include temporary signed download URLs in their messages.
                     android.util.Log.w("AppUpdateInstall", "Update download failed: " + failure.getClass().getSimpleName());
-                    main.post(() -> finishAutomatic(run, State.DOWNLOAD_FAILED));
+                    State next = failure instanceof GitHubReleases.RequestFailure request
+                            && request.reason == GitHubReleases.Failure.INTEGRITY ? State.INVALID : State.DOWNLOAD_FAILED;
+                    main.post(() -> reportFailure(run, next, networkFailure(failure, R.string.update_download_failed)));
                     return;
                 }
                 if (!automaticAllowed(run)) {
                     main.post(() -> finishAutomatic(run, State.IDLE));
                     return;
                 }
-                if (!matches(archive, selectedRelease.version())) {
-                    main.post(() -> finishAutomatic(run, State.INVALID));
+                int verificationFailure = verificationFailure(archive, selectedRelease.version());
+                if (verificationFailure != 0) {
+                    main.post(() -> reportFailure(run, State.INVALID, verificationFailure));
                     return;
                 }
                 if (!packages.canRequestPackageInstalls()) {
@@ -249,12 +257,32 @@ final class AppUpdateInstall {
         });
     }
 
-    private boolean matches(File archive, String version) {
+    private int verificationFailure(File archive, String version) {
         try {
-            return UpdateApk.matches(packages, app.getPackageName(), archive, version);
+            return switch (UpdateApk.verify(packages, app.getPackageName(), archive, version)) {
+                case VALID -> 0;
+                case VERSION -> R.string.update_version_invalid;
+                case SIGNATURE -> R.string.update_signature_invalid;
+                case PACKAGE -> R.string.update_install_invalid;
+            };
         } catch (PackageManager.NameNotFoundException | RuntimeException invalid) {
-            return false;
+            return R.string.update_install_invalid;
         }
+    }
+
+    static int networkFailure(Throwable failure, int fallback) {
+        if (failure instanceof GitHubReleases.RequestFailure request) {
+            return switch (request.reason) {
+                case RATE_LIMIT -> R.string.update_rate_limited;
+                case UNAVAILABLE -> R.string.update_release_unavailable;
+                case RESPONSE -> R.string.update_server_failed;
+                case STORAGE -> R.string.update_storage_failed;
+                case INTEGRITY -> R.string.update_integrity_invalid;
+            };
+        }
+        if (failure instanceof InterruptedIOException) return R.string.update_connection_timeout;
+        if (failure instanceof EOFException) return R.string.update_download_incomplete;
+        return fallback;
     }
 
     private int stage(File archive, boolean automatic) throws IOException {
@@ -351,7 +379,14 @@ final class AppUpdateInstall {
             report(State.IDLE);
         } else if (status == PackageInstaller.STATUS_SUCCESS) report(State.DONE);
         else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) report(State.CANCELED);
-        else report(State.FAILED);
+        else reportFailure(null, State.FAILED, switch (status) {
+            case PackageInstaller.STATUS_FAILURE_STORAGE -> R.string.update_storage_failed;
+            case PackageInstaller.STATUS_FAILURE_BLOCKED -> R.string.update_install_blocked;
+            case PackageInstaller.STATUS_FAILURE_CONFLICT -> R.string.update_install_conflict;
+            case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> R.string.update_install_incompatible;
+            case PackageInstaller.STATUS_FAILURE_INVALID -> R.string.update_install_invalid;
+            default -> R.string.update_install_failed;
+        });
     }
 
     private boolean automaticAllowed(AutomaticCheck run) {
@@ -392,8 +427,14 @@ final class AppUpdateInstall {
     }
 
     private void report(State next) {
+        if (next != State.DOWNLOAD_FAILED && next != State.FAILED && next != State.INVALID) failureMessage = 0;
         state = next;
         if (observer != null) observer.run();
+    }
+
+    private void reportFailure(AutomaticCheck run, State next, int message) {
+        failureMessage = message;
+        finishAutomatic(run, next);
     }
 
     private static final class AutomaticCheck {

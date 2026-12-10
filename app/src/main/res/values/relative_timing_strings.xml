@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relative_before_adhan">%1$s دقيقة قبل الأذان</string>
+    <string name="relative_at_adhan">مع الأذان</string>
+    <string name="relative_after_adhan">%1$s دقيقة بعد الأذان</string>
+    <string name="relative_early_off_at_zero">لا يُرسل تنبيه إضافي عند الصفر</string>
+    <string name="relative_before_fajr">%1$s دقيقة قبل الفجر</string>
+    <string name="relative_at_fajr">مع الفجر</string>
+    <string name="relative_after_fajr">%1$s دقيقة بعد الفجر</string>
+    <string name="relative_before_friday">%1$s دقيقة قبل موعد الجمعة</string>
+    <string name="relative_at_friday">مع موعد الجمعة</string>
+    <string name="relative_after_friday">%1$s دقيقة بعد موعد الجمعة</string>
+    <string name="relative_before_isha">%1$s دقيقة قبل العشاء</string>
+    <string name="relative_at_isha">مع العشاء</string>
+    <string name="relative_after_isha">%1$s دقيقة بعد العشاء</string>
+    <string name="relative_before_tarawih">%1$s دقيقة قبل بداية التراويح</string>
+    <string name="relative_at_tarawih">مع بداية التراويح</string>
+    <string name="relative_after_tarawih">%1$s دقيقة بعد بداية التراويح</string>
+    <string name="timing_suhoor_offset">موعد تنبيه السحور</string>
+    <string name="timing_friday_quiet_start">بدء صامت الجمعة</string>
+    <string name="timing_friday_quiet_end">إنهاء صامت الجمعة</string>
+    <string name="timing_tarawih_start">بداية التراويح</string>
+    <string name="timing_tarawih_quiet_start">بدء صامت التراويح</string>
+    <string name="timing_tarawih_quiet_end">إنهاء صامت التراويح</string>
+    <string name="timing_quiet_start">بدء الصامت</string>
+    <string name="timing_quiet_end">إنهاء الصامت</string>
+    <string name="timing_prayer_alert">موعد تنبيه الصلاة</string>
+    <string name="timing_quiet_range_hint">تعمل فترة الصامت عندما تأتي نهايتها بعد بدايتها.</string>
+</resources>

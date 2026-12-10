@@ -93,7 +93,7 @@ public class UpdateApkTest {
     }
 
     private boolean matches() throws PackageManager.NameNotFoundException {
-        return UpdateApk.matches(packages, PACKAGE_NAME, archive, EXPECTED_VERSION);
+        return UpdateApk.verify(packages, PACKAGE_NAME, archive, EXPECTED_VERSION) == UpdateApk.Verification.VALID;
     }
 
     private void stage(PackageInfo info) {

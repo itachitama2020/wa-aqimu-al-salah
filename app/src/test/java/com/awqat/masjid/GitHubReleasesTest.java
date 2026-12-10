@@ -72,14 +72,14 @@ public class GitHubReleasesTest {
         apk.put("browser_download_url", "https://github.com/OWNER/wa-aqimu-al-salah/releases/download/v2.0.0/" + GitHubReleases.APK_ASSET);
         assertEquals("2.0.0", releases.parseLatestVersion(complete.toString(), "1.0.0"));
         apk.put("browser_download_url", "https://example.org/wa-aqimu-al-salah.apk");
-        assertNull(releases.parseLatestVersion(complete.toString(), "1.0.0"));
+        assertUnavailable(complete);
         apk.put("browser_download_url", releases.releasesUrl() + "/download/v2.0.0/" + GitHubReleases.APK_ASSET);
         apk.put("state", "starter");
-        assertNull(releases.parseLatestVersion(complete.toString(), "1.0.0"));
+        assertUnavailable(complete);
         apk.put("state", "uploaded").put("size", 0);
-        assertNull(releases.parseLatestVersion(complete.toString(), "1.0.0"));
+        assertUnavailable(complete);
         complete.put("assets", new JSONArray());
-        assertNull(releases.parseLatestVersion(complete.toString(), "1.0.0"));
+        assertUnavailable(complete);
         assertThrows(IOException.class, () -> releases.parseLatestVersion("{}", "1.0.0"));
     }
 
@@ -97,8 +97,77 @@ public class GitHubReleasesTest {
         assertEquals(releases.releasesUrl() + "/download/v2.0.0/" + GitHubReleases.APK_ASSET,
                 release.downloadUrl().toExternalForm());
         assertEquals(55, release.size());
-        body.getJSONArray("assets").getJSONObject(0).put("size", 64L * 1024 * 1024 + 1);
-        assertNull(releases.parseLatestRelease(body.toString(), "1.0.0"));
+        JSONObject asset = body.getJSONArray("assets").getJSONObject(0);
+        assertNull(release.sha256());
+        asset.put("digest", JSONObject.NULL);
+        assertNull(releases.parseLatestRelease(body.toString(), "1.0.0").sha256());
+        asset.put("digest", "sha256:" + "a".repeat(64));
+        assertEquals("a".repeat(64), releases.parseLatestRelease(body.toString(), "1.0.0").sha256());
+        asset.put("digest", "sha256:wrong");
+        assertEquals(GitHubReleases.Failure.RESPONSE, assertThrows(GitHubReleases.RequestFailure.class,
+                () -> releases.parseLatestRelease(body.toString(), "1.0.0")).reason);
+        asset.put("size", 64L * 1024 * 1024 + 1);
+        assertUnavailable(body);
+    }
+
+    @Test public void resumesAnInterruptedPublishedAssetAndVerifiesItsDigest() throws Exception {
+        byte[] complete = "hello".getBytes(StandardCharsets.UTF_8);
+        var base = release(complete.length);
+        var verified = new GitHubReleases.Release(base.version(), base.downloadUrl(), base.size(),
+                "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+        var target = files.newFile();
+        String edge = "https://release-assets.githubusercontent.com/github-production-release-asset/example";
+        List<HttpURLConnection> requests = new ArrayList<>();
+        GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> {
+            HttpURLConnection reply = switch (requests.size()) {
+                case 0, 2 -> response(url, 302, edge, -1, new byte[0]);
+                case 1 -> response(url, 200, null, complete.length, new byte[]{'h', 'e'});
+                default -> response(url, 206, "bytes 2-4/5", 3, new byte[]{'l', 'l', 'o'});
+            };
+            requests.add(reply);
+            return reply;
+        });
+        client.download(verified, target);
+        assertArrayEquals(complete, Files.readAllBytes(target.toPath()));
+        assertNull(requests.get(1).getRequestProperty("Range"));
+        assertEquals("bytes=2-", requests.get(3).getRequestProperty("Range"));
+
+        var corrupt = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> response(url, 200, null, 5, new byte[5]));
+        var mismatch = assertThrows(GitHubReleases.RequestFailure.class, () -> corrupt.download(verified, target));
+        assertEquals(GitHubReleases.Failure.INTEGRITY, mismatch.reason);
+    }
+
+    @Test public void acceptsACompleteNewBodyWhenTheServerIgnoresRange() throws Exception {
+        var base = release(5);
+        var verified = new GitHubReleases.Release(base.version(), base.downloadUrl(), base.size(),
+                "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+        var target = files.newFile();
+        var received = new java.util.concurrent.atomic.AtomicInteger();
+        var client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> received.getAndIncrement() == 0
+                ? response(url, 200, null, 5, new byte[]{'h', 'e'})
+                : response(url, 200, null, 5, "hello".getBytes(StandardCharsets.UTF_8)));
+        client.download(verified, target);
+        assertEquals("hello", Files.readString(target.toPath()));
+        assertEquals(2, received.get());
+    }
+
+    @Test public void checksTheErrorForRateLimitsAndRetriesAnExpiredAssetRedirect() throws Exception {
+        var throttled = new GitHubReleases("Owner/wa-aqimu-al-salah",
+                url -> response(url, 429, null, 0, new byte[0]));
+        var failure = assertThrows(GitHubReleases.RequestFailure.class, () -> throttled.latestReleaseAfter("1.0.0"));
+        assertEquals(GitHubReleases.Failure.RATE_LIMIT, failure.reason);
+
+        var target = files.newFile();
+        var requested = release(5);
+        var count = new java.util.concurrent.atomic.AtomicInteger();
+        String edge = "https://release-assets.githubusercontent.com/github-production-release-asset/example";
+        var refreshed = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> switch (count.getAndIncrement()) {
+            case 0, 2 -> response(url, 302, edge, -1, new byte[0]);
+            case 1 -> response(url, 403, null, 0, new byte[0]);
+            default -> response(url, 200, null, 5, new byte[5]);
+        });
+        refreshed.download(requested, target);
+        assertEquals(4, count.get());
     }
 
     @Test public void followsTheGitHubAssetRedirectAndWritesTheExactBody() throws Exception {
@@ -259,6 +328,12 @@ public class GitHubReleasesTest {
         return releases.parseLatestRelease(body.toString(), "1.0.0");
     }
 
+    private void assertUnavailable(JSONObject release) {
+        var failure = assertThrows(GitHubReleases.RequestFailure.class,
+                () -> releases.parseLatestVersion(release.toString(), "1.0.0"));
+        assertEquals(GitHubReleases.Failure.UNAVAILABLE, failure.reason);
+    }
+
     private static HttpURLConnection response(URL url, int status, String location, long size, byte[] bytes) {
         return response(url, status, location, size, new ByteArrayInputStream(bytes));
     }
@@ -269,7 +344,10 @@ public class GitHubReleasesTest {
             @Override public void disconnect() {}
             @Override public boolean usingProxy() { return false; }
             @Override public int getResponseCode() { return status; }
-            @Override public String getHeaderField(String name) { return "Location".equals(name) ? location : null; }
+            @Override public String getHeaderField(String name) {
+                if (status == 206) return "Content-Range".equals(name) ? location : null;
+                return "Location".equals(name) ? location : null;
+            }
             @Override public long getContentLengthLong() { return size; }
             @Override public InputStream getInputStream() { return input; }
         };

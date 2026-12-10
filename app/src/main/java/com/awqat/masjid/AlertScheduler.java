@@ -308,7 +308,7 @@ public final class AlertScheduler {
     private static boolean isTimely(Bundle event, long at, long now) {
         if (now + 1_000 < at) return false;
         switch (event.getInt("type")) {
-            case EARLY: return now < event.getLong("before") && now - at < 90 * MINUTE_MS;
+            case EARLY: return now < event.getLong("before", Long.MAX_VALUE) && now - at < 90 * MINUTE_MS;
             case ADHAN:
             case IQAMA: return now - at < 75 * MINUTE_MS;
             case WAKE: return now - at < 20 * MINUTE_MS;
@@ -358,21 +358,23 @@ public final class AlertScheduler {
         }
         PrayerEngine.Prayer prayer = null;
         AppSettings.Tone tone = AppSettings.Tone.ADHAN;
-        if (type == ADHAN && event.containsKey("prayer")) {
+        if (prayerAudio && event.containsKey("prayer")) {
             int position = event.getInt("prayer");
             PrayerEngine.Prayer[] prayers = PrayerEngine.Prayer.values();
             if (position >= 0 && position < prayers.length) {
                 prayer = prayers[position];
-                tone = settings.toneFor(prayer);
+                if (type == ADHAN) tone = settings.toneFor(prayer);
             }
         }
         if (tone == AppSettings.Tone.OFF) return false;
+        String recording = type == ADHAN ? settings.adhanUriFor(prayer) : settings.iqamaSoundFor(prayer);
+        if (type == IQAMA && AppSettings.IQAMA_NO_SOUND.equals(recording)) tone = AppSettings.Tone.SILENT;
         boolean audioAllowed = !quiet && timelyAudio && tone != AppSettings.Tone.SILENT;
         PendingIntent screen = settings.otherNotifications && type == ADHAN && audioAllowed && settings.popupFor(prayer)
                 ? adhanScreenIntent(context, manager, key, title, body) : null;
         if (prayerAudio && audioAllowed &&
                 selected.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT) {
-            if (!AdhanService.play(context, key, title, body, type == ADHAN ? settings.adhanUriFor(prayer) : "",
+            if (!AdhanService.play(context, key, title, body, recording,
                     type == IQAMA, tone, type == ADHAN && settings.flipFor(prayer),
                     type == ADHAN ? settings.volumeFor(prayer) : 100, type == ADHAN ? settings.fadeFor(prayer) : 0, screen)) {
                 notify(context, key, title, body, channel, screen);
@@ -528,7 +530,7 @@ public final class AlertScheduler {
         if (pattern != null) target.setVibrationPattern(pattern);
     }
 
-    private static Plan plan(AppSettings settings, LocalDate today, boolean includeNotifications, boolean widget, boolean status) {
+    static Plan plan(AppSettings settings, LocalDate today, boolean includeNotifications, boolean widget, boolean status) {
         Plan plan = new Plan();
         ZoneId zone = settings.zone();
         if (includeNotifications) addReminders(plan.timeline, settings, today, today.plusDays(3));
@@ -544,14 +546,15 @@ public final class AlertScheduler {
                 if (includeNotifications) addPrayerEvents(plan.timeline, settings, day, prayer, slot.getValue());
                 AppSettings.MuteMode quietMode = settings.quickQuietModeFor(prayer);
                 if (quietMode != AppSettings.MuteMode.OFF) {
-                    addPrayerQuiet(plan, slot.getValue(), settings.optionFor(prayer, AppSettings.PrayerOption.QUIET_BEFORE),
-                            settings.optionFor(prayer, AppSettings.PrayerOption.QUIET_AFTER), quietMode);
+                    addPrayerQuiet(plan, slot.getValue(),
+                            settings.timingOffsetFor(prayer, AppSettings.PrayerOption.QUIET_BEFORE),
+                            settings.timingOffsetFor(prayer, AppSettings.PrayerOption.QUIET_AFTER), quietMode);
                 }
                 if (widget) {
                     addWidgetEvent(plan.timeline, slot.getValue());
                     if (settings.iqamaScheduledForDisplay(prayer)) {
                         int delay = settings.iqamaMinutesFor(prayer);
-                        if (delay > 0) addWidgetEvent(plan.timeline, slot.getValue().plusMinutes(delay));
+                        if (delay != 0) addWidgetEvent(plan.timeline, slot.getValue().plusMinutes(delay));
                     }
                 }
                 if (status) {
@@ -563,12 +566,13 @@ public final class AlertScheduler {
             if (settings.quietFriday && day.getDayOfWeek() == DayOfWeek.FRIDAY) {
                 ZonedDateTime friday = settings.fridayHour < 0 ? times.get(PrayerEngine.Prayer.DHUHR) :
                         day.atTime(Math.min(23, settings.fridayHour), clampMinute(settings.fridayMinute)).atZone(zone);
-                addPrayerQuiet(plan, friday, settings.fridayQuietBefore(), settings.fridayQuietAfter(), AppSettings.MuteMode.SILENT);
+                addPrayerQuiet(plan, friday, settings.fridayQuietOffset(true), settings.fridayQuietOffset(false),
+                        AppSettings.MuteMode.SILENT);
             }
             // The Ramadan night begins at sunset before the next displayed civil Hijri day.
             if (settings.quietTarawih && HijriEngine.date(day.plusDays(1), settings.calendar, settings.hijriAdjustment).month == 9) {
-                ZonedDateTime start = times.get(PrayerEngine.Prayer.ISHA).plusMinutes(clampDuration(settings.tarawihDelayMinutes));
-                addPrayerQuiet(plan, start, settings.tarawihQuietBeforeMinutes, settings.tarawihDurationMinutes,
+                ZonedDateTime start = times.get(PrayerEngine.Prayer.ISHA).plusMinutes(settings.tarawihStartOffset());
+                addPrayerQuiet(plan, start, settings.tarawihQuietOffset(true), settings.tarawihQuietOffset(false),
                         AppSettings.MuteMode.SILENT);
             }
             if (includeNotifications) {
@@ -591,11 +595,13 @@ public final class AlertScheduler {
         String key = day + "/" + prayer.name();
         String location = settings.city.isEmpty() ? "" : tr(" في ") + L10n.city(settings.city);
         String displayTime = ClockFormat.time(settings, start);
-        if (settings.earlyEnabledFor(prayer) && settings.earlyMinutesFor(prayer) > 0) {
-            Bundle alert = event(EARLY, key + "/early", tr("اقترب موعد صلاة ") + tr(prayer.label),
+        int earlyOffset = settings.earlyOffsetFor(prayer);
+        if (settings.earlyEnabledFor(prayer) && earlyOffset != 0) {
+            String title = earlyOffset < 0 ? tr("اقترب موعد صلاة ") : tr("تذكير بصلاة ");
+            Bundle alert = event(EARLY, key + "/early", title + tr(prayer.label),
                     tr("أذان ") + tr(prayer.label) + location + tr(" الساعة ") + displayTime);
-            alert.putLong("before", epoch(start));
-            add(timeline, epoch(start.minusMinutes(settings.earlyMinutesFor(prayer))), alert);
+            if (earlyOffset < 0) alert.putLong("before", epoch(start));
+            add(timeline, epoch(start.plusMinutes(earlyOffset)), alert);
         }
         if (settings.toneFor(prayer) != AppSettings.Tone.OFF) {
             Bundle alert = event(ADHAN, key + "/adhan", tr("أذان ") + tr(prayer.label),
@@ -605,8 +611,10 @@ public final class AlertScheduler {
         }
         if (settings.iqamaEnabledFor(prayer)) {
             ZonedDateTime iqama = start.plusMinutes(settings.iqamaMinutesFor(prayer));
-            add(timeline, epoch(iqama), event(IQAMA, key + "/iqama", tr("إقامة صلاة ") + tr(prayer.label),
-                    tr("الإقامة حسب المدة التي اخترتها، الساعة ") + ClockFormat.time(settings, iqama)));
+            Bundle alert = event(IQAMA, key + "/iqama", tr("إقامة صلاة ") + tr(prayer.label),
+                    tr("الإقامة حسب المدة التي اخترتها، الساعة ") + ClockFormat.time(settings, iqama));
+            alert.putInt("prayer", prayer.ordinal());
+            add(timeline, epoch(iqama), alert);
         }
     }
 
@@ -654,8 +662,10 @@ public final class AlertScheduler {
             }
         }
         if (settings.suhoorAlarm && (lunar.month == 9 || !fast.isEmpty())) {
-            add(timeline, epoch(dawn.minusMinutes(settings.suhoorMinutes)),
-                    event(WAKE, day + "/suhoor", tr("وقت السحور"), tr("الفجر الساعة ") + ClockFormat.time(settings, dawn)));
+            int offset = settings.suhoorOffset();
+            String title = tr(offset < 0 ? "وقت السحور" : "تذكير بالسحور");
+            add(timeline, epoch(dawn.plusMinutes(offset)),
+                    event(WAKE, day + "/suhoor", title, tr("الفجر الساعة ") + ClockFormat.time(settings, dawn)));
         }
     }
 
@@ -713,17 +723,13 @@ public final class AlertScheduler {
         return "hijri/" + reminder.id + "/" + date;
     }
 
-    private static void addPrayerQuiet(Plan plan, ZonedDateTime time, int before, int after, AppSettings.MuteMode mode) {
+    private static void addPrayerQuiet(Plan plan, ZonedDateTime time, int startOffset, int endOffset, AppSettings.MuteMode mode) {
         if (time == null) return;
-        plan.addQuiet(time.minusMinutes(clampDuration(before)), time.plusMinutes(clampDuration(after)), mode);
+        plan.addQuiet(time.plusMinutes(startOffset), time.plusMinutes(endOffset), mode);
     }
 
     private static int clampMinute(int minute) {
         return Math.max(0, Math.min(59, minute));
-    }
-
-    private static int clampDuration(int minutes) {
-        return Math.max(0, Math.min(360, minutes));
     }
 
     private static long epoch(ZonedDateTime time) {

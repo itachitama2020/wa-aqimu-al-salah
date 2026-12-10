@@ -439,10 +439,15 @@ public final class NotificationReliabilityTest {
 
             tapRow(content, "صامت الصلوات اليومية");
             content = activity.findViewById(android.R.id.content);
-            assertNotNull(label(content, "بدء الصامت قبل الأذان بدقائق"));
-            assertNotNull(label(content, "إنهاء الصامت بعد الأذان بدقائق"));
+            assertNull(label(content, "كل الصلوات"));
+            tapRow(content, "الفجر");
+            content = activity.findViewById(android.R.id.content);
+            assertNotNull(label(content, "بدء الصامت"));
+            assertNotNull(label(content, "إنهاء الصامت"));
             assertNull(label(content, "صامت الصلوات اليومية"));
 
+            tapRow(content, activity.getString(R.string.prayer_back_directory));
+            content = activity.findViewById(android.R.id.content);
             tapRow(content, activity.getString(R.string.prayer_back_to_notifications));
             content = activity.findViewById(android.R.id.content);
             assertNotNull(label(content, "صامت الصلوات اليومية"));

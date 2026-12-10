@@ -32,7 +32,7 @@
     <string name="settings_status_on_lock_screen">Show on lock screen</string>
     <string name="settings_status_channel">Phone display settings</string>
     <string name="settings_status_channel_detail">Status icon and lock screen content</string>
-    <string name="settings_alerts_prayers_summary">Set for all prayers or one prayer</string>
+    <string name="settings_alerts_prayers_summary">Set each prayer separately</string>
     <string name="settings_alerts_reminders_summary">Fasting, dhikr and your reminders</string>
     <string name="settings_quiet_summary">Daily prayers, Friday and Tarawih</string>
     <string name="settings_quiet_prayers_summary">Fajr through Isha</string>

@@ -36,7 +36,8 @@ final class BackupData {
     private static final Set<String> INTEGERS = names("hijriAdjustment", "allPrayerOffset", "earlyMinutes",
             "iqamaMinutes", "audioVolume", "fadeSeconds", "sunriseMinutes", "suhoorMinutes", "fastingHour", "fastingMinute",
             "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
-            "fridayQuietAfterMinutes", "tarawihDelayMinutes", "tarawihDurationMinutes", "tarawihQuietBeforeMinutes");
+            "fridayQuietAfterMinutes", "tarawihDelayMinutes", "tarawihDurationMinutes", "tarawihQuietBeforeMinutes",
+            AppSettings.FRIDAY_QUIET_START_KEY, AppSettings.FRIDAY_QUIET_END_KEY);
     private static final Set<String> STRINGS = names("city", "zone", "method", "highLatitude", "calendar", "fajrAngle",
             "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "quietMuteMode", "quietStartSound", "quietEndSound",
             "reminders", "savedPlaces", "voiceLibrary");
@@ -182,7 +183,7 @@ final class BackupData {
             String prefix = "profile_" + prayer.name() + "_";
             if (!key.startsWith(prefix)) continue;
             String field = key.substring(prefix.length());
-            if (field.equals("tone") || field.equals("recording")) return value instanceof String;
+            if (field.equals("tone") || field.equals("recording") || field.equals("iqamaSound")) return value instanceof String;
             if (field.equals(AppSettings.PrayerOption.QUIET_ENABLED.name())) {
                 return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 2;
             }
@@ -201,8 +202,10 @@ final class BackupData {
         Map<String, Object> settings = values.get(AppSettings.STORE);
         for (var entry : settings.entrySet()) {
             String key = entry.getKey();
-            if (key.equals("adhanUri") || key.startsWith("profile_") && key.endsWith("_recording")) {
+            if (key.equals("adhanUri") || key.startsWith("profile_")
+                    && (key.endsWith("_recording") || key.endsWith("_iqamaSound"))) {
                 String path = (String) entry.getValue();
+                if (key.endsWith("_iqamaSound") && AppSettings.IQAMA_NO_SOUND.equals(path)) continue;
                 if (!path.isEmpty()) entry.setValue(names.translate(path));
             }
         }

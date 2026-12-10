@@ -23,6 +23,10 @@ public final class AppSettings {
     static final String NUMBER_STYLE_KEY = "numberStyle";
     static final String THEME_MODE_KEY = "themeMode";
     static final int MAX_PRAYER_OFFSET = 60;
+    static final int MAX_ALERT_OFFSET = 180;
+    static final int MAX_QUIET_OFFSET = 360;
+    static final String FRIDAY_QUIET_START_KEY = "fridayQuietStartOffset";
+    static final String FRIDAY_QUIET_END_KEY = "fridayQuietEndOffset";
 
     enum NumberStyle {
         SYSTEM, ARABIC, ENGLISH;
@@ -83,10 +87,8 @@ public final class AppSettings {
         final Map<PrayerOption, Integer> overrides = new EnumMap<>(PrayerOption.class);
         Tone tone = Tone.DEFAULT;
         String recording;
+        String iqamaSound = "";
 
-        boolean customized() {
-            return !overrides.isEmpty() || tone != Tone.DEFAULT || recording != null;
-        }
     }
 
     static final class SavedPlace {
@@ -211,7 +213,6 @@ public final class AppSettings {
     static final String PRAYERS_LOCKED_KEY = "prayersLocked";
     private boolean prayersLocked;
     private final Map<PrayerEngine.Prayer, MuteMode> quickQuiet = new EnumMap<>(PrayerEngine.Prayer.class);
-    boolean customPrayerSettings;
     int allPrayerOffset;
     boolean quietEnabled;
     private MuteMode globalQuietModeOverride;
@@ -262,6 +263,8 @@ public final class AppSettings {
     public int fridayMinute;
     int fridayQuietBeforeMinutes;
     int fridayQuietAfterMinutes;
+    private Integer fridayQuietStartOffset;
+    private Integer fridayQuietEndOffset;
     public int tarawihDelayMinutes;
     public int tarawihDurationMinutes;
     int tarawihQuietBeforeMinutes;
@@ -333,7 +336,7 @@ public final class AppSettings {
         globalQuietModeOverride = storedQuietMode;
         quietStartSound = readEnum(ReminderSound.DEFAULT, values.getString("quietStartSound", ""));
         quietEndSound = readEnum(ReminderSound.SINGLE_CLICK_ALT, values.getString("quietEndSound", ""));
-        customPrayerSettings = values.getBoolean("customPrayerSettings", false);
+        boolean readIndividualProfiles = values.getBoolean("customPrayerSettings", false);
         prayerProfiles.clear();
         boolean oldLock = false;
         quickQuiet.clear();
@@ -358,16 +361,18 @@ public final class AppSettings {
                 for (PrayerOption option : PrayerOption.values()) {
                     String key = profileKey(prayer, option.name());
                     Object value = values.get(key);
-                    if (value instanceof Integer number
+                    if (readIndividualProfiles && value instanceof Integer number
                             && (option != PrayerOption.QUIET_ENABLED || number >= 0 && number <= 2)) {
                         profile.overrides.put(option, number);
                     }
                 }
-                profile.tone = readEnum(Tone.DEFAULT, values.getString(profileKey(prayer, "tone"), ""));
-                profile.recording = values.getString(profileKey(prayer, "recording"), null);
+                if (readIndividualProfiles) {
+                    profile.tone = readEnum(Tone.DEFAULT, values.getString(profileKey(prayer, "tone"), ""));
+                    profile.recording = values.getString(profileKey(prayer, "recording"), null);
+                    profile.iqamaSound = values.getString(profileKey(prayer, "iqamaSound"), "");
+                }
             } else {
                 readLegacyPrayerProfile(values, prayer, profile);
-                customPrayerSettings |= profile.customized();
             }
         }
         prayersLocked = values.getBoolean(PRAYERS_LOCKED_KEY, oldLock);
@@ -411,6 +416,8 @@ public final class AppSettings {
         fridayMinute = values.getInt("fridayMinute", 0);
         fridayQuietBeforeMinutes = values.getInt("fridayQuietBeforeMinutes", -1);
         fridayQuietAfterMinutes = values.getInt("fridayQuietAfterMinutes", -1);
+        fridayQuietStartOffset = values.get(FRIDAY_QUIET_START_KEY) instanceof Integer start ? start : null;
+        fridayQuietEndOffset = values.get(FRIDAY_QUIET_END_KEY) instanceof Integer end ? end : null;
         tarawihDelayMinutes = values.getInt("tarawihDelayMinutes", 20);
         tarawihDurationMinutes = values.getInt("tarawihDurationMinutes", 60);
         tarawihQuietBeforeMinutes = values.getInt("tarawihQuietBeforeMinutes", 0);
@@ -484,7 +491,7 @@ public final class AppSettings {
         values.putBoolean("english", english);
         values.putBoolean("use24Hour", use24Hour);
         values.putString(NUMBER_STYLE_KEY, numberStyle.name());
-        values.putBoolean("customPrayerSettings", customPrayerSettings);
+        values.putBoolean("customPrayerSettings", true);
         values.putBoolean(PRAYERS_LOCKED_KEY, prayersLocked);
         values.putInt("allPrayerOffset", allPrayerOffset);
         values.putBoolean("quietEnabled", quietEnabled);
@@ -499,6 +506,10 @@ public final class AppSettings {
         values.putInt("fridayMinute", fridayMinute);
         values.putInt("fridayQuietBeforeMinutes", fridayQuietBeforeMinutes);
         values.putInt("fridayQuietAfterMinutes", fridayQuietAfterMinutes);
+        if (fridayQuietStartOffset == null) values.putString(FRIDAY_QUIET_START_KEY, null);
+        else values.putInt(FRIDAY_QUIET_START_KEY, fridayQuietStartOffset);
+        if (fridayQuietEndOffset == null) values.putString(FRIDAY_QUIET_END_KEY, null);
+        else values.putInt(FRIDAY_QUIET_END_KEY, fridayQuietEndOffset);
         values.putInt("tarawihDelayMinutes", tarawihDelayMinutes);
         values.putInt("tarawihDurationMinutes", tarawihDurationMinutes);
         values.putInt("tarawihQuietBeforeMinutes", tarawihQuietBeforeMinutes);
@@ -525,6 +536,7 @@ public final class AppSettings {
         }
         values.putString(profileKey(prayer, "tone"), profile.tone.name());
         values.putString(profileKey(prayer, "recording"), profile.recording);
+        values.putString(profileKey(prayer, "iqamaSound"), profile.iqamaSound.isEmpty() ? null : profile.iqamaSound);
     }
 
     public void save() {
@@ -555,16 +567,14 @@ public final class AppSettings {
 
     private void migrateLegacyProfiles(SharedPreferences.Editor edit) {
         Map<String, ?> stored = preferences.getAll();
-        if (stored.containsKey("customPrayerSettings")) return;
+        if (Boolean.TRUE.equals(stored.get("customPrayerSettings"))) return;
         Bundle migrated = new Bundle();
-        boolean customized = false;
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             PrayerProfile profile = new PrayerProfile();
-            readLegacyPrayerProfile(stored::get, prayer, profile);
+            if (!stored.containsKey("customPrayerSettings")) readLegacyPrayerProfile(stored::get, prayer, profile);
             writeProfile(migrated, prayer, profile);
-            customized |= profile.customized();
         }
-        migrated.putBoolean("customPrayerSettings", customized);
+        migrated.putBoolean("customPrayerSettings", true);
         for (String key : migrated.keySet()) writeValue(edit, key, bundleValue(migrated, key));
     }
 
@@ -593,7 +603,7 @@ public final class AppSettings {
     public Map<PrayerEngine.Prayer, ZonedDateTime> prayerTimes(LocalDate date) {
         Map<PrayerEngine.Prayer, Integer> offsets = new EnumMap<>(PrayerEngine.Prayer.class);
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
-            int minutes = prayerOffsets[prayer.ordinal()] + (prayer == PrayerEngine.Prayer.SUNRISE ? 0 : allPrayerOffset);
+            int minutes = prayerOffset(prayer);
             if (minutes != 0) offsets.put(prayer, minutes);
         }
         int saudiAdjustment = calendar == HijriEngine.Calendar.SAUDI ? hijriAdjustment : 0;
@@ -602,11 +612,17 @@ public final class AppSettings {
     }
 
     int prayerOffset(PrayerEngine.Prayer prayer) {
-        return prayer == null ? allPrayerOffset : prayerOffsets[prayer.ordinal()];
+        return prayerOffsets[prayer.ordinal()] + legacyAdjustment(prayer);
+    }
+
+    private int legacyAdjustment(PrayerEngine.Prayer prayer) {
+        return prayer == PrayerEngine.Prayer.SUNRISE ? 0 : allPrayerOffset;
     }
 
     static int steppedPrayerOffset(int original, int step) {
-        return Math.max(-MAX_PRAYER_OFFSET, Math.min(MAX_PRAYER_OFFSET, original + step));
+        int minimum = Math.min(original, -MAX_PRAYER_OFFSET);
+        int maximum = Math.max(original, MAX_PRAYER_OFFSET);
+        return Math.max(minimum, Math.min(maximum, original + step));
     }
 
     boolean adjustPrayerOffset(PrayerEngine.Prayer prayer, int step) {
@@ -614,14 +630,13 @@ public final class AppSettings {
         int original = prayerOffset(prayer);
         int adjusted = steppedPrayerOffset(original, step);
         if (original == adjusted) return false;
-        if (prayer == null) allPrayerOffset = adjusted;
-        else prayerOffsets[prayer.ordinal()] = adjusted;
+        prayerOffsets[prayer.ordinal()] = adjusted - legacyAdjustment(prayer);
         return true;
     }
 
     void savePrayerOffset(PrayerEngine.Prayer prayer, int offset) {
         if (prayer == null || prayersLocked || offset == prayerOffset(prayer)) return;
-        int minutes = steppedPrayerOffset(offset, 0);
+        int minutes = offset - legacyAdjustment(prayer);
         prayerOffsets[prayer.ordinal()] = minutes;
         preferences.edit().putInt(offsetKey(prayer), minutes).apply();
     }
@@ -680,40 +695,18 @@ public final class AppSettings {
         return quickQuietModeFor(prayer);
     }
 
-    boolean setGlobalQuietMode(MuteMode mode) {
-        if (prayersLocked || mode == null) return false;
-        if (globalQuietMode() == mode) return false;
-        quietEnabled = mode != MuteMode.OFF;
-        globalQuietModeOverride = mode;
-        return true;
-    }
-
     boolean setPrayerQuietMode(PrayerEngine.Prayer prayer, MuteMode mode) {
-        if (prayersLocked || !customPrayerSettings || !canLockPrayer(prayer) || mode == null) return false;
+        if (prayersLocked || !canLockPrayer(prayer) || mode == null) return false;
         PrayerProfile profile = profile(prayer);
         MuteMode current = configuredQuietMode(prayer);
         if (current == mode && !quickQuiet.containsKey(prayer)) return false;
-        if (mode == globalQuietMode()) profile.overrides.remove(PrayerOption.QUIET_ENABLED);
-        else profile.overrides.put(PrayerOption.QUIET_ENABLED, quietModeValue(mode));
+        profile.overrides.put(PrayerOption.QUIET_ENABLED, quietModeValue(mode));
         quickQuiet.remove(prayer);
         return true;
     }
 
-    boolean clearPrayerQuietMode(PrayerEngine.Prayer prayer) {
-        if (prayersLocked || !customPrayerSettings || !canLockPrayer(prayer)) return false;
-        PrayerProfile profile = profile(prayer);
-        boolean changed = profile.overrides.remove(PrayerOption.QUIET_ENABLED) != null;
-        changed |= quickQuiet.remove(prayer) != null;
-        return changed;
-    }
-
-    boolean hasPrayerQuietModeOverride(PrayerEngine.Prayer prayer) {
-        return customPrayerSettings && canLockPrayer(prayer)
-                && profile(prayer).overrides.containsKey(PrayerOption.QUIET_ENABLED);
-    }
-
     private MuteMode configuredQuietMode(PrayerEngine.Prayer prayer) {
-        Integer override = customPrayerSettings ? profile(prayer).overrides.get(PrayerOption.QUIET_ENABLED) : null;
+        Integer override = profile(prayer).overrides.get(PrayerOption.QUIET_ENABLED);
         return override == null ? globalQuietMode() : quietModeFromValue(override);
     }
 
@@ -734,7 +727,15 @@ public final class AppSettings {
     }
 
     public int earlyMinutesFor(PrayerEngine.Prayer prayer) {
-        return Math.max(0, Math.min(180, optionFor(prayer, PrayerOption.EARLY_MINUTES)));
+        return Math.max(0, -earlyOffsetFor(prayer));
+    }
+
+    int earlyOffsetFor(PrayerEngine.Prayer prayer) {
+        return timingOffsetFor(prayer, PrayerOption.EARLY_MINUTES);
+    }
+
+    int timingOffsetFor(PrayerEngine.Prayer prayer, PrayerOption option) {
+        return signedPrayerValue(option, optionFor(prayer, option));
     }
 
     public boolean earlyEnabledFor(PrayerEngine.Prayer prayer) {
@@ -742,7 +743,7 @@ public final class AppSettings {
     }
 
     public int iqamaMinutesFor(PrayerEngine.Prayer prayer) {
-        return Math.max(0, Math.min(180, optionFor(prayer, PrayerOption.IQAMA_MINUTES)));
+        return timingOffsetFor(prayer, PrayerOption.IQAMA_MINUTES);
     }
 
     public boolean iqamaEnabledFor(PrayerEngine.Prayer prayer) {
@@ -751,7 +752,7 @@ public final class AppSettings {
 
     boolean iqamaScheduledForDisplay(PrayerEngine.Prayer prayer) {
         if (!prayerAlertsEnabledFor(prayer)) return false;
-        Integer override = customPrayerSettings ? profile(prayer).overrides.get(PrayerOption.IQAMA_ENABLED) : null;
+        Integer override = profile(prayer).overrides.get(PrayerOption.IQAMA_ENABLED);
         return override == null || override != 0;
     }
 
@@ -765,23 +766,21 @@ public final class AppSettings {
     }
 
     Tone selectedToneFor(PrayerEngine.Prayer prayer) {
-        Tone individual = customPrayerSettings && prayer != null ? profile(prayer).tone : Tone.DEFAULT;
+        Tone individual = prayer != null ? profile(prayer).tone : Tone.DEFAULT;
         return individual == Tone.DEFAULT ? defaultTone : individual;
     }
 
     String adhanUriFor(PrayerEngine.Prayer prayer) {
-        String recording = customPrayerSettings && prayer != null ? profile(prayer).recording : null;
+        PrayerProfile profile = prayer == null ? null : profile(prayer);
+        if (profile != null && profile.tone == Tone.ADHAN) {
+            return profile.recording == null ? "" : profile.recording;
+        }
+        String recording = profile == null ? null : profile.recording;
         return recording == null ? adhanUri : recording;
     }
 
-    boolean usesSharedAdhanSound(PrayerEngine.Prayer prayer) {
-        if (prayer == null) return false;
-        PrayerProfile profile = profile(prayer);
-        return !customPrayerSettings || profile.tone == Tone.DEFAULT && profile.recording == null;
-    }
-
     void selectAdhanSound(PrayerEngine.Prayer prayer, Tone tone, String recording) {
-        if (prayersLocked || prayer != null && !customPrayerSettings) return;
+        if (prayersLocked) return;
         if (prayer == null) {
             defaultTone = tone;
             if (tone == Tone.ADHAN) adhanUri = recording;
@@ -791,6 +790,16 @@ public final class AppSettings {
             if (tone == Tone.DEFAULT) profile.recording = null;
             else if (tone == Tone.ADHAN) profile.recording = recording;
         }
+    }
+
+    static final String IQAMA_NO_SOUND = "silent";
+
+    String iqamaSoundFor(PrayerEngine.Prayer prayer) {
+        return prayer == null ? "" : profile(prayer).iqamaSound;
+    }
+
+    void selectIqamaSound(PrayerEngine.Prayer prayer, String sound) {
+        if (!prayersLocked && canLockPrayer(prayer)) profile(prayer).iqamaSound = sound;
     }
 
     int volumeFor(PrayerEngine.Prayer prayer) {
@@ -827,11 +836,77 @@ public final class AppSettings {
         return fridayQuietAfterMinutes < 0 ? quietAfterMinutes : fridayQuietAfterMinutes;
     }
 
+    int fridayQuietOffset(boolean starting) {
+        Integer signed = starting ? fridayQuietStartOffset : fridayQuietEndOffset;
+        if (signed != null) return clampOffset(signed, MAX_QUIET_OFFSET);
+        PrayerOption option = starting ? PrayerOption.QUIET_BEFORE : PrayerOption.QUIET_AFTER;
+        return signedPrayerValue(option, starting ? fridayQuietBefore() : fridayQuietAfter());
+    }
+
+    void setFridayQuietOffset(boolean starting, int offset) {
+        int signed = clampOffset(offset, MAX_QUIET_OFFSET);
+        if (starting) {
+            fridayQuietStartOffset = signed;
+            fridayQuietBeforeMinutes = Math.max(0, -signed);
+        } else {
+            fridayQuietEndOffset = signed;
+            fridayQuietAfterMinutes = Math.max(0, signed);
+        }
+    }
+
+    int tarawihStartOffset() {
+        return clampOffset(tarawihDelayMinutes, MAX_ALERT_OFFSET);
+    }
+
+    int tarawihQuietOffset(boolean starting) {
+        PrayerOption option = starting ? PrayerOption.QUIET_BEFORE : PrayerOption.QUIET_AFTER;
+        return signedPrayerValue(option, starting ? tarawihQuietBeforeMinutes : tarawihDurationMinutes);
+    }
+
+    void setTarawihQuietOffset(boolean starting, int offset) {
+        if (starting) tarawihQuietBeforeMinutes = storedPrayerValue(PrayerOption.QUIET_BEFORE, offset);
+        else tarawihDurationMinutes = storedPrayerValue(PrayerOption.QUIET_AFTER, offset);
+    }
+
+    int suhoorOffset() {
+        return signedPrayerValue(PrayerOption.EARLY_MINUTES, suhoorMinutes);
+    }
+
+    static boolean isSignedPrayerOption(PrayerOption option) {
+        return switch (option) {
+            case EARLY_MINUTES, IQAMA_MINUTES, QUIET_BEFORE, QUIET_AFTER -> true;
+            default -> false;
+        };
+    }
+
+    static int signedPrayerLimit(PrayerOption option) {
+        return switch (option) {
+            case EARLY_MINUTES, IQAMA_MINUTES -> MAX_ALERT_OFFSET;
+            case QUIET_BEFORE, QUIET_AFTER -> MAX_QUIET_OFFSET;
+            default -> throw new IllegalArgumentException(option.name());
+        };
+    }
+
+    static int signedPrayerValue(PrayerOption option, int stored) {
+        if (!isSignedPrayerOption(option)) return stored;
+        int bounded = clampOffset(stored, signedPrayerLimit(option));
+        return option == PrayerOption.EARLY_MINUTES || option == PrayerOption.QUIET_BEFORE ? -bounded : bounded;
+    }
+
+    static int storedPrayerValue(PrayerOption option, int signed) {
+        // The earlier option keys stored magnitudes for early alerts and quiet starts.
+        return signedPrayerValue(option, signed);
+    }
+
+    private static int clampOffset(int value, int limit) {
+        return Math.max(-limit, Math.min(limit, value));
+    }
+
     boolean hasPrayerAlerts() {
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             if (prayer != PrayerEngine.Prayer.SUNRISE && prayerAlertsEnabledFor(prayer)
                     && (toneFor(prayer) != Tone.OFF || iqamaEnabledFor(prayer)
-                    || (earlyEnabledFor(prayer) && earlyMinutesFor(prayer) > 0))) return true;
+                    || (earlyEnabledFor(prayer) && earlyOffsetFor(prayer) != 0))) return true;
         }
         return false;
     }
@@ -842,17 +917,17 @@ public final class AppSettings {
 
     int optionFor(PrayerEngine.Prayer prayer, PrayerOption option) {
         Integer override = prayerOverride(prayer, option);
-        return override == null ? generalOption(option) : override;
+        return override == null ? legacyPrayerDefault(option) : override;
     }
 
     Integer prayerOverride(PrayerEngine.Prayer prayer, PrayerOption option) {
         if (option == PrayerOption.QUIET_ENABLED && quickQuiet.containsKey(prayer)) {
             return quietModeValue(quickQuiet.get(prayer));
         }
-        return customPrayerSettings && prayer != null ? profile(prayer).overrides.get(option) : null;
+        return prayer != null ? profile(prayer).overrides.get(option) : null;
     }
 
-    int generalOption(PrayerOption option) {
+    private int legacyPrayerDefault(PrayerOption option) {
         switch (option) {
             case ALERTS_ENABLED: return prayerAlertsEnabled ? 1 : 0;
             case EARLY_ENABLED: return earlyEnabled ? 1 : 0;
@@ -867,28 +942,6 @@ public final class AppSettings {
             case QUIET_ENABLED: return quietModeValue(globalQuietMode());
             case QUIET_BEFORE: return quietBeforeMinutes;
             case QUIET_AFTER: return quietAfterMinutes;
-            default: throw new AssertionError(option);
-        }
-    }
-
-    void setGeneralOption(PrayerOption option, int value) {
-        switch (option) {
-            case ALERTS_ENABLED: prayerAlertsEnabled = value != 0; break;
-            case EARLY_ENABLED: earlyEnabled = value != 0; break;
-            case EARLY_MINUTES: earlyMinutes = value; break;
-            case ADHAN_ENABLED: adhanEnabled = value != 0; break;
-            case VOLUME: audioVolume = value; break;
-            case FADE: fadeSeconds = value; break;
-            case POPUP: popupAdhan = value != 0; break;
-            case FLIP: flipToSilence = value != 0; break;
-            case IQAMA_ENABLED: iqamaEnabled = value != 0; break;
-            case IQAMA_MINUTES: iqamaMinutes = value; break;
-            case QUIET_ENABLED:
-                quietEnabled = value != 0;
-                globalQuietModeOverride = null;
-                break;
-            case QUIET_BEFORE: quietBeforeMinutes = value; break;
-            case QUIET_AFTER: quietAfterMinutes = value; break;
             default: throw new AssertionError(option);
         }
     }

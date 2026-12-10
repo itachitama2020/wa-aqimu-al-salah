@@ -77,7 +77,8 @@ final class PrayerStatusWindow {
             }
         }
         Instant previousEnd = recent == null ? null : iqamaAt(settings, recent.prayer, recent.at).toInstant();
-        if (widget && recent != null && !settings.iqamaScheduledForDisplay(recent.prayer)) {
+        if (recent != null && (previousEnd.isBefore(recent.at.toInstant())
+                || widget && !settings.iqamaScheduledForDisplay(recent.prayer))) {
             previousEnd = recent.at.toInstant();
         }
         int progressSteps = widget ? 10 : 4;

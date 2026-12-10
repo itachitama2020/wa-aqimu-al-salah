@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relative_before_adhan">%1$s min before adhan</string>
+    <string name="relative_at_adhan">At adhan</string>
+    <string name="relative_after_adhan">%1$s min after adhan</string>
+    <string name="relative_early_off_at_zero">Zero disables this additional alert</string>
+    <string name="relative_before_fajr">%1$s min before Fajr</string>
+    <string name="relative_at_fajr">At Fajr</string>
+    <string name="relative_after_fajr">%1$s min after Fajr</string>
+    <string name="relative_before_friday">%1$s min before Friday prayer</string>
+    <string name="relative_at_friday">At Friday prayer time</string>
+    <string name="relative_after_friday">%1$s min after Friday prayer</string>
+    <string name="relative_before_isha">%1$s min before Isha</string>
+    <string name="relative_at_isha">At Isha</string>
+    <string name="relative_after_isha">%1$s min after Isha</string>
+    <string name="relative_before_tarawih">%1$s min before Tarawih starts</string>
+    <string name="relative_at_tarawih">At the start of Tarawih</string>
+    <string name="relative_after_tarawih">%1$s min after Tarawih starts</string>
+    <string name="timing_suhoor_offset">Suhoor alert time</string>
+    <string name="timing_friday_quiet_start">Friday quiet mode start</string>
+    <string name="timing_friday_quiet_end">Friday quiet mode end</string>
+    <string name="timing_tarawih_start">Start of Tarawih</string>
+    <string name="timing_tarawih_quiet_start">Tarawih quiet mode start</string>
+    <string name="timing_tarawih_quiet_end">Tarawih quiet mode end</string>
+    <string name="timing_quiet_start">Start quiet mode</string>
+    <string name="timing_quiet_end">End quiet mode</string>
+    <string name="timing_prayer_alert">Prayer alert time</string>
+    <string name="timing_quiet_range_hint">Quiet mode runs when its end time is later than its start time.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="iqama_setting_title">Iqama</string>
+    <string name="iqama_setting_minutes">Iqama offset in minutes from adhan</string>
+    <string name="iqama_setting_sound">Iqama sound</string>
+    <string name="iqama_sound_bundled">Built-in iqama</string>
+</resources>

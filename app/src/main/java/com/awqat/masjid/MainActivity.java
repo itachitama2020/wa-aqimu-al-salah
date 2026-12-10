@@ -38,6 +38,7 @@ public final class MainActivity extends LocalizedActivity {
     static final int NOTIFICATIONS = 11;
     static final int LOCATION = 12;
     static final int AUDIO = 13;
+    static final int SOUND_LIBRARY = 14;
     private static final String[] TABS = {"اليوم", "التقويم", "التذكيرات", "الإعدادات"};
     private static final String[] SYMBOLS = {"home", "calendar", "bell", "settings"};
 
@@ -296,6 +297,11 @@ public final class MainActivity extends LocalizedActivity {
         }
         if (request == AUDIO) {
             preferences.importAudio(result == RESULT_OK && data != null ? data.getData() : null);
+        }
+        if (request == SOUND_LIBRARY && result == RESULT_OK) {
+            settings.reload();
+            refreshSchedule();
+            render(false);
         }
     }
 

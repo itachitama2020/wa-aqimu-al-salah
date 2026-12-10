@@ -23,6 +23,7 @@ import java.util.function.IntConsumer;
 final class NumberControl extends LinearLayout {
     private final int minimum;
     private final int maximum;
+    private final boolean showPositiveSign;
     private final EditText field;
     private final SeekBar slider;
     private final TextView minus;
@@ -30,11 +31,22 @@ final class NumberControl extends LinearLayout {
     private IntConsumer valueListener;
     private IntConsumer commitListener;
     private boolean tracking;
+    private boolean compactTrack;
+    private TextView relativeHint;
+    private int beforeLabel;
+    private int atLabel;
+    private int afterLabel;
 
     NumberControl(Context context, Ui ui, String label, int low, int high, int sliderValue, String initialText) {
+        this(context, ui, label, low, high, sliderValue, initialText, false);
+    }
+
+    NumberControl(Context context, Ui ui, String label, int low, int high, int sliderValue, String initialText,
+                  boolean showPositiveSign) {
         super(context);
         minimum = low;
         maximum = high;
+        this.showPositiveSign = showPositiveSign;
         setLayoutDirection(L10n.layout());
         setOrientation(VERTICAL);
 
@@ -102,14 +114,67 @@ final class NumberControl extends LinearLayout {
     }
 
     View withLabel(Ui ui, String label) {
+        return labeledControl(ui, label, null);
+    }
+
+    private View labeledControl(Ui ui, String label, TextView hint) {
         var screen = getResources().getConfiguration();
         boolean narrow = screen.screenWidthDp > 0 && screen.screenWidthDp / screen.fontScale < 310;
         LinearLayout row = narrow ? ui.column() : ui.row();
         TextView title = ui.text(label, 14, INK, true);
-        title.setPaddingRelative(ui.dp(4), 0, ui.dp(6), 0);
-        row.addView(title, narrow ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, WRAP, 1));
+        View caption = title;
+        if (hint != null) {
+            LinearLayout labels = ui.column();
+            labels.addView(title);
+            labels.addView(hint);
+            caption = labels;
+        }
+        caption.setPaddingRelative(ui.dp(4), 0, ui.dp(6), 0);
+        row.addView(caption, narrow ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, WRAP, 1));
         row.addView(this, narrow ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, WRAP, 2.2f));
         return row;
+    }
+
+    View withRelativeLabel(Ui ui, String label, int before, int at, int after) {
+        relativeHint = ui.text("", 11, SUB, false);
+        setRelativeAccessibility(before, at, after);
+        return labeledControl(ui, label, relativeHint);
+    }
+
+    void setRelativeAccessibility(int before, int at, int after) {
+        beforeLabel = before;
+        atLabel = at;
+        afterLabel = after;
+        setBoundLabels(getContext().getString(before, DisplayFormat.digits(Math.abs(minimum))),
+                getContext().getString(after, DisplayFormat.digits(Math.abs(maximum))));
+        refreshRelativeHint(value());
+    }
+
+    void useCompactTrack() {
+        compactTrack = true;
+        int padding = dp(4);
+        slider.setPadding(padding, slider.getPaddingTop(), padding, slider.getPaddingBottom());
+        slider.setMinimumWidth(dp(32));
+        requestLayout();
+    }
+
+    int minimumWidthWithCompactTrack() {
+        return minus.getLayoutParams().width + field.getLayoutParams().width + plus.getLayoutParams().width + dp(32);
+    }
+
+    @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (compactTrack) {
+            int fixedWidth = minus.getLayoutParams().width + field.getLayoutParams().width + plus.getLayoutParams().width;
+            int available = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight() - fixedWidth;
+            boolean show = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || available >= dp(32);
+            int visibility = show ? VISIBLE : GONE;
+            if (slider.getVisibility() != visibility) slider.setVisibility(visibility);
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     void onValueChanged(IntConsumer listener) {
@@ -169,6 +234,7 @@ final class NumberControl extends LinearLayout {
                 Integer entered = value();
                 if (entered != null) slider.setProgress(entered);
                 updateButtons();
+                refreshRelativeHint(entered);
                 if (entered != null && valueListener != null) valueListener.accept(entered);
             }
             @Override public void afterTextChanged(Editable text) {}
@@ -215,7 +281,22 @@ final class NumberControl extends LinearLayout {
         if (Build.VERSION.SDK_INT >= 30) slider.setStateDescription(format(current));
     }
 
-    private static String format(int value) {
-        return DisplayFormat.digits(value).replace('-', '−');
+    private void refreshRelativeHint(Integer value) {
+        if (beforeLabel == 0) return;
+        String hint = value == null ? null : getContext().getString(value < 0 ? beforeLabel : value > 0 ? afterLabel : atLabel,
+                DisplayFormat.digits(Math.abs(value)));
+        if (relativeHint != null) {
+            relativeHint.setVisibility(hint == null ? INVISIBLE : VISIBLE);
+            if (hint != null) relativeHint.setText(hint);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            field.setStateDescription(hint);
+            if (hint != null) slider.setStateDescription(hint);
+        }
+    }
+
+    private String format(int value) {
+        String prefix = showPositiveSign && value > 0 ? "+" : "";
+        return prefix + DisplayFormat.digits(value).replace('-', '−');
     }
 }

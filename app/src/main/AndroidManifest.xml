@@ -37,6 +37,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".CompanionActivity" android:exported="false" />
+        <activity android:name=".SoundLibraryActivity" android:exported="false"
+            android:excludeFromRecents="true" android:label="@string/sound_library_title" />
         <activity android:name=".MoonActivity" android:exported="false" />
         <activity android:name=".AdhkarActivity" android:exported="false" />
         <activity android:name=".PrayerDayWidgetSettingsActivity" android:exported="true"

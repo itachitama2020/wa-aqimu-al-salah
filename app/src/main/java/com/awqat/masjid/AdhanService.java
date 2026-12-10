@@ -238,8 +238,8 @@ public final class AdhanService extends Service {
                 trySource(bundled(R.raw.takbir), 1, false, generation);
             } else if (AppSettings.Tone.SYSTEM.name().equals(tone)) {
                 tryFallback(2, false, generation);
-            } else if (!useIqama && customSound != null && !customSound.isEmpty()) {
-                trySource(Uri.parse(customSound), 0, false, generation);
+            } else if (customSound != null && !customSound.isEmpty()) {
+                trySource(Uri.parse(customSound), 0, useIqama, generation);
             } else {
                 tryFallback(1, useIqama, generation);
             }

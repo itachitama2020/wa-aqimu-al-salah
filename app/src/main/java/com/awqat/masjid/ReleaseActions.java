@@ -119,15 +119,15 @@ final class ReleaseActions {
                 if (current != null) current.activity.runOnUiThread(() -> current.showUpdate(result));
             });
         } catch (RejectedExecutionException busy) {
-            showUpdate(new UpdateResult(null, true));
+            showUpdate(new UpdateResult(null, R.string.update_failed));
         }
     }
 
     private static UpdateResult lookup(GitHubReleases source, String installed) {
         try {
-            return new UpdateResult(source.latestReleaseAfter(installed), false);
-        } catch (IOException unavailable) {
-            return new UpdateResult(null, true);
+            return new UpdateResult(source.latestReleaseAfter(installed), 0);
+        } catch (IOException | RuntimeException unavailable) {
+            return new UpdateResult(null, AppUpdateInstall.networkFailure(unavailable, R.string.update_failed));
         }
     }
 
@@ -144,9 +144,11 @@ final class ReleaseActions {
             detail.setMessage(activity.getString(R.string.update_available, version))
                     .setPositiveButton(R.string.update_install_now, (dialog, which) -> install.start(releases, result.release))
                     .setNegativeButton(android.R.string.cancel, null);
-        } else if (result.unavailable) {
-            detail.setMessage(R.string.update_failed)
+        } else if (result.failureMessage != 0) {
+            detail.setMessage(result.failureMessage)
                     .setPositiveButton(R.string.update_retry, (dialog, which) -> checkUpdate())
+                    .setNeutralButton(R.string.update_download_browser,
+                            (dialog, which) -> openUpdateDownload(releases.latestDownloadUrl()))
                     .setNegativeButton(android.R.string.cancel, null);
         } else {
             detail.setMessage(R.string.update_up_to_date).setPositiveButton(android.R.string.ok, null);
@@ -229,6 +231,7 @@ final class ReleaseActions {
                     .setOnCancelListener(dialog -> install.dismiss());
             default -> { return; }
         }
+        if (install.failureMessage() != 0) detail.setMessage(install.failureMessage());
         String browserDownload = install.failedDownloadUrl();
         if (browserDownload != null) {
             detail.setNeutralButton(R.string.update_download_browser, null);
@@ -277,13 +280,5 @@ final class ReleaseActions {
         }
     }
 
-    private static final class UpdateResult {
-        final GitHubReleases.Release release;
-        final boolean unavailable;
-
-        UpdateResult(GitHubReleases.Release release, boolean unavailable) {
-            this.release = release;
-            this.unavailable = unavailable;
-        }
-    }
+    private record UpdateResult(GitHubReleases.Release release, int failureMessage) {}
 }

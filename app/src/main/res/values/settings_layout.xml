@@ -32,7 +32,7 @@
     <string name="settings_status_on_lock_screen">العرض على شاشة القفل</string>
     <string name="settings_status_channel">إعدادات العرض في الهاتف</string>
     <string name="settings_status_channel_detail">أيقونة الإشعار ومحتوى شاشة القفل</string>
-    <string name="settings_alerts_prayers_summary">اضبطها لكل الصلوات أو لصلاة محددة</string>
+    <string name="settings_alerts_prayers_summary">اضبط كل صلاة على حدة</string>
     <string name="settings_alerts_reminders_summary">الصيام والأذكار وتذكيراتك</string>
     <string name="settings_quiet_summary">الصلوات اليومية والجمعة والتراويح</string>
     <string name="settings_quiet_prayers_summary">الفجر إلى العشاء</string>

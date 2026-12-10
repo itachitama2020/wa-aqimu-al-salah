@@ -21,6 +21,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import java.io.File;
+import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayDeque;
 
@@ -79,6 +80,40 @@ public class AppUpdateInstallTest {
         assertTrue(install.retry());
         assertFalse(install.hidden());
         assertEquals(1, jobs.size());
+    }
+
+    @Test public void removedAssetRequestsFreshMetadataWhenTheUserRetries() throws Exception {
+        shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(true);
+        var github = new GitHubReleases("owner/project", url -> new HttpURLConnection(url) {
+            @Override public void disconnect() {}
+            @Override public boolean usingProxy() { return false; }
+            @Override public void connect() {}
+            @Override public int getResponseCode() { return HTTP_NOT_FOUND; }
+        });
+        var selected = new GitHubReleases.Release("9.0.0",
+                new URL(github.releasesUrl() + "/download/v9.0.0/" + GitHubReleases.APK_ASSET), 100);
+        install.start(github, selected);
+        jobs.remove().run();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(AppUpdateInstall.State.DOWNLOAD_FAILED, install.state());
+        assertEquals(R.string.update_release_unavailable, install.failureMessage());
+        assertFalse(install.retry());
+        assertEquals(AppUpdateInstall.State.IDLE, install.state());
+        assertEquals(0, install.failureMessage());
+        assertTrue(jobs.isEmpty());
+    }
+
+    @Test public void systemStorageAndPolicyRejectionsHaveSpecificMessages() {
+        var preferences = app.getSharedPreferences("app_update_install", Context.MODE_PRIVATE);
+        preferences.edit().putInt("session", 41).commit();
+        install.onStatus(result(41, PackageInstaller.STATUS_FAILURE_STORAGE));
+        assertEquals(AppUpdateInstall.State.FAILED, install.state());
+        assertEquals(R.string.update_storage_failed, install.failureMessage());
+        install.dismiss();
+        preferences.edit().putInt("session", 42).commit();
+        install.onStatus(result(42, PackageInstaller.STATUS_FAILURE_BLOCKED));
+        assertEquals(AppUpdateInstall.State.FAILED, install.state());
+        assertEquals(R.string.update_install_blocked, install.failureMessage());
     }
 
     @Test public void confirmationAndFinalStatusBelongOnlyToTheTrackedSession() {

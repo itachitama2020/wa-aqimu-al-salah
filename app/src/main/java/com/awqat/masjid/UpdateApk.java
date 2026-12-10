@@ -15,20 +15,23 @@ import java.util.Set;
 final class UpdateApk {
     private UpdateApk() {}
 
+    enum Verification { VALID, PACKAGE, VERSION, SIGNATURE }
+
     @SuppressWarnings("deprecation")
-    static boolean matches(PackageManager packages, String packageName, File archive, String expectedVersion)
+    static Verification verify(PackageManager packages, String packageName, File archive, String expectedVersion)
             throws PackageManager.NameNotFoundException {
         int signingFlag = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES
                 : PackageManager.GET_SIGNATURES;
         PackageInfo candidate = packages.getPackageArchiveInfo(archive.getAbsolutePath(), signingFlag);
-        if (candidate == null || !packageName.equals(candidate.packageName)
-                || expectedVersion == null || !expectedVersion.equals(candidate.versionName)) return false;
+        if (candidate == null || !packageName.equals(candidate.packageName)) return Verification.PACKAGE;
+        if (expectedVersion == null || !expectedVersion.equals(candidate.versionName)) return Verification.VERSION;
 
         PackageInfo installed = packages.getPackageInfo(packageName, signingFlag);
-        if (versionCode(candidate) <= versionCode(installed)) return false;
+        if (versionCode(candidate) <= versionCode(installed)) return Verification.VERSION;
 
         Set<Signature> candidateSigners = currentSigners(candidate);
-        return !candidateSigners.isEmpty() && candidateSigners.equals(currentSigners(installed));
+        return !candidateSigners.isEmpty() && candidateSigners.equals(currentSigners(installed))
+                ? Verification.VALID : Verification.SIGNATURE;
     }
 
     @SuppressWarnings("deprecation")

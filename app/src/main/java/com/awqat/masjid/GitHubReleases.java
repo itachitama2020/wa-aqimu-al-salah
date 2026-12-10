@@ -19,6 +19,9 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
@@ -27,11 +30,11 @@ import java.util.regex.Pattern;
 
 final class GitHubReleases {
     static final String APK_ASSET = "wa-aqimu-al-salah.apk";
-    private static final int TIMEOUT_MS = 8_000;
+    private static final int TIMEOUT_MS = 20_000;
     private static final int DOWNLOAD_CONNECT_TIMEOUT_MS = 25_000;
     private static final int DOWNLOAD_READ_TIMEOUT_MS = 60_000;
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
-    private static final long RESPONSE_LIMIT_NANOS = TimeUnit.SECONDS.toNanos(15);
+    private static final long RESPONSE_LIMIT_NANOS = TimeUnit.SECONDS.toNanos(45);
     private static final long MAX_APK_BYTES = 64L * 1024 * 1024;
     private static final long DOWNLOAD_LIMIT_NANOS = TimeUnit.HOURS.toNanos(1);
     private static final int MAX_REDIRECTS = 4;
@@ -40,6 +43,7 @@ final class GitHubReleases {
             "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}");
     private static final String VERSION_PART = "(0|[1-9][0-9]{0,8})";
     private static final Pattern VERSION = Pattern.compile("v?" + VERSION_PART + "\\." + VERSION_PART + "\\." + VERSION_PART);
+    private static final Pattern DIGEST = Pattern.compile("sha256:([0-9a-fA-F]{64})");
 
     private final String repository;
     private final ConnectionFactory connections;
@@ -64,7 +68,24 @@ final class GitHubReleases {
         HttpURLConnection open(URL url) throws IOException;
     }
 
-    record Release(String version, URL downloadUrl, long size) {}
+    record Release(String version, URL downloadUrl, long size, String sha256) {
+        Release(String version, URL downloadUrl, long size) {
+            this(version, downloadUrl, size, null);
+        }
+    }
+
+    enum Failure { RATE_LIMIT, UNAVAILABLE, RESPONSE, STORAGE, INTEGRITY }
+
+    static final class RequestFailure extends IOException {
+        final Failure reason;
+        final boolean retryable;
+
+        RequestFailure(Failure reason, boolean retryable) {
+            super(reason.name());
+            this.reason = reason;
+            this.retryable = retryable;
+        }
+    }
 
     static boolean isValidRepository(String repository) {
         return repository != null && REPOSITORY.matcher(repository).matches() && repository.indexOf('/') <= 39
@@ -100,10 +121,9 @@ final class GitHubReleases {
             connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
             connection.setRequestProperty("User-Agent", "Awqat-Android");
             int status = connection.getResponseCode();
-            if (status == HttpURLConnection.HTTP_NOT_FOUND) return null;
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("GitHub release check failed: " + status);
+            if (status != HttpURLConnection.HTTP_OK) throw failedResponse(connection, status, false);
             long length = connection.getContentLengthLong();
-            if (length > MAX_RESPONSE_BYTES) throw new IOException("GitHub release response too large");
+            if (length > MAX_RESPONSE_BYTES) throw new RequestFailure(Failure.RESPONSE, false);
             try (InputStream input = connection.getInputStream()) {
                 return parseLatestRelease(readMetadata(input), installedVersion);
             }
@@ -138,12 +158,15 @@ final class GitHubReleases {
                 if (APK_ASSET.equals(asset.optString("name")) && "uploaded".equals(asset.optString("state"))
                         && validSize(size) && matchesVersionedUrl(download, expectedUrl)) {
                     String number = latest.group(1) + "." + latest.group(2) + "." + latest.group(3);
-                    return new Release(number, new URL(expectedUrl), size);
+                    String digest = asset.isNull("digest") ? "" : asset.optString("digest", "");
+                    Matcher sha256 = DIGEST.matcher(digest);
+                    if (!digest.isEmpty() && !sha256.matches()) throw new RequestFailure(Failure.RESPONSE, false);
+                    return new Release(number, new URL(expectedUrl), size, digest.isEmpty() ? null : sha256.group(1));
                 }
             }
-            return null;
+            throw new RequestFailure(Failure.UNAVAILABLE, false);
         } catch (JSONException malformed) {
-            throw new IOException("Invalid GitHub release metadata", malformed);
+            throw new RequestFailure(Failure.RESPONSE, false);
         }
     }
 
@@ -159,14 +182,25 @@ final class GitHubReleases {
         }
         long start = clock.getAsLong();
         try {
-            transfer(release, target, start, continueTransfer);
+            transfer(release, target, 0, start, continueTransfer);
         } catch (SocketTimeoutException | SocketException | EOFException interrupted) {
-            // Reopen the versioned URL once to obtain a fresh signed redirect and restart the private file.
-            transfer(release, target, start, continueTransfer);
+            // Reopen the versioned URL for a fresh signed redirect and continue a verified asset.
+            retryTransfer(release, target, start, continueTransfer);
+        } catch (RequestFailure failure) {
+            if (!failure.retryable) throw failure;
+            retryTransfer(release, target, start, continueTransfer);
         }
+        verifyDigest(release, target);
     }
 
-    private void transfer(Release release, File target, long start, BooleanSupplier continueTransfer) throws IOException {
+    private void retryTransfer(Release release, File target, long start, BooleanSupplier continueTransfer) throws IOException {
+        long written = release.sha256() != null ? target.length() : 0;
+        long offset = written < release.size() ? written : 0;
+        transfer(release, target, offset, start, continueTransfer);
+    }
+
+    private void transfer(Release release, File target, long offset, long start,
+                          BooleanSupplier continueTransfer) throws IOException {
         URL url = release.downloadUrl();
         for (int redirects = 0; ; redirects++) {
             int timeout = remainingTimeout(start, continueTransfer);
@@ -177,15 +211,24 @@ final class GitHubReleases {
                 connection.setInstanceFollowRedirects(false);
                 connection.setRequestProperty("Accept-Encoding", "identity");
                 connection.setRequestProperty("User-Agent", "Awqat-Android");
+                connection.setUseCaches(false);
+                if (offset > 0) connection.setRequestProperty("Range", "bytes=" + offset + "-");
                 int status = connection.getResponseCode();
                 remainingTimeout(start, continueTransfer);
                 if (status == HttpURLConnection.HTTP_OK) {
-                    copyApk(connection, target, release.size(), start, continueTransfer);
+                    copyApk(connection, target, 0, release.size(), start, continueTransfer);
                     return;
                 }
-                if (redirects == MAX_REDIRECTS || !isRedirect(status)) {
-                    throw new IOException("GitHub asset download failed: " + status);
+                if (status == HttpURLConnection.HTTP_PARTIAL && offset > 0) {
+                    String expected = "bytes " + offset + "-" + (release.size() - 1) + "/" + release.size();
+                    if (!expected.equals(connection.getHeaderField("Content-Range"))) {
+                        throw new RequestFailure(Failure.RESPONSE, false);
+                    }
+                    copyApk(connection, target, offset, release.size(), start, continueTransfer);
+                    return;
                 }
+                if (!isRedirect(status)) throw failedResponse(connection, status, redirects > 0);
+                if (redirects == MAX_REDIRECTS) throw new RequestFailure(Failure.RESPONSE, false);
                 url = redirectUrl(url, connection.getHeaderField("Location"), release.version());
             } finally {
                 connection.disconnect();
@@ -193,36 +236,85 @@ final class GitHubReleases {
         }
     }
 
-    private void copyApk(HttpURLConnection connection, File target, long size, long start,
+    private void copyApk(HttpURLConnection connection, File target, long offset, long size, long start,
                          BooleanSupplier continueTransfer) throws IOException {
         long length = connection.getContentLengthLong();
         String encoding = connection.getContentEncoding();
-        if ((length >= 0 && length != size) || (encoding != null && !"identity".equalsIgnoreCase(encoding))) {
-            throw new IOException("Unexpected GitHub asset response");
+        if (length > size - offset || (encoding != null && !"identity".equalsIgnoreCase(encoding))) {
+            throw new RequestFailure(Failure.RESPONSE, false);
         }
-        try (InputStream input = connection.getInputStream(); OutputStream output = Files.newOutputStream(target.toPath())) {
+        if (length >= 0 && length < size - offset) throw new EOFException();
+        try (InputStream input = connection.getInputStream(); OutputStream output = apkOutput(target, offset)) {
             byte[] buffer = new byte[32 * 1024];
-            long received = 0;
+            long received = offset;
             while (true) {
                 remainingTimeout(start, continueTransfer);
                 int count = input.read(buffer);
                 remainingTimeout(start, continueTransfer);
                 if (count == -1) break;
-                if (count > size - received) throw new IOException("GitHub asset is longer than expected");
-                output.write(buffer, 0, count);
+                if (count > size - received) throw new RequestFailure(Failure.RESPONSE, false);
+                try {
+                    output.write(buffer, 0, count);
+                } catch (IOException unavailable) {
+                    throw new RequestFailure(Failure.STORAGE, false);
+                }
                 received += count;
             }
             if (received != size) throw new EOFException("GitHub asset is incomplete");
         }
     }
 
+    private static OutputStream apkOutput(File target, long offset) throws IOException {
+        try {
+            return offset == 0 ? Files.newOutputStream(target.toPath())
+                    : Files.newOutputStream(target.toPath(), StandardOpenOption.APPEND);
+        } catch (IOException unavailable) {
+            throw new RequestFailure(Failure.STORAGE, false);
+        }
+    }
+
+    private static void verifyDigest(Release release, File target) throws IOException {
+        if (release.sha256() == null) return;
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("SHA-256 unavailable", unavailable);
+        }
+        try (InputStream input = Files.newInputStream(target.toPath())) {
+            byte[] buffer = new byte[32 * 1024];
+            for (int count; (count = input.read(buffer)) != -1;) digest.update(buffer, 0, count);
+        } catch (IOException unavailable) {
+            throw new RequestFailure(Failure.STORAGE, false);
+        }
+        StringBuilder actual = new StringBuilder(64);
+        for (byte value : digest.digest()) {
+            actual.append(Character.forDigit((value >> 4) & 15, 16)).append(Character.forDigit(value & 15, 16));
+        }
+        if (!release.sha256().equalsIgnoreCase(actual.toString())) {
+            throw new RequestFailure(Failure.INTEGRITY, false);
+        }
+    }
+
+    private static RequestFailure failedResponse(HttpURLConnection connection, int status, boolean redirected) {
+        if (status == 429 || (status == 403
+                && ("0".equals(connection.getHeaderField("X-RateLimit-Remaining"))
+                || connection.getHeaderField("Retry-After") != null))) {
+            return new RequestFailure(Failure.RATE_LIMIT, false);
+        }
+        if (status == 403 || status == 404 || status == 410) {
+            return new RequestFailure(Failure.UNAVAILABLE, redirected);
+        }
+        return new RequestFailure(Failure.RESPONSE, status == 408 || (status >= 500 && status <= 599));
+    }
+
     private URL redirectUrl(URL previous, String location, String version) throws IOException {
-        if (location == null) throw new IOException("GitHub asset redirect is missing its location");
+        if (location == null) throw new RequestFailure(Failure.RESPONSE, false);
         try {
             URI next = previous.toURI().resolve(new URI(location));
             if (!"https".equalsIgnoreCase(next.getScheme()) || next.getHost() == null || next.getUserInfo() != null
                     || (next.getPort() != -1 && next.getPort() != 443) || next.getFragment() != null) {
-                throw new IOException("Untrusted GitHub asset redirect");
+                throw new RequestFailure(Failure.RESPONSE, false);
             }
             URL url = next.toURL();
             String host = next.getHost();
@@ -233,9 +325,9 @@ final class GitHubReleases {
                 return url;
             }
         } catch (IllegalArgumentException | URISyntaxException malformed) {
-            throw new IOException("Invalid GitHub asset redirect", malformed);
+            throw new RequestFailure(Failure.RESPONSE, false);
         }
-        throw new IOException("Untrusted GitHub asset redirect");
+        throw new RequestFailure(Failure.RESPONSE, false);
     }
 
     private boolean isVersionedAsset(URL url, String number) {
@@ -275,8 +367,8 @@ final class GitHubReleases {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
         for (int count; (count = input.read(buffer)) != -1;) {
-            if (System.nanoTime() - start > RESPONSE_LIMIT_NANOS) throw new IOException("GitHub release read timed out");
-            if (count > MAX_RESPONSE_BYTES - bytes.size()) throw new IOException("GitHub release response too large");
+            if (System.nanoTime() - start > RESPONSE_LIMIT_NANOS) throw new SocketTimeoutException();
+            if (count > MAX_RESPONSE_BYTES - bytes.size()) throw new RequestFailure(Failure.RESPONSE, false);
             bytes.write(buffer, 0, count);
         }
         return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
