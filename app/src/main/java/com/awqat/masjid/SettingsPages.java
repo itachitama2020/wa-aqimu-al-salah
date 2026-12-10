@@ -1821,13 +1821,11 @@ final class SettingsPages {
         boolean relative = before != 0;
         NumberControl control = new NumberControl(activity, ui, label, low, high,
                 restored == null ? value : parseNumber(restored, 1, value), restored == null ? null : restored[0], relative);
+        control.setInputEnabled(enabled);
         if (relative) control.usePositiveBefore();
         if (stepper) control.useStepper();
         View row = relative ? control.withRelativeLabel(ui, label, before, at, after) : control.withLabel(ui, label);
-        if (!enabled) {
-            row.setEnabled(false);
-            control.setInputEnabled(false);
-        } else {
+        if (enabled) {
             control.onValueChanged(entered -> {
                 save.accept(entered);
                 markDraftChanged();

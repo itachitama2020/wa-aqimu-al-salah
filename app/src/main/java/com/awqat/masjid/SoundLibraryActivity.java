@@ -28,6 +28,7 @@ public final class SoundLibraryActivity extends LocalizedActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Ui ui;
     private LinearLayout list;
+    private LinearLayout sectionCard;
     private MediaPlayer previewPlayer;
     private String previewKey;
     private long previewRequest;
@@ -55,10 +56,6 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         header.addView(back, new LinearLayout.LayoutParams(Ui.WRAP, ui.dp(Ui.TOUCH_TARGET_DP)));
         ui.weighted(header, ui.text(getString(R.string.sound_library_title), 23, Ui.INK, true));
         page.addView(header);
-
-        TextView summary = ui.text(getString(R.string.sound_library_summary), 14, Ui.SUB, false);
-        ui.pad(summary, 4, 4, 10);
-        page.addView(summary);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -118,7 +115,7 @@ public final class SoundLibraryActivity extends LocalizedActivity {
             TextView empty = ui.text(getString(R.string.sound_library_empty), 14, Ui.SUB, false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(ui.dp(12), ui.dp(16), ui.dp(12), ui.dp(16));
-            list.addView(empty);
+            sectionCard.addView(empty);
         } else {
             for (var sound : sounds.entrySet()) {
                 addSound(sound.getKey(), sound.getValue(), Uri.parse(sound.getKey()), false, true);
@@ -130,6 +127,7 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         TextView heading = ui.text(getString(title), 17, Ui.ACCENT, true);
         ui.pad(heading, 3, 12, 4);
         list.addView(heading);
+        sectionCard = ui.card(list);
     }
 
     private int builtinLabel(AppSettings.ReminderSound sound) {
@@ -150,46 +148,52 @@ public final class SoundLibraryActivity extends LocalizedActivity {
     }
 
     private void addSound(String key, String name, Uri uri, boolean silent, boolean removable) {
-        LinearLayout card = newCard();
+        LinearLayout row = soundRow();
         TextView title = ui.text(name, 15, Ui.INK, true);
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        card.addView(title);
-        LinearLayout actions = ui.row();
-        if (silent || uri == null) {
-            actions.addView(ui.text(getString(R.string.sound_library_no_preview), 13, Ui.SUB, false));
-        } else {
+        ui.weighted(row, title);
+        if (!silent && uri != null) {
             String label = key.equals(previewKey) ? getString(R.string.sound_library_stop)
                     : getString(R.string.sound_library_preview);
             TextView listen = ui.quietButton(label, () -> togglePreview(key, uri));
             listen.setContentDescription(label + " · " + name);
-            ui.weighted(actions, listen);
+            row.addView(listen);
         }
         if (removable) {
             TextView remove = ui.quietButton(getString(R.string.sound_library_remove),
                     () -> confirmRemove(key, name));
             remove.setContentDescription(getString(R.string.sound_library_remove) + " · " + name);
-            ui.weighted(actions, remove);
+            row.addView(remove);
         }
-        card.addView(actions);
     }
 
-    private LinearLayout newCard() {
-        LinearLayout card = ui.card(list);
-        LinearLayout.LayoutParams spacing = (LinearLayout.LayoutParams) card.getLayoutParams();
-        spacing.bottomMargin = ui.dp(8);
-        card.setLayoutParams(spacing);
-        ui.pad(card, 12, 7, 7);
-        return card;
+    private LinearLayout soundRow() {
+        if (sectionCard.getChildCount() != 0) ui.line(sectionCard);
+        LinearLayout row = ui.row();
+        ui.pad(row, 10, 0, 0);
+        row.setMinimumHeight(ui.dp(Ui.TOUCH_TARGET_DP));
+        sectionCard.addView(row);
+        return row;
     }
 
     private void addDownload(VoiceDownloads.Source source, Map<String, String> sounds) {
         Uri uri = downloadableUri(source);
         boolean added = sounds.containsKey(uri.toString());
         boolean available = VoiceDownloads.available(this, source);
-        LinearLayout card = newCard();
-        card.addView(ui.text(L10n.tr(source.label), 15, Ui.INK, true));
-        card.addView(ui.text(source.license, 12, Ui.SUB, false));
+        LinearLayout row = soundRow();
+        LinearLayout caption = ui.column();
+        caption.addView(ui.text(L10n.tr(source.label), 14, Ui.INK, true));
+        TextView attribution = ui.text(source.license + " · Wikimedia Commons", 11, Ui.SUB, false);
+        ui.action(attribution, android.graphics.Color.TRANSPARENT, Ui.CONTROL_RADIUS_DP, () -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(source.sourcePage)));
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                Toast.makeText(this, L10n.tr("تعذّر فتح رابط المصدر"), Toast.LENGTH_SHORT).show();
+            }
+        });
+        caption.addView(attribution);
+        ui.weighted(row, caption);
         String label = downloading == source ? getString(R.string.sound_library_downloading)
                 : added ? getString(R.string.sound_library_added)
                 : available ? getString(R.string.sound_library_add_download)
@@ -197,7 +201,7 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         TextView action = ui.quietButton(label, () -> fetchDownload(source));
         action.setEnabled(downloading == null && !added);
         action.setContentDescription(label + " · " + L10n.tr(source.label));
-        card.addView(action);
+        row.addView(action);
     }
 
     private Uri downloadableUri(VoiceDownloads.Source source) {

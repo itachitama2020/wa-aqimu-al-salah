@@ -127,6 +127,7 @@ final class NumberControl extends LinearLayout {
         boolean narrow = screen.screenWidthDp > 0 && screen.screenWidthDp / screen.fontScale < 310;
         LinearLayout row = narrow ? ui.column() : ui.row();
         TextView title = ui.text(label, 14, INK, true);
+        title.setAlpha(isEnabled() ? 1f : .45f);
         View caption = title;
         if (hint != null) {
             LinearLayout labels = ui.column();
@@ -236,6 +237,7 @@ final class NumberControl extends LinearLayout {
 
     void setInputEnabled(boolean enabled) {
         if (!enabled) field.clearFocus();
+        setEnabled(enabled);
         field.setEnabled(enabled);
         slider.setEnabled(enabled);
         setAlpha(enabled ? 1f : .40f);
