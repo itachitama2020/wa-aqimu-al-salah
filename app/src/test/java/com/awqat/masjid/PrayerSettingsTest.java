@@ -28,6 +28,7 @@ import android.net.Uri;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -760,16 +761,65 @@ public class PrayerSettingsTest {
             assertNotNull(findAction(content(activity), "إعدادات الصلوات"));
 
             tapText(activity, activity.getString(R.string.backup_settings));
-            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_restore_my_data)));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_restore)));
             tapSelectedSettingsTab(activity);
             assertNotNull(findAction(content(activity), activity.getString(R.string.backup_settings)));
-            assertNull(findText(content(activity), activity.getString(R.string.backup_restore_my_data)));
+            assertNull(findText(content(activity), activity.getString(R.string.backup_restore)));
 
             tapText(activity, activity.getString(R.string.about_app));
             assertNotNull(findAction(content(activity), activity.getString(R.string.update_check)));
             tapSelectedSettingsTab(activity);
             assertNotNull(findAction(content(activity), activity.getString(R.string.about_app)));
             assertNull(findText(content(activity), activity.getString(R.string.update_check)));
+        }
+    }
+
+    @Test public void backupModeOffersHorizontalSwipeAndKeepsSaveAvailableInBothModes() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.backup_settings));
+            View root = content(activity);
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, 360, 800);
+            View automatic = findText(root, activity.getString(R.string.backup_auto));
+            View manual = findText(root, activity.getString(R.string.backup_manual));
+            View save = findAction(root, activity.getString(R.string.settings_save));
+            View restore = findAction(root, activity.getString(R.string.backup_restore));
+            View mode = (View) automatic.getParent().getParent();
+            assertTrue(automatic.getLeft() > manual.getLeft());
+            assertTrue(automatic.isSelected());
+            assertNotNull(save);
+            assertSame(save.getParent(), restore.getParent());
+
+            backupGesture(mode, 240, 24, 230, 48, MotionEvent.ACTION_UP);
+            assertTrue(automatic.isSelected());
+            backupGesture(mode, 240, 24, 80, 24, MotionEvent.ACTION_CANCEL);
+            assertTrue(automatic.isSelected());
+            backupGesture(mode, 240, 24, 80, 24, MotionEvent.ACTION_UP);
+            assertTrue(manual.isSelected());
+            assertSame(save, findAction(root, activity.getString(R.string.settings_save)));
+            backupGesture(mode, 80, 24, 240, 24, MotionEvent.ACTION_UP);
+            assertTrue(automatic.isSelected());
+            assertTrue(manual.performClick());
+            assertTrue(manual.isSelected());
+            assertTrue(restore.isEnabled());
+        }
+    }
+
+    private static void backupGesture(View target, float x, float y, float endX, float endY, int finish) {
+        sendBackupTouch(target, MotionEvent.ACTION_DOWN, x, y, 0);
+        sendBackupTouch(target, MotionEvent.ACTION_MOVE, endX, endY, 16);
+        sendBackupTouch(target, finish, endX, endY, 32);
+    }
+
+    private static void sendBackupTouch(View target, int action, float x, float y, long time) {
+        MotionEvent event = MotionEvent.obtain(0, time, action, x, y, 0);
+        try {
+            target.dispatchTouchEvent(event);
+        } finally {
+            event.recycle();
         }
     }
 
@@ -960,7 +1010,7 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void backupModeAppliesImmediatelyWithoutAddingASettingsSaveAction() {
+    @Test public void backupModeAppliesImmediatelyAndSurvivesRotation() {
         RuntimeEnvironment.getApplication().getSharedPreferences("drive_backup", Context.MODE_PRIVATE)
                 .edit().clear().apply();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
@@ -968,24 +1018,25 @@ public class PrayerSettingsTest {
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
             assertTrue(DriveBackups.get(activity).automatic());
-            assertNoVisibleSave(activity);
+            View save = findAction(content(activity), activity.getString(R.string.settings_save));
+            assertNotNull(save);
             tapText(activity, activity.getString(R.string.backup_auto));
-            assertNoVisibleSave(activity);
+            assertSame(save, findAction(content(activity), activity.getString(R.string.settings_save)));
             tapText(activity, activity.getString(R.string.backup_manual));
             assertFalse(DriveBackups.get(activity).automatic());
-            assertNoVisibleSave(activity);
+            assertSame(save, findAction(content(activity), activity.getString(R.string.settings_save)));
             tapText(activity, activity.getString(R.string.backup_auto));
             assertTrue(DriveBackups.get(activity).automatic());
-            assertNoVisibleSave(activity);
+            assertSame(save, findAction(content(activity), activity.getString(R.string.settings_save)));
             tapText(activity, activity.getString(R.string.backup_manual));
             controller.recreate();
             activity = controller.get();
             assertFalse(DriveBackups.get(activity).automatic());
-            assertNoVisibleSave(activity);
+            assertNotNull(findAction(content(activity), activity.getString(R.string.settings_save)));
         }
     }
 
-    @Test public void linkedBackupHasOneSaveActionOnlyWhenManualAndDirty() {
+    @Test public void linkedBackupHasOneSaveActionInsideTheScrollInBothModes() {
         Context context = RuntimeEnvironment.getApplication();
         var backupState = context.getSharedPreferences("drive_backup", Context.MODE_PRIVATE);
         backupState.edit().clear().putString("document", "content://backup.test/linked")
@@ -994,11 +1045,12 @@ public class PrayerSettingsTest {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
-            assertNoVisibleSave(activity);
+            View cleanSave = findAction(content(activity), activity.getString(R.string.settings_save));
+            assertNotNull(cleanSave);
             backupState.edit().putBoolean("dirty", true).apply();
             activity.backupPage.refresh();
             View save = findAction(content(activity), activity.getString(R.string.settings_save));
-            assertNotNull(save);
+            assertSame(cleanSave, save);
             int matches = 0;
             boolean inPage = false;
             var stack = new java.util.ArrayDeque<View>();
@@ -1016,7 +1068,7 @@ public class PrayerSettingsTest {
             assertEquals(1, matches);
             assertTrue(inPage);
             tapText(activity, activity.getString(R.string.backup_auto));
-            assertNoVisibleSave(activity);
+            assertSame(save, findAction(content(activity), activity.getString(R.string.settings_save)));
         }
     }
 
@@ -1049,7 +1101,7 @@ public class PrayerSettingsTest {
                 assertEquals(0L, backups.lastSaved());
             }
             tapText(activity, activity.getString(R.string.backup_auto));
-            assertNoVisibleSave(activity);
+            assertNotNull(findAction(content(activity), activity.getString(R.string.settings_save)));
         }
     }
 

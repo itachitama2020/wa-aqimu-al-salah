@@ -393,16 +393,22 @@ final class DriveAppData implements DriveCloudStorage {
 
         int backupMessage() {
             if (status == 429 || status >= 500) return R.string.backup_drive_network;
-            if (status == 401) return R.string.backup_access_required;
+            if (status == 401) return R.string.backup_drive_session_expired;
             if (status == 400) return R.string.backup_drive_bad_response;
             if (status != 403) return 0;
             return switch (reason) {
                 case "accessNotConfigured", "SERVICE_DISABLED", "API_DISABLED" -> R.string.backup_drive_configuration;
+                case "insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT" -> R.string.backup_drive_scope_required;
+                case "domainPolicy", "ORG_RESTRICTION_VIOLATION" -> R.string.backup_drive_account_policy;
                 case "storageQuotaExceeded" -> R.string.backup_drive_quota;
                 case "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "RATE_LIMIT_EXCEEDED" ->
                         R.string.backup_drive_network;
-                default -> R.string.backup_access_required;
+                default -> R.string.backup_drive_forbidden;
             };
+        }
+
+        boolean rejectedToken() {
+            return status == 401 || status == 403 && backupMessage() == R.string.backup_drive_scope_required;
         }
     }
 

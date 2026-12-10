@@ -29,6 +29,10 @@ final class BackupPage {
     private final DriveBackups backups;
     private final Ui ui;
     private LinearLayout content;
+    private BackupModeSwitch mode;
+    private TextView save;
+    private TextView restore;
+    private TextView last;
     private boolean resumed;
     private DriveBackups.CloudAction pendingConsent;
     private DriveBackups.CloudAction pendingAccount;
@@ -46,8 +50,24 @@ final class BackupPage {
         page.addView(backButton, backSize);
         ui.gap(page, 5);
         ui.title(page, activity.getString(R.string.backup_title));
-        activity.note(page, activity.getString(R.string.backup_description));
+        ui.gap(page, 12);
+        heading(page, R.string.settings_group_backup_mode);
+        mode = new BackupModeSwitch(activity, ui, backups::setAutomatic);
+        page.addView(mode, new LinearLayout.LayoutParams(MATCH, WRAP));
         ui.gap(page, 8);
+        LinearLayout tools = ui.row();
+        save = ui.button(activity.getString(R.string.settings_save), true, this::saveManually);
+        restore = ui.button(activity.getString(R.string.backup_restore), false, this::findBackup);
+        restore.setContentDescription(activity.getString(R.string.backup_restore_my_data));
+        ui.weighted(tools, save);
+        View gap = new View(activity);
+        tools.addView(gap, new LinearLayout.LayoutParams(ui.dp(8), 1));
+        ui.weighted(tools, restore);
+        page.addView(tools);
+        last = ui.text("", 12, SUB, false);
+        ui.pad(last, 2, 5, 7);
+        last.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        page.addView(last);
         content = ui.column();
         page.addView(content);
         refresh();
@@ -55,6 +75,10 @@ final class BackupPage {
 
     void leave() {
         content = null;
+        mode = null;
+        save = null;
+        restore = null;
+        last = null;
     }
 
     void setResumed(boolean value) {
@@ -75,51 +99,31 @@ final class BackupPage {
         content.removeAllViews();
         boolean waitingForDrive = backups.busy() || pendingConsent != null || pendingAccount != null;
         boolean editable = !waitingForDrive;
-        heading(content, R.string.settings_group_backup_mode);
-        LinearLayout modes = ui.card(content);
-        ui.pad(modes, 12, 4, 5);
-        choice(modes, R.string.backup_auto, R.string.backup_auto_body, true, editable);
+        DriveBackups.Candidate found = backups.candidate();
+        mode.update(backups.automatic(), editable);
+        save.setEnabled(editable && found == null);
+        restore.setEnabled(editable && found == null);
         String latest = backups.lastSaved() == 0 ? activity.getString(R.string.backup_never)
                 : activity.getString(R.string.backup_last, date(backups.lastSaved()));
-        TextView last = ui.text(latest, 12, SUB, false);
-        ui.pad(last, 8, 4, 7);
-        last.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        modes.addView(last);
-        if (backups.message() != 0 && backups.message() != R.string.backup_saved && !waitingForDrive) {
-            TextView problem = ui.text(activity.getString(backups.message()), 13, SUB, false);
-            ui.pad(problem, 8, 0, 7);
-            problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            modes.addView(problem);
-        }
-        ui.line(modes);
-        choice(modes, R.string.backup_manual, R.string.backup_manual_body, false, editable);
-
-        ui.gap(content, 16);
-        DriveBackups.Candidate found = backups.candidate();
+        if (!latest.contentEquals(last.getText())) last.setText(latest);
         if (found != null) {
             showFound(content, found, editable);
             return;
         }
         heading(content, R.string.settings_group_backup_actions);
         LinearLayout actions = ui.card(content);
-        ui.pad(actions, 12, 10, 4);
-        if (backups.cloudLinked() && !backups.profileName().isEmpty()) {
-            TextView account = ui.text(backups.profileName(), 14, INK, true);
-            ui.pad(account, 2, 0, 8);
-            actions.addView(account);
-        }
-        boolean manualSave = !backups.automatic() && backups.dirty();
-        if (manualSave) {
-            action(actions, R.string.settings_save, true, editable, this::saveManually);
-        }
+        ui.pad(actions, 12, 9, 3);
+        if (!backups.documentDriveLinked()) showAccount(actions);
         int status = backups.message();
-        String caption = activity.getString(waitingForDrive ? R.string.backup_working : backupStatus());
+        String caption = activity.getString(waitingForDrive ? R.string.backup_working : status == 0 ? backupStatus() : status);
         TextView state = ui.text(caption, 13, SUB, false);
         ui.pad(state, 2, 0, 7);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         actions.addView(state);
-        if (backups.cloudAvailable() && !backups.documentDriveLinked() && (!backups.cloudLinked() || backups.accessNeeded())) {
-            action(actions, R.string.backup_connect, !manualSave, editable,
+        if (backups.cloudAvailable() && !backups.documentDriveLinked()
+                && (!backups.cloudLinked() || backups.accessNeeded() || status == R.string.backup_drive_forbidden
+                || status == R.string.backup_drive_authorization_failed)) {
+            action(actions, R.string.backup_connect, false, editable,
                     () -> cloud(DriveBackups.CloudAction.LINK));
             if (backups.canChangeUnverifiedAccount()) {
                 action(actions, R.string.backup_choose_other_account, false, editable,
@@ -131,13 +135,25 @@ final class BackupPage {
         }
         if ((!backups.cloudLinked() && !backups.documentDriveLinked())
                 || status == R.string.backup_access_required || status == R.string.backup_drive_configuration
-                || status == R.string.backup_drive_bad_response || status == R.string.backup_consent_incomplete
+                || status == R.string.backup_consent_incomplete || documentFallback(status)
                 || status == R.string.backup_document_permission
                 || backups.automaticPaused()
                 || backups.documentDriveLinked() && (status == R.string.backup_read_failed || status == R.string.backup_write_failed)) {
             action(actions, R.string.backup_link_document, false, editable, this::pickDriveDestination);
         }
-        action(actions, R.string.backup_restore_my_data, false, editable, this::findBackup);
+    }
+
+    private void showAccount(LinearLayout actions) {
+        String name = backups.profileName();
+        String email = backups.profileEmail();
+        if (!name.isEmpty() && !name.equalsIgnoreCase(email)) {
+            actions.addView(ui.text(name, 15, INK, true));
+        }
+        if (!email.isEmpty()) {
+            TextView address = ui.text(email, 13, SUB, false);
+            address.setTextDirection(View.TEXT_DIRECTION_LTR);
+            actions.addView(address);
+        }
     }
 
     private void heading(LinearLayout page, int title) {
@@ -153,38 +169,6 @@ final class BackupPage {
             return backups.cloudAvailable() ? R.string.backup_drive_permission : R.string.backup_drive_unavailable;
         }
         return backups.dirty() ? R.string.backup_pending : R.string.backup_linked;
-    }
-
-    private void choice(LinearLayout parent, int title, int detail, boolean automatic, boolean editable) {
-        boolean selected = backups.automatic() == automatic;
-        LinearLayout row = ui.row();
-        ui.pad(row, 8, 7, 5);
-        row.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
-        row.setSelected(selected);
-        LinearLayout labels = ui.column();
-        labels.addView(ui.text(activity.getString(title), 16, selected ? ACCENT : INK, true));
-        labels.addView(ui.text(activity.getString(detail), 12, SUB, false));
-        ui.weighted(row, labels);
-        TextView check = ui.text(selected ? "✓" : "○", 21, ACCENT, true);
-        check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(check);
-        if (editable) {
-            ui.action(row, selected ? SOFT : android.graphics.Color.TRANSPARENT, CONTROL_RADIUS_DP,
-                    () -> {
-                        backups.setAutomatic(automatic);
-                        if (automatic && backups.cloudAvailable() && !backups.documentDriveLinked()
-                                && (!backups.cloudLinked() || backups.accessNeeded())) {
-                            cloud(DriveBackups.CloudAction.LINK);
-                        }
-                    });
-            row.setContentDescription(activity.getString(title) + ". "
-                    + activity.getString(selected ? R.string.backup_selected : R.string.backup_not_selected)
-                    + ". " + activity.getString(detail));
-            labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        } else if (selected) {
-            row.setBackground(ui.shape(SOFT, CONTROL_RADIUS_DP));
-        }
-        parent.addView(row);
     }
 
     private void showFound(LinearLayout page, DriveBackups.Candidate found, boolean editable) {
@@ -203,6 +187,9 @@ final class BackupPage {
             if (found.cloud != null) cloud(DriveBackups.CloudAction.RESTORE);
             else backups.restore();
         });
+        if (found.cloud != null && documentFallback(backups.message())) {
+            action(card, R.string.backup_restore_file, false, editable, this::pickOldBackup);
+        }
         TextView cancel = ui.quietButton(activity.getString(android.R.string.cancel), backups::cancelRestore);
         cancel.setEnabled(!backups.busy() && pendingConsent == null);
         card.addView(cancel);
@@ -218,6 +205,8 @@ final class BackupPage {
     private void findBackup() {
         int status = backups.message();
         if (backups.documentDriveLinked() && (status == R.string.backup_read_failed || status == R.string.backup_document_permission)) {
+            pickOldBackup();
+        } else if (documentFallback(status)) {
             pickOldBackup();
         } else if (status == R.string.backup_not_found) {
             if (backups.legacyLinked()) backups.inspectLinked();
@@ -236,6 +225,12 @@ final class BackupPage {
         }
     }
 
+    private static boolean documentFallback(int status) {
+        return status == R.string.backup_drive_bad_response || status == R.string.backup_drive_forbidden
+                || status == R.string.backup_drive_configuration || status == R.string.backup_drive_services
+                || status == R.string.backup_drive_account_policy || status == R.string.backup_drive_authorization_failed;
+    }
+
     private void cloud(DriveBackups.CloudAction action) {
         if (backups.needsAccountSelection()) pickGoogleAccount(action);
         else backups.cloudInteractive(action);
@@ -244,7 +239,7 @@ final class BackupPage {
     private void saveManually() {
         if (backups.cloudAvailable() && backups.needsAccountSelection()
                 && (backups.cloudLinked() || !backups.legacyLinked())) {
-            pickGoogleAccount(DriveBackups.CloudAction.SAVE);
+            pickGoogleAccount(DriveBackups.CloudAction.SAVE_NOW);
         } else backups.saveManuallyInteractive();
     }
 

@@ -4,9 +4,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 
+import java.util.Collection;
 import java.util.function.Consumer;
 
 interface DriveAuthorization {
+    String APP_DATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+
+    static boolean grantsAppData(Collection<String> scopes) {
+        return scopes.contains(APP_DATA_SCOPE) || scopes.contains("https://www.googleapis.com/auth/drive.appfolder");
+    }
+
     void request(Consumer<Result> callback);
     default void request(String email, Consumer<Result> callback) { request(callback); }
     Result resolve(Intent data);

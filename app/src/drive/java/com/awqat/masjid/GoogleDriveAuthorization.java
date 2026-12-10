@@ -4,6 +4,7 @@ import android.accounts.Account;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.util.Log;
 
 import com.google.android.gms.auth.api.identity.AuthorizationClient;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
@@ -18,7 +19,7 @@ import java.util.Collections;
 import java.util.function.Consumer;
 
 public final class GoogleDriveAuthorization implements DriveAuthorization {
-    private static final Scope APP_DATA = new Scope("https://www.googleapis.com/auth/drive.appdata");
+    private static final Scope APP_DATA = new Scope(APP_DATA_SCOPE);
     private final AuthorizationClient client;
 
     public GoogleDriveAuthorization(Context context) {
@@ -33,14 +34,14 @@ public final class GoogleDriveAuthorization implements DriveAuthorization {
         var request = AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(APP_DATA));
         if (!email.isEmpty()) request.setAccount(new Account(email, "com.google"));
         client.authorize(request.build()).addOnSuccessListener(result -> callback.accept(adapt(result)))
-                .addOnFailureListener(failure -> callback.accept(failure(failure)));
+                .addOnFailureListener(failure -> callback.accept(failure(failure, "authorize")));
     }
 
     @Override public Result resolve(Intent data) {
         try {
             return adapt(client.getAuthorizationResultFromIntent(data));
         } catch (ApiException | RuntimeException rejected) {
-            return failure(rejected);
+            return failure(rejected, "consent");
         }
     }
 
@@ -51,19 +52,26 @@ public final class GoogleDriveAuthorization implements DriveAuthorization {
 
     private static Result adapt(AuthorizationResult result) {
         PendingIntent pending = result.getPendingIntent();
-        if (result.hasResolution()) return pending == null ? null : new Result(null, pending.getIntentSender());
+        if (pending != null) return new Result(null, pending.getIntentSender());
         String token = result.getAccessToken();
-        if (token == null || token.isEmpty() || !result.getGrantedScopes().contains(APP_DATA.getScopeUri())) return null;
+        if (token == null || token.isEmpty()) return new Result(null, null, R.string.backup_consent_incomplete);
+        if (!DriveAuthorization.grantsAppData(result.getGrantedScopes())) {
+            Log.w("DriveAuthorization", "Google did not grant the Drive application scope");
+            return new Result(null, null, R.string.backup_drive_scope_required);
+        }
         return new Result(token, null);
     }
 
-    private static Result failure(Exception failure) {
+    private static Result failure(Exception failure, String stage) {
         int status = failure instanceof ApiException api ? api.getStatusCode() : CommonStatusCodes.ERROR;
+        Log.w("DriveAuthorization", stage + " failed with Google status " + status);
         int text = switch (status) {
             case CommonStatusCodes.DEVELOPER_ERROR -> R.string.backup_drive_configuration;
-            case CommonStatusCodes.NETWORK_ERROR -> R.string.backup_drive_network;
-            case CommonStatusCodes.CANCELED -> R.string.backup_consent_incomplete;
-            default -> R.string.backup_access_required;
+            case CommonStatusCodes.NETWORK_ERROR, CommonStatusCodes.TIMEOUT -> R.string.backup_drive_network;
+            case CommonStatusCodes.CANCELED, CommonStatusCodes.RESOLUTION_REQUIRED -> R.string.backup_consent_incomplete;
+            case CommonStatusCodes.SIGN_IN_REQUIRED, CommonStatusCodes.INVALID_ACCOUNT -> R.string.backup_drive_account_required;
+            case CommonStatusCodes.API_NOT_CONNECTED, CommonStatusCodes.INTERNAL_ERROR -> R.string.backup_drive_services;
+            default -> R.string.backup_drive_authorization_failed;
         };
         return new Result(null, null, text);
     }

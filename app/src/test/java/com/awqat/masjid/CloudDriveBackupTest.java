@@ -164,7 +164,7 @@ public final class CloudDriveBackupTest {
         passBackupInterval();
         assertTrue(backups.dirty());
         assertEquals("Automatic update", storedCity());
-        action(DriveBackups.CloudAction.SAVE);
+        manualSave();
         assertEquals(id, drive.record.id);
         assertEquals("Manual update", storedCity());
         assertFalse(backups.dirty());
@@ -303,7 +303,7 @@ public final class CloudDriveBackupTest {
         assertEquals(0, drive.writes);
 
         authorized = true;
-        backups.finishConsent(DriveBackups.CloudAction.SAVE, new Intent());
+        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, new Intent());
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertTrue(backups.cloudLinked());
         assertEquals("Local settings", storedCity());
@@ -326,6 +326,34 @@ public final class CloudDriveBackupTest {
         manualSave();
         assertNotNull(backups.candidate());
         assertEquals(0, drive.writes);
+    }
+
+    @Test public void saveNowWorksInAutomaticModeWhenCleanAndKeepsOneCloudFile() throws Exception {
+        city("Initial backup");
+        manualSave();
+        assertTrue(backups.automatic());
+        assertFalse(backups.dirty());
+        assertEquals(1, drive.creates);
+        String id = drive.record.id;
+
+        manualSave();
+        assertEquals(id, drive.record.id);
+        assertEquals(1, drive.creates);
+        assertEquals(2, drive.writes);
+        passBackupInterval();
+        assertEquals(2, drive.writes);
+        assertEquals("Initial backup", storedCity());
+    }
+
+    @Test public void saveNowInAutomaticModeShowsExistingBackupBeforeWriting() throws Exception {
+        city("Cloud settings");
+        drive.record = drive.metadata("existing", BackupArchive.write(context, drive.archive));
+        city("Local settings");
+        manualSave();
+        assertTrue(backups.automatic());
+        assertNotNull(backups.candidate());
+        assertEquals(0, drive.writes);
+        assertEquals("Cloud settings", storedCity());
     }
 
     @Test public void manualSaveCanRetryAfterAccessIsRestored() throws Exception {
@@ -363,6 +391,22 @@ public final class CloudDriveBackupTest {
         assertFalse(backups.dirty());
         assertEquals("Saved after silent renewal", storedCity());
         assertEquals(1, drive.creates);
+    }
+
+    @Test public void rejectedBackupScopeRefreshesTheSameAccountWithoutCreatingAnotherFile() throws Exception {
+        backups.chooseCloudAccount("user@example.test");
+        city("Original settings");
+        manualSave();
+        String id = drive.record.id;
+        drive.findFailure = new DriveAppData.HttpException(403, "ACCESS_TOKEN_SCOPE_INSUFFICIENT");
+
+        city("Settings after renewal");
+        manualSave();
+
+        assertEquals(1, tokensCleared);
+        assertEquals(java.util.List.of("user@example.test", "user@example.test"), requestedAccounts);
+        assertEquals(id, drive.record.id);
+        assertEquals("Settings after renewal", storedCity());
     }
 
     @Test public void anExpiredAuthorizationRequestCannotOverrideTheNewAttempt() {

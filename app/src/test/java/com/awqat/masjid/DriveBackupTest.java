@@ -113,7 +113,7 @@ public final class DriveBackupTest {
             controller.recreate();
             activity = controller.get();
             assertFalse(DriveBackups.get(activity).automatic());
-            assertNull(find(activity.findViewById(android.R.id.content), activity.getString(R.string.settings_save)));
+            assertNotNull(find(activity.findViewById(android.R.id.content), activity.getString(R.string.settings_save)));
         }
     }
 
@@ -145,6 +145,15 @@ public final class DriveBackupTest {
         assertFalse(backups.dirty());
         assertEquals(R.string.backup_saved, backups.message());
         assertTrue(backups.lastSaved() > 0L);
+
+        long savedAt = backups.lastSaved();
+        byte[] saved = Files.readAllBytes(file.toPath());
+        backups.setAutomatic(true);
+        backups.saveManually(null);
+        idle();
+        assertEquals(R.string.backup_already_current, backups.message());
+        assertEquals(savedAt, backups.lastSaved());
+        assertArrayEquals(saved, Files.readAllBytes(file.toPath()));
     }
 
     @Test public void backupPageOffersTheOfficialDocumentPickerAndShowsIncompleteConsent() {

@@ -40,7 +40,21 @@ public class DriveAppDataTest {
                 new DriveAppData.HttpException(403, DriveAppData.errorReason(disabled)).backupMessage());
         assertEquals(R.string.backup_drive_quota, new DriveAppData.HttpException(403, "storageQuotaExceeded").backupMessage());
         assertEquals(R.string.backup_drive_network, new DriveAppData.HttpException(403, "userRateLimitExceeded").backupMessage());
-        assertEquals(R.string.backup_access_required, new DriveAppData.HttpException(401).backupMessage());
+        assertEquals(R.string.backup_drive_session_expired, new DriveAppData.HttpException(401).backupMessage());
+        var rejected = new JSONObject("{\"error\":{\"details\":[{\"reason\":\"ACCESS_TOKEN_SCOPE_INSUFFICIENT\"}]}}");
+        var missingScope = new DriveAppData.HttpException(403, DriveAppData.errorReason(rejected));
+        assertEquals(R.string.backup_drive_scope_required, missingScope.backupMessage());
+        assertTrue(missingScope.rejectedToken());
+        var restricted = new DriveAppData.HttpException(403, "domainPolicy");
+        assertEquals(R.string.backup_drive_account_policy, restricted.backupMessage());
+        assertFalse(restricted.rejectedToken());
+    }
+
+    @Test public void acceptsEitherAppDataScopeAndRejectsUnrelatedScopes() {
+        assertTrue(DriveAuthorization.grantsAppData(java.util.List.of(DriveAuthorization.APP_DATA_SCOPE)));
+        assertTrue(DriveAuthorization.grantsAppData(java.util.List.of("https://www.googleapis.com/auth/drive.appfolder")));
+        assertFalse(DriveAuthorization.grantsAppData(java.util.List.of("https://www.googleapis.com/auth/drive.file")));
+        assertFalse(DriveAuthorization.grantsAppData(java.util.List.of()));
     }
 
     @Test public void driveProfileAcceptsNoOtherPhotoHostAndKeepsTheVerifiedAccountId() throws Exception {
