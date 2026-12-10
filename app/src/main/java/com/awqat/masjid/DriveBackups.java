@@ -67,6 +67,7 @@ final class DriveBackups {
     private long sessionExpiresAt;
     private long authorizationSequence;
     private Runnable authorizationTimeout;
+    private boolean retryWithGoogleAccountPicker;
     enum CloudAction { LINK, LOOK_UP, SAVE, RESTORE, SAVE_NOW }
     record ConsentPrompt(CloudAction action, IntentSender sender) {}
 
@@ -336,9 +337,18 @@ final class DriveBackups {
     }
 
     private void requestAuthorization(CloudAction action, Consumer<IntentSender> prompt, boolean mayRefresh) {
+        String account = authorizationEmail();
+        if (prompt != null && retryWithGoogleAccountPicker) {
+            retryWithGoogleAccountPicker = false;
+            account = "";
+        }
+        requestAuthorization(action, prompt, mayRefresh, account);
+    }
+
+    private void requestAuthorization(CloudAction action, Consumer<IntentSender> prompt, boolean mayRefresh, String account) {
         long request = waitForAuthorization(action);
         try {
-            authorization.request(authorizationEmail(), result -> main.post(() -> {
+            authorization.request(account, result -> main.post(() -> {
                 if (!completeAuthorizationWait(request)) return;
                 if (action == CloudAction.RESTORE && candidate == null) {
                     finish(0);
@@ -353,6 +363,11 @@ final class DriveBackups {
                     prompt.accept(result.consent);
                 } else {
                     int status = result == null || result.message == 0 ? R.string.backup_access_required : result.message;
+                    if (status == R.string.backup_drive_services && prompt != null && !account.isEmpty() && !discardInspection) {
+                        // Let Google choose the account once. cloudWork still validates the originally selected account.
+                        requestAuthorization(action, prompt, mayRefresh, "");
+                        return;
+                    }
                     if (requiresAccountAccess(status)) state.edit().putBoolean("cloudAccessNeeded", true).apply();
                     if (status == R.string.backup_drive_network) scheduleCloudRetry(action);
                     finish(status);
@@ -377,6 +392,7 @@ final class DriveBackups {
         DriveAuthorization.Result result = authorization.resolve(data);
         if (result == null || result.token == null) {
             int status = result == null || result.message == 0 ? R.string.backup_consent_incomplete : result.message;
+            if (status == R.string.backup_drive_services) retryWithGoogleAccountPicker = true;
             if (requiresAccountAccess(status)) state.edit().putBoolean("cloudAccessNeeded", true).apply();
             finish(status);
             return;
@@ -415,7 +431,7 @@ final class DriveBackups {
                 String account = profile.id();
                 String storedAccount = state.getString("cloudAccount", "");
                 boolean wrongAccount = !storedAccount.isEmpty() && !storedAccount.equals(account)
-                        || storedAccount.isEmpty() && !expectedEmail.isEmpty() && !profile.email().isEmpty()
+                        || storedAccount.isEmpty() && !expectedEmail.isEmpty()
                         && !expectedEmail.equalsIgnoreCase(profile.email());
                 if (wrongAccount) {
                     main.post(() -> {
@@ -658,6 +674,10 @@ final class DriveBackups {
     }
 
     void linkDriveDocument(Uri uri, int flags) {
+        linkDriveDocument(uri, flags, false);
+    }
+
+    void linkDriveDocument(Uri uri, int flags, boolean saveImmediately) {
         if (busy() || candidate != null || !isDriveDocument(uri)) return;
         if ((flags & (READ | WRITE)) != (READ | WRITE)) {
             finish(R.string.backup_document_permission);
@@ -676,8 +696,13 @@ final class DriveBackups {
                 .remove("cloudAccessNeeded").remove("revision").remove("pending").remove("conflict")
                 .remove("lastSaved").apply();
         if (!previous.isEmpty()) releaseIfUnused(Uri.parse(previous));
-        finish(0);
+        if (saveImmediately) saveNow();
+        else finish(0);
         resume();
+    }
+
+    void driveDocumentPickerFailed(int status) {
+        if (!busy()) finish(status);
     }
 
     void createAndSave(Uri uri) {

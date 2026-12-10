@@ -10,8 +10,8 @@ android {
         applicationId 'com.awqat.masjid'
         minSdk 26
         targetSdk 36
-        versionCode 45
-        versionName '1.0.37'
+        versionCode 46
+        versionName '1.0.38'
     }
 
     compileOptions {

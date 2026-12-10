@@ -47,6 +47,8 @@ public final class CloudDriveBackupTest {
     private final java.util.List<String> requestedAccounts = new java.util.ArrayList<>();
     private int tokensCleared;
     private boolean holdAuthorization;
+    private boolean playRejectsPinnedAccount;
+    private int consentError;
     private Consumer<DriveAuthorization.Result> pendingAuthorization;
     private IntentSender consent;
 
@@ -70,10 +72,12 @@ public final class CloudDriveBackupTest {
                     pendingAuthorization = callback;
                     return;
                 }
-                if (authorized) callback.accept(new Result("local-test-" + authorizationRequests, null));
+                if (playRejectsPinnedAccount && !email.isEmpty()) callback.accept(new Result(null, null, R.string.backup_drive_services));
+                else if (authorized) callback.accept(new Result("local-test-" + authorizationRequests, null));
                 else callback.accept(consent == null ? null : new Result(null, consent));
             }
             @Override public Result resolve(Intent data) {
+                if (consentError != 0) return new Result(null, null, consentError);
                 return authorized ? new Result("local-test", null) : null;
             }
             @Override public void invalidate(String token, Runnable finished) {
@@ -109,6 +113,48 @@ public final class CloudDriveBackupTest {
         assertEquals(R.string.backup_account_mismatch, backups.message());
         assertEquals("Original cloud data", storedCity());
         assertEquals(0, drive.writes);
+    }
+
+    @Test public void pinnedGoogleFailureRetriesOnceAndSavesWithTheVerifiedAccount() throws Exception {
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        playRejectsPinnedAccount = true;
+        city("Saved after Google retries");
+        backups.saveManually(sender -> {});
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(java.util.List.of("user@example.test", ""), requestedAccounts);
+        assertEquals(R.string.backup_saved, backups.message());
+        assertEquals("Saved after Google retries", storedCity());
+    }
+
+    @Test public void googleRetryRejectsAnotherAccountOrAnUnverifiedEmailBeforeWriting() {
+        assertTrue(backups.chooseCloudAccount("another@example.test"));
+        playRejectsPinnedAccount = true;
+        backups.saveManually(sender -> {});
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(R.string.backup_account_mismatch, backups.message());
+        assertEquals(0, drive.writes);
+
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        drive.email = "";
+        backups.saveManually(sender -> {});
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(R.string.backup_account_mismatch, backups.message());
+        assertFalse(backups.linked());
+        assertEquals(0, drive.writes);
+    }
+
+    @Test public void playFailureAfterConsentUsesGoogleAccountSelectionOnTheNextExplicitSave() throws Exception {
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        consentError = R.string.backup_drive_services;
+        backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, new Intent());
+        assertEquals(R.string.backup_drive_services, backups.message());
+        city("Saved after consent recovery");
+        backups.saveManually(sender -> {});
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(java.util.List.of(""), requestedAccounts);
+        assertEquals("Saved after consent recovery", storedCity());
     }
 
     @Test public void authorizationPromptCanWaitForTheCurrentScreenAndIsConsumedOnce() {
@@ -490,6 +536,7 @@ public final class CloudDriveBackupTest {
         final File archive;
         DriveAppData.Record record;
         String account = "initial";
+        String email = "user@example.test";
         int creates;
         int writes;
         Runnable afterDownload = () -> {};
@@ -503,7 +550,7 @@ public final class CloudDriveBackupTest {
         }
 
         @Override public String accountId() { return account; }
-        @Override public DriveProfile profile() { return new DriveProfile(account, "Drive User", "user@example.test", ""); }
+        @Override public DriveProfile profile() { return new DriveProfile(account, "Drive User", email, ""); }
         @Override public DriveAppData.Record find() throws IOException {
             if (findFailure != null) throw findFailure;
             return record;

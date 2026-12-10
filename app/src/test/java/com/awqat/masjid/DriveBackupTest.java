@@ -178,6 +178,27 @@ public final class DriveBackupTest {
         }
     }
 
+    @Test public void explicitSaveThroughDriveWritesOnFileSelectionEvenInManualMode() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var file = temp.newFile("drive-save-now.zip");
+        var uri = Uri.parse("content://com.google.android.apps.docs.storage/document/save-now");
+        new TestDocument(context, uri, file);
+        var backups = new DriveBackups(context, Runnable::run, null, DriveAppData::new, android.os.SystemClock::elapsedRealtime);
+        backups.setAutomatic(false);
+        var settings = new AppSettings(context);
+        settings.city = "Saved on document selection";
+        settings.save();
+
+        backups.linkDriveDocument(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION, true);
+        idle();
+
+        assertTrue(backups.documentDriveLinked());
+        assertEquals(R.string.backup_saved, backups.message());
+        assertEquals("Saved on document selection", savedCity(context, file));
+        assertFalse(backups.automatic());
+        assertFalse(backups.dirty());
+    }
+
     @Test public void firstWriteThroughDriveDoesNotOverwriteAFileChangedAfterLinking() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         var file = temp.newFile("drive-destination.zip");

@@ -122,7 +122,7 @@ final class BackupPage {
         actions.addView(state);
         if (backups.cloudAvailable() && !backups.documentDriveLinked()
                 && (!backups.cloudLinked() || backups.accessNeeded() || status == R.string.backup_drive_forbidden
-                || status == R.string.backup_drive_authorization_failed)) {
+                || status == R.string.backup_drive_authorization_failed || status == R.string.backup_drive_services)) {
             action(actions, R.string.backup_connect, false, editable,
                     () -> cloud(DriveBackups.CloudAction.LINK));
             if (backups.canChangeUnverifiedAccount()) {
@@ -150,6 +150,7 @@ final class BackupPage {
             actions.addView(ui.text(name, 15, INK, true));
         }
         if (!email.isEmpty()) {
+            if (!backups.cloudLinked()) actions.addView(ui.text(activity.getString(R.string.backup_account_selected), 12, SUB, false));
             TextView address = ui.text(email, 13, SUB, false);
             address.setTextDirection(View.TEXT_DIRECTION_LTR);
             actions.addView(address);
@@ -342,9 +343,11 @@ final class BackupPage {
         } else if (request == LINK_DRIVE_DOCUMENT && data != null) {
             Uri document = data.getData();
             if (!googleDriveDocument(document)) {
-                activity.toast(activity.getString(R.string.backup_choose_drive_folder));
+                backups.driveDocumentPickerFailed(R.string.backup_choose_drive_folder);
+            } else if (backups.busy()) {
+                activity.toast(activity.getString(R.string.backup_document_try_again));
             } else {
-                backups.linkDriveDocument(document, data.getFlags());
+                backups.linkDriveDocument(document, data.getFlags(), true);
             }
         } else if (data != null && data.getData() != null && content != null) {
             backups.inspect(data.getData(), data.getFlags());
