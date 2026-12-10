@@ -68,8 +68,7 @@ final class DriveBackups {
     private long authorizationSequence;
     private Runnable authorizationTimeout;
     private boolean retryWithGoogleAccountPicker;
-    private boolean driveDocumentPickerOpen;
-    enum CloudAction { LINK, LOOK_UP, SAVE, RESTORE, SAVE_NOW }
+    enum CloudAction { LINK, CONNECT, LOOK_UP, SAVE, RESTORE, SAVE_NOW }
     record ConsentPrompt(CloudAction action, IntentSender sender, boolean googleChoosesAccount) {}
 
     static synchronized DriveBackups get(Context context) {
@@ -188,7 +187,7 @@ final class DriveBackups {
 
     void resume() {
         reconcileAutomaticSave();
-        if (!driveDocumentPickerOpen && !automaticSavePending() && !automaticPaused()
+        if (!automaticSavePending() && !automaticPaused()
                 && cloudLinked() && !accessNeeded() && !busy() && !profileRequested
                 && (!state.getBoolean("cloudProfileKnown", false)
                 || state.getBoolean("cloudProfileHasPhoto", false) && !profilePhotoCache.isFile())) {
@@ -211,7 +210,7 @@ final class DriveBackups {
     }
 
     boolean startAutomaticSave(Runnable finished) {
-        if (driveDocumentPickerOpen || !automaticSavePending() || busy() || wallTime.getAsLong() < automaticDueAt()) return false;
+        if (!automaticSavePending() || busy() || wallTime.getAsLong() < automaticDueAt()) return false;
         if (!state.edit().putLong(AUTOMATIC_ATTEMPT, wallTime.getAsLong()).commit()) return false;
         automaticCompletion = finished;
         retryAutomatic = false;
@@ -219,11 +218,6 @@ final class DriveBackups {
         if (cloudLinked()) cloud(CloudAction.SAVE, null);
         else saveNow();
         return true;
-    }
-
-    void setDriveDocumentPickerOpen(boolean open) {
-        driveDocumentPickerOpen = open;
-        if (!open) reconcileAutomaticSave();
     }
 
     void reconcileAutomaticSave() {
@@ -354,8 +348,10 @@ final class DriveBackups {
 
     private void requestAuthorization(CloudAction action, Consumer<ConsentPrompt> prompt, boolean mayRefresh, String account) {
         long request = waitForAuthorization(action);
+        boolean chooseAccount = prompt != null && account.isEmpty() && authorizationEmail().isEmpty()
+                && state.getString("cloudAccount", "").isEmpty();
         try {
-            authorization.request(account, result -> main.post(() -> {
+            authorization.request(account, chooseAccount, result -> main.post(() -> {
                 if (!completeAuthorizationWait(request)) return;
                 if (action == CloudAction.RESTORE && candidate == null) {
                     finish(0);
@@ -460,6 +456,7 @@ final class DriveBackups {
                 }
                 switch (action) {
                     case LINK:
+                    case CONNECT:
                     case LOOK_UP:
                         DriveAppData.Record record = drive.find();
                         main.post(() -> cloudFound(action, profile, record));
@@ -588,25 +585,42 @@ final class DriveBackups {
             return;
         }
         boolean firstLink = state.getString("cloudAccount", "").isEmpty();
+        boolean leavingDocument = action == CloudAction.CONNECT && documentDriveLinked();
         String account = profile.id();
+        boolean pendingForAccount = account.equals(state.getString("cloudPendingAccount", ""));
         SharedPreferences.Editor link = state.edit().putString("cloudAccount", account).remove("cloudAccessNeeded");
         storeVerifiedEmail(link, profile);
         link.remove("driveDocumentSelected");
         if (firstLink) {
-            link.remove("cloudRevision").remove("cloudFile").remove("cloudPendingId").remove("cloudPendingRevision")
-                    .remove("cloudPendingAccount")
-                    .remove("lastSaved").remove(AUTOMATIC_PAUSED).putBoolean("dirty", true)
+            if (!pendingForAccount) link.remove("cloudPendingId").remove("cloudPendingRevision").remove("cloudPendingAccount");
+            link.remove("cloudRevision").remove("cloudFile");
+        }
+        if (firstLink || leavingDocument) {
+            link.remove("lastSaved").remove(AUTOMATIC_PAUSED).putBoolean("dirty", true)
                     .putLong(DIRTY_SINCE, wallTime.getAsLong());
+        }
+        if (action == CloudAction.CONNECT && record != null && pendingForAccount
+                && record.revision.equals(state.getString("cloudPendingRevision", ""))) {
+            rememberCloud(link, account, record, true);
+            finish(R.string.backup_saved);
+            return;
         }
         if (record != null) {
             boolean changed = !record.revision.equals(state.getString("cloudRevision", ""));
             if (changed) link.putBoolean("conflict", true);
-            else link.remove("conflict");
+            else {
+                link.remove("conflict");
+                if (leavingDocument) link.putLong("lastSaved", record.savedAt);
+            }
             if (changed || action == CloudAction.LOOK_UP) candidate = new Candidate(record, account);
         } else {
             link.remove("conflict");
         }
         link.apply();
+        if (action == CloudAction.CONNECT && record == null && automatic() && dirty() && lastSaved() == 0) {
+            cloudWork(CloudAction.SAVE_NOW, sessionToken, null, true);
+            return;
+        }
         finish(record == null && action == CloudAction.LOOK_UP ? R.string.backup_not_found : 0);
         if (candidate == null) resume();
     }
@@ -689,38 +703,6 @@ final class DriveBackups {
     private void storeVerifiedEmail(SharedPreferences.Editor editor, DriveProfile profile) {
         String email = profile.email().isEmpty() ? authorizationEmail() : profile.email();
         if (!email.isEmpty()) editor.putString("cloudProfileEmail", email).remove("cloudChosenEmail");
-    }
-
-    void linkDriveDocument(Uri uri, int flags) {
-        linkDriveDocument(uri, flags, false);
-    }
-
-    void linkDriveDocument(Uri uri, int flags, boolean saveImmediately) {
-        if (busy() || candidate != null || !isDriveDocument(uri)) return;
-        if ((flags & (READ | WRITE)) != (READ | WRITE)) {
-            finish(R.string.backup_document_permission);
-            return;
-        }
-        try {
-            files.takePersistableUriPermission(uri, READ | WRITE);
-        } catch (SecurityException rejected) {
-            finish(R.string.backup_document_permission);
-            return;
-        }
-        String previous = state.getString("document", "");
-        state.edit().putString("document", uri.toString()).putBoolean("driveDocumentSelected", true)
-                .putBoolean("driveDocumentEmpty", true).putBoolean("dirty", true)
-                .putLong(DIRTY_SINCE, wallTime.getAsLong()).remove(AUTOMATIC_PAUSED)
-                .remove("cloudAccessNeeded").remove("revision").remove("pending").remove("conflict")
-                .remove("lastSaved").apply();
-        if (!previous.isEmpty()) releaseIfUnused(Uri.parse(previous));
-        if (saveImmediately) saveNow();
-        else finish(0);
-        resume();
-    }
-
-    void driveDocumentPickerFailed(int status) {
-        if (!busy()) finish(status);
     }
 
     void createAndSave(Uri uri) {

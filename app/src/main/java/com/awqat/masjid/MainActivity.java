@@ -292,8 +292,7 @@ public final class MainActivity extends LocalizedActivity {
             backupPage.handleConsentResult(result == RESULT_OK, data);
             return;
         }
-        if (request == BackupPage.OPEN_DOCUMENT || request == BackupPage.LINK_DRIVE_DOCUMENT
-                || request == BackupPage.CHOOSE_GOOGLE_ACCOUNT) {
+        if (request == BackupPage.OPEN_DOCUMENT || request == BackupPage.CHOOSE_GOOGLE_ACCOUNT) {
             backupPage.handleResult(request, result == RESULT_OK ? data : null);
             return;
         }

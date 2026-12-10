@@ -31,8 +31,13 @@ public final class GoogleDriveAuthorization implements DriveAuthorization {
     }
 
     @Override public void request(String email, Consumer<Result> callback) {
+        request(email, false, callback);
+    }
+
+    @Override public void request(String email, boolean chooseAccount, Consumer<Result> callback) {
         var request = AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(APP_DATA));
         if (!email.isEmpty()) request.setAccount(new Account(email, "com.google"));
+        if (chooseAccount) request.setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT);
         client.authorize(request.build()).addOnSuccessListener(result -> callback.accept(adapt(result)))
                 .addOnFailureListener(failure -> callback.accept(failure(failure, "authorize")));
     }

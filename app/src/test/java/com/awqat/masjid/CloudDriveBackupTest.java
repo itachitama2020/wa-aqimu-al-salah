@@ -45,6 +45,7 @@ public final class CloudDriveBackupTest {
     private boolean authorized;
     private int authorizationRequests;
     private final java.util.List<String> requestedAccounts = new java.util.ArrayList<>();
+    private final java.util.List<Boolean> accountSelectionRequests = new java.util.ArrayList<>();
     private int tokensCleared;
     private boolean holdAuthorization;
     private boolean playRejectsPinnedAccount;
@@ -66,7 +67,11 @@ public final class CloudDriveBackupTest {
                 request("", callback);
             }
             @Override public void request(String email, Consumer<Result> callback) {
+                request(email, false, callback);
+            }
+            @Override public void request(String email, boolean chooseAccount, Consumer<Result> callback) {
                 requestedAccounts.add(email);
+                accountSelectionRequests.add(chooseAccount);
                 authorizationRequests++;
                 if (holdAuthorization) {
                     pendingAuthorization = callback;
@@ -239,16 +244,111 @@ public final class CloudDriveBackupTest {
         assertEquals(0, drive.writes);
     }
 
-    @Test public void selectingADriveFileDefersAnAutomaticSaveUntilThePickerCloses() {
-        action(DriveBackups.CloudAction.LINK);
-        backups.setDriveDocumentPickerOpen(true);
+    @Test public void connectingAnEmptyDriveCreatesAndReusesThePrivateBackupAutomatically() throws Exception {
+        city("First settings");
+        action(DriveBackups.CloudAction.CONNECT);
+        assertTrue(backups.cloudLinked());
+        assertEquals(R.string.backup_saved, backups.message());
+        assertEquals("First settings", storedCity());
+        String id = drive.record.id;
+        assertEquals(1, drive.allocatedIds);
+
+        city("Next settings");
+        assertFalse(backups.startAutomaticSave(() -> {}));
         passBackupInterval();
+        assertEquals(id, drive.record.id);
+        assertEquals(1, drive.creates);
+        assertEquals("Next settings", storedCity());
+    }
+
+    @Test public void firstConnectionLetsGoogleChooseTheAccountOnceAndThenSaves() throws Exception {
+        city("First automatic backup after consent");
+        authorized = false;
+        consent = PendingIntent.getActivity(context, 905, new Intent(context, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE).getIntentSender();
+        backups.cloudInteractive(DriveBackups.CloudAction.CONNECT);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        var prompt = backups.takeConsentPrompt();
+        assertNotNull(prompt);
+        assertEquals(DriveBackups.CloudAction.CONNECT, prompt.action());
         assertEquals(0, drive.writes);
 
-        backups.setDriveDocumentPickerOpen(false);
-        assertTrue(backups.startAutomaticSave(() -> {}));
+        authorized = true;
+        backups.finishConsent(prompt.action(), true, null, prompt.googleChoosesAccount());
         Shadows.shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(1, drive.writes);
+        assertEquals(java.util.List.of(true, false), accountSelectionRequests);
+        assertEquals("First automatic backup after consent", storedCity());
+    }
+
+    @Test public void connectingInManualModeWaitsForSave() throws Exception {
+        backups.setAutomatic(false);
+        city("Manual settings");
+        action(DriveBackups.CloudAction.CONNECT);
+        passBackupInterval();
+        assertTrue(backups.cloudLinked());
+        assertEquals(0, drive.writes);
+        manualSave();
+        assertEquals("Manual settings", storedCity());
+    }
+
+    @Test public void reconnectingAnOlderFileBackupStartsTheFirstPrivateBackup() throws Exception {
+        var state = context.getSharedPreferences("drive_backup", Context.MODE_PRIVATE);
+        String oldFile = "content://com.google.android.apps.docs.storage/document/old";
+        state.edit().putString("cloudAccount", drive.account).putString("document", oldFile)
+                .putBoolean("driveDocumentSelected", true).putLong("lastSaved", 1).putBoolean("dirty", false).apply();
+        assertTrue(backups.documentDriveLinked());
+        action(DriveBackups.CloudAction.CONNECT);
+
+        assertTrue(backups.cloudLinked());
+        assertEquals(1, drive.creates);
+        assertEquals(oldFile, state.getString("document", ""));
+        assertEquals(drive.record.savedAt, backups.lastSaved());
+    }
+
+    @Test public void connectingWithAnExistingArchiveShowsRestoreBeforeTheFirstAutomaticWrite() throws Exception {
+        city("Already on Drive");
+        drive.record = drive.metadata("existing", BackupArchive.write(context, drive.archive));
+        city("Local settings");
+        byte[] previous = Files.readAllBytes(drive.archive.toPath());
+        action(DriveBackups.CloudAction.CONNECT);
+        passBackupInterval();
+        assertNotNull(backups.candidate());
+        assertEquals(0, drive.writes);
+        assertTrue(java.util.Arrays.equals(previous, Files.readAllBytes(drive.archive.toPath())));
+    }
+
+    @Test public void reconnectReusesReservedIdWhenFirstUploadSucceedsWithoutAResponse() throws Exception {
+        city("Already uploaded");
+        drive.loseCreateResponse = true;
+        manualSave();
+        assertEquals(1, drive.creates);
+        assertFalse(backups.cloudLinked());
+        assertEquals(0L, backups.lastSaved());
+        String id = drive.record.id;
+
+        drive.hideRecordFromList = true;
+        action(DriveBackups.CloudAction.CONNECT);
+        assertEquals(1, drive.allocatedIds);
+        assertEquals(1, drive.creates);
+        assertEquals(id, drive.record.id);
+        assertEquals(R.string.backup_saved, backups.message());
+        assertEquals("Already uploaded", storedCity());
+    }
+
+    @Test public void failedFirstAutomaticUploadStaysLinkedAndRetriesTheReservedFile() throws Exception {
+        city("Pending first backup");
+        drive.createFailure = new IOException("Network disconnected before upload");
+        action(DriveBackups.CloudAction.CONNECT);
+        assertTrue(backups.cloudLinked());
+        assertTrue(backups.dirty());
+        assertEquals(0L, backups.lastSaved());
+        assertFalse(backups.startAutomaticSave(() -> {}));
+
+        drive.createFailure = null;
+        passBackupInterval();
+        assertEquals(1, drive.allocatedIds);
+        assertEquals(1, drive.creates);
+        assertEquals("Pending first backup", storedCity());
     }
 
     @Test public void failedUpdateKeepsTheExistingArchiveAndDoesNotCreateAnother() throws Exception {
@@ -614,9 +714,13 @@ public final class CloudDriveBackupTest {
         String email = "user@example.test";
         int creates;
         int writes;
+        int allocatedIds;
+        boolean loseCreateResponse;
+        boolean hideRecordFromList;
         Runnable afterDownload = () -> {};
         IOException findFailure;
         IOException writeFailure;
+        IOException createFailure;
 
         FakeDrive(File archive) { this.archive = archive; }
 
@@ -628,19 +732,22 @@ public final class CloudDriveBackupTest {
         @Override public DriveProfile profile() { return new DriveProfile(account, "Drive User", email, ""); }
         @Override public DriveAppData.Record find() throws IOException {
             if (findFailure != null) throw findFailure;
-            return record;
+            return hideRecordFromList ? null : record;
         }
         @Override public DriveAppData.Record get(String id) {
             return record != null && record.id.equals(id) ? record : null;
         }
-        @Override public String newId() { return "remote-id"; }
+        @Override public String newId() { return "remote-id-" + ++allocatedIds; }
         @Override public void download(DriveAppData.Record expected, File destination) throws IOException {
             Files.copy(archive.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
             afterDownload.run();
         }
         @Override public DriveAppData.Record create(String id, File file, BackupArchive.Header header) throws IOException {
+            if (createFailure != null) throw createFailure;
             creates++;
-            return replace(id, file, header);
+            DriveAppData.Record saved = replace(id, file, header);
+            if (loseCreateResponse) throw new IOException("Response lost after Drive created the file");
+            return saved;
         }
         @Override public DriveAppData.Record write(DriveAppData.Record existing, File file,
                                                    BackupArchive.Header header) throws IOException {

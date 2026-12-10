@@ -16,6 +16,7 @@ interface DriveAuthorization {
 
     void request(Consumer<Result> callback);
     default void request(String email, Consumer<Result> callback) { request(callback); }
+    default void request(String email, boolean chooseAccount, Consumer<Result> callback) { request(email, callback); }
     Result resolve(Intent data);
     default void invalidate(String token, Runnable finished) { finished.run(); }
 

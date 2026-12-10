@@ -117,20 +117,14 @@ public final class DriveBackupTest {
         }
     }
 
-    @Test public void linkingAFileThroughDrivePersistsOnlyTheGrantedDestinationAndWaitsForManualSave() throws Exception {
+    @Test public void legacyDriveDestinationIsReusedWithoutPromptingForAPath() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         var file = temp.newFile("drive-document.zip");
         var uri = Uri.parse("content://com.google.android.apps.docs.storage/document/backup");
-        var local = Uri.parse("content://com.android.providers.downloads.documents/document/12");
         new TestDocument(context, uri, file);
+        seedLegacyDriveDestination(context, uri);
         var backups = new DriveBackups(context, Runnable::run, null, DriveAppData::new, android.os.SystemClock::elapsedRealtime);
         backups.setAutomatic(false);
-        backups.linkDriveDocument(local, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        assertFalse(backups.linked());
-        backups.linkDriveDocument(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        assertEquals(R.string.backup_document_permission, backups.message());
-        assertFalse(backups.linked());
-        backups.linkDriveDocument(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         assertTrue(backups.documentDriveLinked());
         assertTrue(backups.dirty());
         assertEquals(0L, file.length());
@@ -156,51 +150,7 @@ public final class DriveBackupTest {
         assertArrayEquals(saved, Files.readAllBytes(file.toPath()));
     }
 
-    @Test public void backupPageOffersTheOfficialDocumentPickerAndShowsIncompleteConsent() {
-        var app = RuntimeEnvironment.getApplication();
-        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
-            MainActivity activity = controller.get();
-            activity.openTab(3);
-            View root = activity.findViewById(android.R.id.content);
-            click(root, activity.getString(R.string.backup_settings));
-            root = activity.findViewById(android.R.id.content);
-            click(root, activity.getString(R.string.backup_link_document));
-            var picker = Shadows.shadowOf(activity).getNextStartedActivityForResult();
-            assertEquals(BackupPage.LINK_DRIVE_DOCUMENT, picker.requestCode);
-            assertTrue(picker.requestCode != SchedulePages.PICK_REMINDER_SOUND);
-            assertTrue(picker.requestCode != PresetReminderPages.SOUND_REQUEST);
-            assertEquals(Intent.ACTION_CREATE_DOCUMENT, picker.intent.getAction());
-            assertEquals(BackupArchive.FILE_TYPE, picker.intent.getType());
-            assertTrue((picker.intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0);
-            activity.onActivityResult(picker.requestCode, android.app.Activity.RESULT_CANCELED, null);
-            DriveBackups.get(app).incompleteConsent();
-            assertNotNull(find(root, activity.getString(R.string.backup_consent_incomplete)));
-            assertNotNull(find(root, activity.getString(R.string.backup_never)));
-        }
-    }
-
-    @Test public void explicitSaveThroughDriveWritesOnFileSelectionEvenInManualMode() throws Exception {
-        Context context = RuntimeEnvironment.getApplication();
-        var file = temp.newFile("drive-save-now.zip");
-        var uri = Uri.parse("content://com.google.android.apps.docs.storage/document/save-now");
-        new TestDocument(context, uri, file);
-        var backups = new DriveBackups(context, Runnable::run, null, DriveAppData::new, android.os.SystemClock::elapsedRealtime);
-        backups.setAutomatic(false);
-        var settings = new AppSettings(context);
-        settings.city = "Saved on document selection";
-        settings.save();
-
-        backups.linkDriveDocument(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION, true);
-        idle();
-
-        assertTrue(backups.documentDriveLinked());
-        assertEquals(R.string.backup_saved, backups.message());
-        assertEquals("Saved on document selection", savedCity(context, file));
-        assertFalse(backups.automatic());
-        assertFalse(backups.dirty());
-    }
-
-    @Test public void saveOffersARetryableSystemPickerWhenGooglePermissionIsPending() {
+    @Test public void saveNeverOpensADocumentPickerWhenGooglePermissionIsPending() {
         var app = RuntimeEnvironment.getApplication();
         app.getSharedPreferences("drive_backup", Context.MODE_PRIVATE).edit().clear()
                 .putBoolean("cloudAccessNeeded", true).apply();
@@ -212,18 +162,11 @@ public final class DriveBackupTest {
             assertNotNull(find(root, activity.getString(R.string.backup_drive_permission_pending)));
             click(root, activity.getString(R.string.settings_save));
             var shadow = Shadows.shadowOf(activity);
-            assertEquals(Intent.ACTION_CREATE_DOCUMENT, shadow.getNextStartedActivityForResult().intent.getAction());
-            assertFalse(find(root, activity.getString(R.string.settings_save)).isEnabled());
-            controller.recreate();
-            activity = controller.get();
-            shadow = Shadows.shadowOf(activity);
-            root = activity.findViewById(android.R.id.content);
-            assertFalse(find(root, activity.getString(R.string.settings_save)).isEnabled());
-            activity.onActivityResult(BackupPage.LINK_DRIVE_DOCUMENT, android.app.Activity.RESULT_CANCELED, null);
-            assertTrue(find(root, activity.getString(R.string.settings_save)).isEnabled());
             assertNull(shadow.getNextStartedActivityForResult());
             click(root, activity.getString(R.string.backup_restore));
-            assertEquals(Intent.ACTION_OPEN_DOCUMENT, shadow.getNextStartedActivityForResult().intent.getAction());
+            var picker = shadow.getNextStartedActivityForResult();
+            assertEquals(BackupPage.OPEN_DOCUMENT, picker.requestCode);
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.intent.getAction());
         }
     }
 
@@ -232,9 +175,9 @@ public final class DriveBackupTest {
         var file = temp.newFile("drive-destination.zip");
         var uri = Uri.parse("content://com.google.android.apps.docs.storage/document/reserved");
         new TestDocument(context, uri, file);
+        seedLegacyDriveDestination(context, uri);
         var backups = new DriveBackups(context, Runnable::run);
         backups.setAutomatic(false);
-        backups.linkDriveDocument(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         BackupArchive.write(context, file);
         byte[] original = Files.readAllBytes(file.toPath());
         backups.saveManually(null);
@@ -314,6 +257,12 @@ public final class DriveBackupTest {
         assertEquals(R.string.backup_restored, backups.message());
         assertEquals("Other device", new AppSettings(context).city);
         assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+    }
+
+    private static void seedLegacyDriveDestination(Context context, Uri uri) {
+        context.getSharedPreferences("drive_backup", Context.MODE_PRIVATE).edit()
+                .putString("document", uri.toString()).putBoolean("driveDocumentSelected", true)
+                .putBoolean("driveDocumentEmpty", true).putBoolean("dirty", true).apply();
     }
 
     private static void idle() {
