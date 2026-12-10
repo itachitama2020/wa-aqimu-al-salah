@@ -223,7 +223,6 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
         opacityControl = new NumberControl(this, ui, getString(R.string.widget_day_opacity), 0, 100,
                 state == null ? opacity : state.getInt(STATE_OPACITY, opacity),
                 state == null ? null : state.getString(STATE_INPUT_PREFIX + "opacity"));
-        opacityControl.field().setTextSize(18);
         card.addView(opacityControl.withLabel(ui, getString(R.string.widget_day_opacity)),
                 new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         opacityControl.field().addTextChangedListener(previewWatcher());
@@ -271,7 +270,7 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
         boolean checked = state == null ? initial : state.getBoolean(STATE_CHECK_PREFIX + key, initial);
         CheckBox item = new CheckBox(this);
         item.setText(label);
-        item.setTextSize(15);
+        item.setTextSize(Ui.readableSize(15));
         item.setTextColor(enabled ? Ui.INK : Ui.SUB);
         item.setTextDirection(L10n.direction());
         item.setChecked(checked);
@@ -286,7 +285,6 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
     private NumberControl addNumber(LinearLayout card, Bundle state, String key, int label, int initial) {
         NumberControl control = new NumberControl(this, ui, getString(label), 1, 100, initial,
                 state == null ? null : state.getString(STATE_INPUT_PREFIX + key));
-        control.field().setTextSize(18);
         numbers.put(key, control);
         card.addView(control.withLabel(ui, getString(label)), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         control.field().addTextChangedListener(previewWatcher());

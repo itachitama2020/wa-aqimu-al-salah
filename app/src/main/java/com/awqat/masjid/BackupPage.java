@@ -2,6 +2,7 @@ package com.awqat.masjid;
 
 import static com.awqat.masjid.Ui.*;
 
+import android.accounts.AccountManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -18,7 +19,9 @@ import java.time.ZonedDateTime;
 final class BackupPage {
     static final int OPEN_DOCUMENT = 32;
     static final int AUTHORIZE_DRIVE = 33;
-    static final int LINK_DRIVE_DOCUMENT = 34;
+    static final int LINK_DRIVE_DOCUMENT = 36;
+    static final int CHOOSE_GOOGLE_ACCOUNT = 37;
+    private static final String GOOGLE_ACCOUNT = "com.google";
     private static final int DOCUMENT_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION
             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
 
@@ -26,7 +29,9 @@ final class BackupPage {
     private final DriveBackups backups;
     private final Ui ui;
     private LinearLayout content;
+    private boolean resumed;
     private DriveBackups.CloudAction pendingConsent;
+    private DriveBackups.CloudAction pendingAccount;
 
     BackupPage(MainActivity activity, DriveBackups backups) {
         this.activity = activity;
@@ -52,10 +57,23 @@ final class BackupPage {
         content = null;
     }
 
+    void setResumed(boolean value) {
+        resumed = value;
+        if (value) refresh();
+    }
+
     void refresh() {
         if (content == null) return;
+        if (resumed && !activity.isFinishing() && !activity.isDestroyed()
+                && pendingConsent == null && pendingAccount == null) {
+            DriveBackups.ConsentPrompt request = backups.takeConsentPrompt();
+            if (request != null) {
+                requestConsent(request.action(), request.sender());
+                return;
+            }
+        }
         content.removeAllViews();
-        boolean waitingForDrive = backups.busy() || pendingConsent != null;
+        boolean waitingForDrive = backups.busy() || pendingConsent != null || pendingAccount != null;
         boolean editable = !waitingForDrive;
         heading(content, R.string.settings_group_backup_mode);
         LinearLayout modes = ui.card(content);
@@ -92,19 +110,21 @@ final class BackupPage {
         }
         boolean manualSave = !backups.automatic() && backups.dirty();
         if (manualSave) {
-            action(actions, R.string.settings_save, true, editable,
-                    () -> backups.saveManually(sender -> requestConsent(DriveBackups.CloudAction.SAVE, sender)));
+            action(actions, R.string.settings_save, true, editable, this::saveManually);
         }
         int status = backups.message();
-        String caption = activity.getString(waitingForDrive ? R.string.backup_working : backupStatus(manualSave));
+        String caption = activity.getString(waitingForDrive ? R.string.backup_working : backupStatus());
         TextView state = ui.text(caption, 13, SUB, false);
         ui.pad(state, 2, 0, 7);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         actions.addView(state);
-        if (backups.cloudAvailable() && !backups.documentDriveLinked() && (!backups.cloudLinked() || backups.accessNeeded())
-                && (!manualSave || backups.legacyLinked() && !backups.cloudLinked())) {
+        if (backups.cloudAvailable() && !backups.documentDriveLinked() && (!backups.cloudLinked() || backups.accessNeeded())) {
             action(actions, R.string.backup_connect, !manualSave, editable,
                     () -> cloud(DriveBackups.CloudAction.LINK));
+            if (backups.canChangeUnverifiedAccount()) {
+                action(actions, R.string.backup_choose_other_account, false, editable,
+                        () -> pickGoogleAccount(DriveBackups.CloudAction.LINK));
+            }
         }
         if (backups.automaticPaused()) {
             action(actions, R.string.backup_resume_automatic, false, editable, backups::retryAutomaticSave);
@@ -127,12 +147,8 @@ final class BackupPage {
         page.addView(label);
     }
 
-    private int backupStatus(boolean manualSave) {
+    private int backupStatus() {
         if (backups.documentDriveLinked() && !backups.dirty()) return R.string.backup_document_linked;
-        if (backups.cloudAvailable() && manualSave &&
-                (!backups.linked() || backups.cloudLinked() && backups.accessNeeded())) {
-            return R.string.backup_save_to_link;
-        }
         if (!backups.linked()) {
             return backups.cloudAvailable() ? R.string.backup_drive_permission : R.string.backup_drive_unavailable;
         }
@@ -175,7 +191,10 @@ final class BackupPage {
         LinearLayout card = ui.card(page);
         ui.pad(card, 14, 13, 10);
         ui.title(card, activity.getString(R.string.backup_found));
-        activity.note(card, date(found.header.savedAt));
+        if (found.cloud != null && !backups.profileName().isEmpty()) {
+            activity.note(card, backups.profileName());
+        }
+        activity.note(card, activity.getString(R.string.backup_last, date(found.header.savedAt)));
         activity.note(card, activity.getString(R.string.backup_replace_warning));
         if (backups.busy() || pendingConsent != null) activity.note(card, activity.getString(R.string.backup_working));
         else if (backups.message() != 0) activity.note(card, activity.getString(backups.message()));
@@ -218,7 +237,30 @@ final class BackupPage {
     }
 
     private void cloud(DriveBackups.CloudAction action) {
-        backups.cloud(action, sender -> requestConsent(action, sender));
+        if (backups.needsAccountSelection()) pickGoogleAccount(action);
+        else backups.cloudInteractive(action);
+    }
+
+    private void saveManually() {
+        if (backups.cloudAvailable() && backups.needsAccountSelection()
+                && (backups.cloudLinked() || !backups.legacyLinked())) {
+            pickGoogleAccount(DriveBackups.CloudAction.SAVE);
+        } else backups.saveManuallyInteractive();
+    }
+
+    private void pickGoogleAccount(DriveBackups.CloudAction action) {
+        if (pendingAccount != null || pendingConsent != null || backups.busy()) return;
+        Intent picker = AccountManager.newChooseAccountIntent(null, null, new String[]{GOOGLE_ACCOUNT},
+                null, null, null, null);
+        pendingAccount = action;
+        refresh();
+        try {
+            activity.startActivityForResult(picker, CHOOSE_GOOGLE_ACCOUNT);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            pendingAccount = null;
+            backups.accountPickerFailed();
+            refresh();
+        }
     }
 
     private void requestConsent(DriveBackups.CloudAction action, IntentSender sender) {
@@ -232,8 +274,7 @@ final class BackupPage {
             activity.startIntentSenderForResult(sender, AUTHORIZE_DRIVE, null, 0, 0, 0);
         } catch (IntentSender.SendIntentException | RuntimeException unavailable) {
             pendingConsent = null;
-            backups.cancelConsent();
-            activity.toast(activity.getString(R.string.backup_access_required));
+            backups.incompleteConsent();
         }
     }
 
@@ -271,10 +312,13 @@ final class BackupPage {
     }
 
     void saveState(Bundle state) {
+        if (pendingAccount != null) state.putString("backupAccountAction", pendingAccount.name());
         if (pendingConsent != null) state.putString("backupConsentAction", pendingConsent.name());
     }
 
     void restoreState(Bundle state) {
+        String accountAction = state.getString("backupAccountAction");
+        if (accountAction != null) pendingAccount = DriveBackups.CloudAction.valueOf(accountAction);
         String action = state.getString("backupConsentAction");
         if (action != null) pendingConsent = DriveBackups.CloudAction.valueOf(action);
     }
@@ -290,6 +334,15 @@ final class BackupPage {
                 backups.incompleteConsent();
                 refresh();
             }
+        } else if (request == CHOOSE_GOOGLE_ACCOUNT) {
+            DriveBackups.CloudAction action = pendingAccount;
+            pendingAccount = null;
+            if (action == null) return;
+            if (data == null || !GOOGLE_ACCOUNT.equals(data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE))
+                    || !backups.chooseCloudAccount(data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME))) {
+                backups.incompleteConsent();
+                refresh();
+            } else backups.cloudInteractive(action);
         } else if (request == LINK_DRIVE_DOCUMENT && data != null) {
             Uri document = data.getData();
             if (!googleDriveDocument(document)) {
@@ -304,8 +357,9 @@ final class BackupPage {
 
     void cancelPendingRestore() {
         if (content != null) {
-            if (pendingConsent != null) backups.cancelConsent();
+            backups.cancelConsent();
             pendingConsent = null;
+            pendingAccount = null;
             backups.cancelRestore();
         }
     }

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="prayer_shared_adhan_options">خيارات الأذان لكل الصلوات</string>
+    <string name="prayer_shared_mixed_behavior">يختلف هذا الخيار بين الصلوات</string>
+    <string name="prayer_enable_for_all">تشغيل للجميع</string>
+    <string name="prayer_disable_for_all">إيقاف للجميع</string>
+    <string name="prayer_enabled_for_all">مفعّل لكل الصلوات</string>
+    <string name="prayer_disabled_for_all">متوقف لكل الصلوات</string>
+    <string name="prayer_flip_closes_adhan">إيقاف الأذان عند قلب الهاتف</string>
     <string name="compact_normal">عام</string>
     <string name="compact_quiet_duration">مدة الصامت</string>
     <string name="compact_fade">تصاعد الصوت</string>

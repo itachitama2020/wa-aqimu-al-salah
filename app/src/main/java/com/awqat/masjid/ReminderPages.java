@@ -135,7 +135,7 @@ final class ReminderPages {
         Switch enabled = new Switch(activity);
         enabled.setText(ended ? activity.getString(R.string.reminder_ended) : enabledLabel(reminder.enabled));
         enabled.setTextColor(INK);
-        enabled.setTextSize(14);
+        enabled.setTextSize(Ui.readableSize(14));
         enabled.setMinHeight(ui.dp(TOUCH_TARGET_DP));
         enabled.setChecked(reminder.enabled);
         enabled.setContentDescription(activity.getString(R.string.reminder_enabled_for, reminder.title));

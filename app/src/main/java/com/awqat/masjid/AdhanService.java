@@ -240,7 +240,8 @@ public final class AdhanService extends Service {
         boolean useIqama = iqama;
         String tone = intent.getStringExtra("tone");
         adjustedVolume = Math.max(1, Math.min(100, intent.getIntExtra("volume", 100))) / 100f;
-        fadeMillis = 1000 * Math.max(0, Math.min(AppSettings.MAX_FADE_SECONDS, intent.getIntExtra("fade", 0)));
+        int fadeSeconds = intent.getIntExtra("fade", 0);
+        fadeMillis = fadeSeconds > 0 ? 1000 * AppSettings.clampFadeSeconds(fadeSeconds) : 0;
         int generation = requestGeneration;
         if (intent.getBooleanExtra("flip", false)) phoneFlip = new PhoneFlip();
         audioHandler.post(() -> {
@@ -296,7 +297,8 @@ public final class AdhanService extends Service {
                 if (player != ready || generation != requestGeneration) return;
                 try {
                     float volume = adjustedVolume;
-                    int ramp = Math.min(fadeMillis, Math.max(1, ready.getDuration() / 2));
+                    int clipDuration = ready.getDuration();
+                    int ramp = clipDuration > 0 ? Math.min(fadeMillis, clipDuration) : fadeMillis;
                     float starting = ramp == 0 ? volume : volume * 0.15f;
                     ready.setVolume(starting, starting);
                     ready.start();

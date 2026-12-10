@@ -4,7 +4,7 @@
     <string name="prayer_back_today">Back to today</string>
     <string name="prayer_back_calendar">Back to calendar</string>
     <string name="prayer_offset_all_days">The time adjustment applies to every day.</string>
-    <string name="prayer_adhan_time">Adhan time</string>
+    <string name="prayer_adhan_time">Adhan</string>
     <string name="prayer_offset_unsaved">Save or discard the time adjustment before leaving.</string>
     <string name="prayer_offset_saved">Time adjustment saved</string>
     <string name="settings_appearance">Appearance and language</string>
@@ -58,9 +58,10 @@
     <string name="backup_choose_drive_folder">Choose Google Drive in the locations list, then save the file in the account you want to use.</string>
     <string name="backup_document_linked">The backup file is linked through the Google Drive app, which syncs it after updates.</string>
     <string name="backup_document_permission">The Drive file is no longer readable and writable. Connect the backup file through the Google Drive app.</string>
-    <string name="backup_consent_incomplete">Google Drive access was not granted after account selection. Try connecting again or choose “Connect through the Google Drive app”.</string>
-    <string name="backup_drive_permission">Grant this app access to its Drive backup once.</string>
-    <string name="backup_save_to_link">Select Save to link Google Drive and continue with the backup.</string>
+    <string name="backup_consent_incomplete">Connection was not completed. Try again and select Allow when Google asks for backup access.</string>
+    <string name="backup_drive_permission">Choose your Google Account, then select Allow when Google asks for backup access.</string>
+    <string name="backup_choose_other_account">Choose another account</string>
+    <string name="backup_account_picker_failed">The Google account chooser could not be opened.</string>
     <string name="backup_drive_unavailable">Direct Drive account linking is unavailable in this build. Connect through the Google Drive app or restore an existing backup.</string>
     <string name="backup_save_unavailable">Google Drive saving is unavailable in this build. Your data is still saved on your phone.</string>
     <string name="backup_access_required">Could not access Google Drive. Check your connection or try linking again.</string>

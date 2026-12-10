@@ -217,8 +217,7 @@ final class BackupData {
             if (key.equals("adhanUri") || key.startsWith("profile_")
                     && (key.endsWith("_recording") || key.endsWith("_iqamaSound") || key.endsWith("_earlySound"))) {
                 String path = (String) entry.getValue();
-                if ((key.endsWith("_iqamaSound") || key.endsWith("_earlySound"))
-                        && CueSounds.BUILT_IN.containsKey(path)) continue;
+                if (CueSounds.BUILT_IN.containsKey(path)) continue;
                 if (!path.isEmpty()) entry.setValue(names.translate(path));
             }
         }

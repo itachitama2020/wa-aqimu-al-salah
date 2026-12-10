@@ -35,7 +35,8 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textDirection="ltr"
-            android:textSize="20sp" />
+            android:textSize="21sp"
+            android:textStyle="bold" />
     </LinearLayout>
     <TextView
         android:id="@+id/prayer_status_detail"

@@ -418,7 +418,7 @@ public final class NotificationReliabilityTest {
             assertNotNull(label(content, controller.get().getString(R.string.settings_alerts_reminders_summary)));
             assertNotNull(label(content, "الصامت التلقائي"));
             assertNotNull(label(content, "التنبيه الدقيق"));
-            assertNotNull(label(content, controller.get().getString(R.string.prayer_quiet_permission_title)));
+            assertNull(label(content, "إذن تغيير وضع الرنين"));
 
             controller.get().onBackPressed();
             content = controller.get().findViewById(android.R.id.content);
@@ -433,7 +433,7 @@ public final class NotificationReliabilityTest {
             MainActivity activity = controller.get();
             View content = activity.findViewById(android.R.id.content);
             String lockScreen = activity.getString(R.string.settings_status_on_lock_screen);
-            assertNotNull(label(content, activity.getString(R.string.prayer_quiet_permission_title)));
+            assertNull(label(content, "إذن تغيير وضع الرنين"));
             assertNotNull(label(content, "صامت الصلوات اليومية"));
             assertNotNull(label(content, lockScreen));
 
@@ -451,7 +451,7 @@ public final class NotificationReliabilityTest {
             tapRow(content, activity.getString(R.string.prayer_back_to_notifications));
             content = activity.findViewById(android.R.id.content);
             assertNotNull(label(content, "صامت الصلوات اليومية"));
-            assertNotNull(label(content, activity.getString(R.string.prayer_quiet_permission_title)));
+            assertNull(label(content, "إذن تغيير وضع الرنين"));
             assertNotNull(label(content, lockScreen));
         }
     }

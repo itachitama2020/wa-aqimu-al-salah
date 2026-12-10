@@ -17,10 +17,10 @@ import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.os.Bundle;
-import android.view.View;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
@@ -200,6 +200,22 @@ public final class SignedTimingTest {
         assertEquals(21, restored.fadeFor(ASR));
     }
 
+    @Test public void fadeDurationClampsOldAndNewValuesWithZeroReservedForDisabledPlayback() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
+                .putBoolean("customPrayerSettings", true).putInt("profile_FAJR_FADE", 2).apply();
+        AppSettings settings = new AppSettings(context);
+        assertEquals(3, settings.fadeFor(FAJR));
+        settings.setFadeDuration(FAJR, 99);
+        assertEquals(60, settings.fadeFor(FAJR));
+        settings.setFadeEnabled(FAJR, false);
+        assertEquals(0, settings.fadeFor(FAJR));
+        assertEquals(60, settings.fadeDurationFor(FAJR));
+        settings.setFadeDuration(FAJR, 1);
+        settings.setFadeEnabled(FAJR, true);
+        assertEquals(3, settings.fadeFor(FAJR));
+    }
+
     @Test public void earlySoundUsesPrayerProfileAndBackupRemapsOnlyRecordings() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings settings = new AppSettings(context);
@@ -211,6 +227,7 @@ public final class SignedTimingTest {
         settings.selectEarlySound(ASR, recording);
         settings.selectEarlySound(DHUHR, "builtin:CANARY");
         settings.selectIqamaSound(DHUHR, "builtin:DOUBLE_CLICK_ALT");
+        settings.selectAdhanSound(DHUHR, AppSettings.Tone.ADHAN, "builtin:BIRDS_WATER");
         settings.save();
         BackupData backup = BackupData.decode(BackupData.capture(context).encode());
         backup.remapAudio(path -> {
@@ -223,6 +240,7 @@ public final class SignedTimingTest {
         assertEquals("file:///backup_audio/early.ogg", restored.earlySoundFor(ASR));
         assertEquals("builtin:CANARY", restored.earlySoundFor(DHUHR));
         assertEquals("builtin:DOUBLE_CLICK_ALT", restored.iqamaSoundFor(DHUHR));
+        assertEquals("builtin:BIRDS_WATER", restored.adhanUriFor(DHUHR));
         assertEquals(ReminderAudio.uri(context, AppSettings.ReminderSound.CANARY, "").toString(),
                 CueSounds.playbackPath(context, restored.earlySoundFor(DHUHR)));
         assertEquals(ReminderAudio.uri(context, AppSettings.ReminderSound.DOUBLE_CLICK_ALT, "").toString(),
@@ -245,6 +263,7 @@ public final class SignedTimingTest {
         assertEquals(date + "/ASR/early", playback.getStringExtra("key"));
         assertEquals("file:///backup_audio/early.ogg", playback.getStringExtra("customSound"));
         assertTrue(playback.getBooleanExtra("earlyClip", false));
+        Robolectric.buildService(AdhanService.class, playback).create().startCommand(0, 1).destroy();
     }
 
     private static void deliverAt(Context context, long time) {
@@ -255,9 +274,21 @@ public final class SignedTimingTest {
         AlertScheduler.deliver(context, Shadows.shadowOf(pending.operation).getSavedIntent(), time);
     }
 
-    private static void measure(View view, int width) {
-        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    @Test public void scheduledAdhanResolvesABundledSelectionThroughTheLibrary() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.selectAdhanSound(FAJR, AppSettings.Tone.ADHAN, "builtin:CANARY");
+        settings.otherNotifications = true;
+        settings.save();
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        LocalDate date = LocalDate.of(2026, 12, 11);
+        deliverAt(context, epoch(settings.prayerTimes(date).get(FAJR)));
+        var playback = Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService();
+        assertNotNull(playback);
+        assertEquals(date + "/FAJR/adhan", playback.getStringExtra("key"));
+        assertEquals(ReminderAudio.uri(context, AppSettings.ReminderSound.CANARY, "").toString(),
+                playback.getStringExtra("customSound"));
+        Robolectric.buildService(AdhanService.class, playback).create().startCommand(0, 1).destroy();
     }
 
     private static Bundle eventAt(AlertScheduler.Plan plan, ZonedDateTime at, String key) {

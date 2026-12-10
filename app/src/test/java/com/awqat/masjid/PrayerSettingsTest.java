@@ -132,6 +132,69 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void sharedAdhanOptionsRetainMixedProfilesUntilExplicitlyApplied() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings previous = new AppSettings(context);
+        previous.popupAdhan = false;
+        previous.flipToSilence = true;
+        previous.profile(FAJR).overrides.put(AppSettings.PrayerOption.POPUP, 1);
+        previous.profile(ASR).overrides.put(AppSettings.PrayerOption.FLIP, 0);
+        previous.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            assertTrue(activity.settings.popupFor(FAJR));
+            assertFalse(activity.settings.popupFor(ASR));
+            String popupTitle = "شاشة الأذان عند قفل الهاتف";
+            View popup = findText(content(activity), popupTitle);
+            assertNotNull(popup);
+            tapText((View) popup.getParent(), activity.getString(R.string.prayer_enable_for_all));
+            tapText(activity, activity.getString(R.string.settings_save));
+            AppSettings saved = new AppSettings(context);
+            assertTrue(saved.popupFor(FAJR));
+            assertTrue(saved.popupFor(ASR));
+            assertTrue(saved.flipFor(FAJR));
+            assertFalse(saved.flipFor(ASR));
+
+            tapText(activity, "الفجر");
+            assertNull(findText(content(activity), popupTitle));
+            assertNull(findText(content(activity), activity.getString(R.string.prayer_flip_closes_adhan)));
+            View master = findDescribedAction(content(activity), "تنبيهات هذه الصلاة");
+            View name = findText(content(activity), "الفجر");
+            assertNotNull(master);
+            assertSame(name.getParent(), master.getParent());
+            assertEquals("", ((Switch) master).getText().toString());
+        }
+    }
+
+    @Test public void adhanPickerUsesLibraryEvenBeforeAdhanIsEnabled() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings older = new AppSettings(context);
+        older.selectAdhanSound(FAJR, AppSettings.Tone.OFF, "");
+        older.profile(FAJR).overrides.put(ADHAN_ENABLED, 1);
+        older.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "الفجر");
+            Switch adhan = (Switch) findDescribedAction(content(activity), "الأذان عند دخول الوقت");
+            assertFalse(adhan.isChecked());
+            View selection = findDescribedAction(content(activity), "صوت الأذان ·");
+            assertTrue(selection.isEnabled());
+            assertTrue(selection.performClick());
+            ListView choices = ShadowAlertDialog.getLatestAlertDialog().getListView();
+            selectChoice(choices, activity.getString(R.string.preset_sound_canary));
+            assertFalse(adhan.isChecked());
+            tapText(activity, activity.getString(R.string.settings_save));
+            AppSettings saved = new AppSettings(context);
+            assertEquals("builtin:CANARY", saved.adhanUriFor(FAJR));
+            assertEquals("", saved.adhanUriFor(ASR));
+            assertEquals(AppSettings.Tone.OFF, saved.toneFor(FAJR));
+        }
+    }
+
     @Test
     @Config(qualifiers = "ar-rIQ-w320dp-h720dp-mdpi")
     public void enlargedCueControlsFitWithoutHorizontalScrolling() {
@@ -412,7 +475,9 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void todayOpensAnEditablePrayerAndSavesItsAdhanTimeOnlyOnRequest() {
+    @Test
+    @Config(qualifiers = "ar-rIQ-w360dp-h800dp-mdpi")
+    public void todayOpensAnEditablePrayerAndSavesItsAdhanTimeOnlyOnRequest() {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings settings = new AppSettings(context);
         settings.prayerOffsets[ASR.ordinal()] = AppSettings.MAX_PRAYER_OFFSET - 2;
@@ -435,6 +500,18 @@ public class PrayerSettingsTest {
             assertNotNull(prayerNumber(content(activity), "بدء الصامت"));
             assertNotNull(prayerNumber(content(activity), "مدة الصامت"));
             assertEquals(activity.time(originalAdhan), centeredAdhanTime(activity));
+            View screen = content(activity);
+            layoutAt(screen, 360, 800);
+            View caption = findText(screen, "الأذان");
+            View clock = screen.findViewById(caption.getLabelFor());
+            View adjustment = prayerNumber(screen, "تقديم أو تأخير الموعد");
+            assertSame(caption.getParent(), adjustment.getParent());
+            assertEquals(bounds(caption).centerY(), bounds(clock).centerY(), 1);
+            assertEquals(bounds(caption).centerY(), bounds(adjustment).centerY(), 1);
+            assertTrue(bounds(adjustment).right <= bounds(clock).left);
+            assertTrue(bounds(clock).right <= bounds(caption).left);
+            assertNull(findText(screen, "ضبط الموعد"));
+            assertNull(findText(screen, "موعد الأذان"));
 
             View plus = findAction(content(activity), "+");
             View minus = findAction(content(activity), "−");
@@ -557,7 +634,10 @@ public class PrayerSettingsTest {
                     && view.getContentDescription().toString().startsWith("الصامت التلقائي ·"));
             assertNotNull(mode);
             assertEquals(AppSettings.MuteMode.VIBRATE, activity.settings.effectiveQuietMode(FAJR));
+            assertEquals(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+                    Shadows.shadowOf(activity).getNextStartedActivity().getAction());
             assertTrue(mode.performClick());
+            assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
             mode = findView(content(activity), view -> view.isClickable() && view.getContentDescription() != null
                     && view.getContentDescription().toString().startsWith("الصامت التلقائي ·"));
             assertNotNull(mode);
@@ -1084,7 +1164,8 @@ public class PrayerSettingsTest {
             assertTrue(mute.performClick());
             assertTrue(new AppSettings(activity).quietFor(FAJR));
             if (!AlertScheduler.hasQuietPermission(activity)) {
-                ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+                assertEquals(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+                        Shadows.shadowOf(activity).getNextStartedActivity().getAction());
             }
             tapDescription(activity, R.string.prayer_lock_action);
             assertTrue(new AppSettings(activity).prayersLocked());
@@ -1124,6 +1205,30 @@ public class PrayerSettingsTest {
             activity.onBackPressed();
             tapText(activity, "العصر");
             assertNotNull(findAction(content(activity), "+"));
+        }
+    }
+
+    @Test public void quietAccessOpensWhenFridayAndTarawihAreEnabledAndStaysClosedOtherwise() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            assertFalse(activity.settings.quietFor(FAJR));
+            assertFalse(activity.settings.quietFriday);
+            assertFalse(activity.settings.quietTarawih);
+            activity.openTab(3);
+            tapText(activity, "الإشعارات");
+            assertNull(findText(content(activity), "إذن تغيير وضع الرنين"));
+            assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+            for (String label : new String[]{"صلاة الجمعة", "التراويح في رمضان"}) {
+                ((Switch) findText(content(activity), label)).setChecked(true);
+                assertEquals(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+                        Shadows.shadowOf(activity).getNextStartedActivity().getAction());
+                ((Switch) findText(content(activity), label)).setChecked(false);
+                assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+            }
+            var manager = activity.getSystemService(android.app.NotificationManager.class);
+            Shadows.shadowOf(manager).setNotificationPolicyAccessGranted(true);
+            ((Switch) findText(content(activity), "التراويح في رمضان")).setChecked(true);
+            assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         }
     }
 
@@ -1325,19 +1430,14 @@ public class PrayerSettingsTest {
     }
 
     private static void assertInlineSave(MainActivity activity) {
-        View save = findText(content(activity), activity.getString(R.string.settings_save));
-        View caption = findText(content(activity), activity.getString(R.string.prayer_adhan_time));
-        assertNotNull(save);
-        assertNotNull(caption);
-        assertTrue(save.getParent() == caption.getParent() || save.getParent() == caption.getParent().getParent());
-        assertTrue(save.isShown());
+        assertFixedSave(activity);
     }
 
     private static String centeredAdhanTime(MainActivity activity) {
         View caption = findText(content(activity), activity.getString(R.string.prayer_adhan_time));
         assertNotNull(caption);
-        ViewGroup card = (ViewGroup) caption.getParent();
-        return ((TextView) card.getChildAt(card.indexOfChild(caption) + 1)).getText().toString();
+        TextView clock = content(activity).findViewById(caption.getLabelFor());
+        return clock.getText().toString();
     }
 
     private static void tapDiscardChoice(MainActivity activity, int buttonText) {

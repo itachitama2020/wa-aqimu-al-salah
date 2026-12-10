@@ -386,7 +386,7 @@ public final class AlertScheduler {
         if (tone == AppSettings.Tone.OFF) return false;
         String recording = type == ADHAN ? settings.adhanUriFor(prayer) : settings.iqamaSoundFor(prayer);
         if (type == IQAMA && AppSettings.IQAMA_NO_SOUND.equals(recording)) tone = AppSettings.Tone.SILENT;
-        if (type == IQAMA) recording = CueSounds.playbackPath(context, recording);
+        if (type == IQAMA || tone == AppSettings.Tone.ADHAN) recording = CueSounds.playbackPath(context, recording);
         boolean audioAllowed = !quiet && timelyAudio && tone != AppSettings.Tone.SILENT;
         PendingIntent screen = settings.otherNotifications && type == ADHAN && audioAllowed && settings.popupFor(prayer)
                 ? adhanScreenIntent(context, manager, key, title, body) : null;

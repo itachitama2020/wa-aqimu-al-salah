@@ -19,6 +19,9 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.os.Build;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.style.StyleSpan;
 import android.widget.LinearLayout;
 import android.widget.Button;
 import android.widget.TextView;
@@ -101,14 +104,18 @@ final class Ui {
     }
 
     TextView text(String value, int size, int color, boolean bold) {
-        TextView view = new TextView(context);
+        TextView view = new NumericTextView(context);
         styleText(view, value, size, color, bold);
         return view;
     }
 
+    static float readableSize(float size) {
+        return size + (size <= 12 ? 2 : size <= 19 ? 3 : 4);
+    }
+
     private void styleText(TextView view, String value, int size, int color, boolean bold) {
         view.setText(value);
-        view.setTextSize(size);
+        view.setTextSize(readableSize(size));
         view.setTextColor(color);
         view.setTypeface(null, bold ? Typeface.BOLD : Typeface.NORMAL);
         view.setTextDirection(L10n.direction());
@@ -116,11 +123,40 @@ final class Ui {
     }
 
     TextView number(String value, int size, int color) {
-        TextView view = text(value, size, color, false);
-        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        TextView view = text(value, size, color, true);
         view.setFontFeatureSettings("tnum");
         view.setTextDirection(View.TEXT_DIRECTION_LTR);
         return view;
+    }
+
+    static void numericInput(TextView field, int size) {
+        field.setTextSize(readableSize(size));
+        field.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        field.setFontFeatureSettings("tnum");
+    }
+
+    private static final class NumericTextView extends TextView {
+        NumericTextView(Context context) {
+            super(context);
+        }
+
+        @Override public void setText(CharSequence text, BufferType type) {
+            SpannableString styled = null;
+            if (text != null) {
+                for (int start = 0; start < text.length();) {
+                    if (!Character.isDigit(text.charAt(start))) {
+                        start++;
+                        continue;
+                    }
+                    int end = start + 1;
+                    while (end < text.length() && Character.isDigit(text.charAt(end))) end++;
+                    if (styled == null) styled = new SpannableString(text);
+                    styled.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    start = end;
+                }
+            }
+            super.setText(styled == null ? text : styled, type);
+        }
     }
 
     GradientDrawable shape(int color, int radius) {
@@ -173,12 +209,20 @@ final class Ui {
     TextView stepButton(String label, int description, Runnable run, Runnable finish,
                         java.util.function.BooleanSupplier canContinue) {
         TextView button = button(label, false, null);
-        button.setTextSize(18);
+        button.setTextSize(readableSize(18));
         button.setPadding(0, 0, 0, 0);
         button.setBackground(new InsetDrawable(controlBackground(false, false), dp(4), dp(6), dp(4), dp(6)));
         button.setContentDescription(context.getString(description));
         new StepRepeat(button, run, finish, canContinue);
         return button;
+    }
+
+    void goldStep(TextView button) {
+        ColorStateList ink = new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
+                new int[]{SUB, context.getColor(R.color.metal_gold_ink)});
+        button.setTextColor(ink);
+        button.setTextSize(readableSize(21));
+        button.setBackground(new InsetDrawable(controlBackground(true, false), dp(1), 0, dp(1), 0));
     }
 
     TextView selector(String label, Runnable run) {
@@ -194,7 +238,7 @@ final class Ui {
         states.addState(new int[]{}, metallic(outline, 2));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x267A3608), states, shape(PAPER, CONTROL_RADIUS_DP)));
         button.setTextColor(ink);
-        button.setTextSize(20);
+        button.setTextSize(readableSize(20));
         button.setMinHeight(dp(64));
         button.setPaddingRelative(dp(16), dp(10), dp(16), dp(10));
         var download = context.getDrawable(R.drawable.ic_update_download).mutate();

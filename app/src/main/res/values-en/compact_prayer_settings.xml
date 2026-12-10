@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="prayer_shared_adhan_options">Adhan options for all prayers</string>
+    <string name="prayer_shared_mixed_behavior">This setting varies by prayer</string>
+    <string name="prayer_enable_for_all">Enable for all</string>
+    <string name="prayer_disable_for_all">Disable for all</string>
+    <string name="prayer_enabled_for_all">Enabled for all prayers</string>
+    <string name="prayer_disabled_for_all">Disabled for all prayers</string>
+    <string name="prayer_flip_closes_adhan">Flip phone to stop adhan</string>
     <string name="compact_normal">Normal</string>
     <string name="compact_quiet_duration">Mute length</string>
     <string name="compact_fade">Fade in</string>

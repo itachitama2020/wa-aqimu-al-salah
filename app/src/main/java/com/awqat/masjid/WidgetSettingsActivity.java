@@ -153,7 +153,7 @@ public final class WidgetSettingsActivity extends LocalizedActivity {
         row.setOnClickListener(view -> select(action));
         RadioButton radio = new RadioButton(this);
         radio.setText(title);
-        radio.setTextSize(16);
+        radio.setTextSize(Ui.readableSize(16));
         radio.setTextColor(Ui.INK);
         radio.setLayoutDirection(L10n.layout());
         radio.setButtonTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));

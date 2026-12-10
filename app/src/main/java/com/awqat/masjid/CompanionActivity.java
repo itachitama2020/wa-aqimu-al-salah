@@ -13,7 +13,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.hardware.GeomagneticField;
@@ -542,16 +541,7 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
-        TextView label = new TextView(this);
-        label.setText(value);
-        label.setTextSize(size);
-        label.setTextColor(color);
-        label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        label.setTextDirection(L10n.direction());
-        if (bold) {
-            label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        }
-        return label;
+        return ui.text(value, size, color, bold);
     }
 
     private TextView button(String label, boolean primary) {

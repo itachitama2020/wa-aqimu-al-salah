@@ -202,7 +202,6 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
                 PrayerDayWidgetOptions.MAX_HORIZONTAL_EXTERNAL_MARGIN_DP,
                 savedState.getInt(HORIZONTAL_MARGIN, draftBase.horizontalExternalMarginDp()),
                 savedState.getString(HORIZONTAL_MARGIN + "_input"));
-        horizontalMargin.field().setTextSize(18);
         spacing.addView(horizontalMargin.withLabel(ui, getString(R.string.widget_day_horizontal_margin)),
                 new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         horizontalMargin.field().addTextChangedListener(new TextWatcher() {
@@ -388,7 +387,6 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             opacity.onValueChanged(value -> describeOpacity());
             describeOpacity();
         }
-        opacity.field().setTextSize(18);
         settings.addView(opacity.withLabel(ui, label), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         String range = getString(R.string.prayer_inline_number_range, DisplayFormat.digits(0),
                 DisplayFormat.digits(PrayerDayWidgetOptions.MAX_OPACITY));
@@ -426,7 +424,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             card.addView(section);
             visible = new Switch(PrayerDayWidgetSettingsActivity.this);
             visible.setText(visibilityLabel);
-            visible.setTextSize(15);
+            visible.setTextSize(Ui.readableSize(15));
             visible.setTextColor(Ui.INK);
             visible.setTextDirection(L10n.direction());
             visible.setMinHeight(ui.dp(Ui.TOUCH_TARGET_DP));
@@ -533,7 +531,6 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
             numeric = new NumberControl(PrayerDayWidgetSettingsActivity.this, ui, label,
                     PrayerDayWidgetOptions.MIN_TEXT_SIZE, PrayerDayWidgetOptions.MAX_TEXT_SIZE,
                     draft.getInt(SIZE, savedValue), draft.containsKey(SIZE) ? draft.getString(INPUT) : null);
-            numeric.field().setTextSize(18);
             parent.addView(numeric, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
             error = ui.text(getString(R.string.prayer_inline_number_range,
                     DisplayFormat.digits(PrayerDayWidgetOptions.MIN_TEXT_SIZE),
@@ -660,7 +657,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         ui.pad(card, 12, 4, 9);
         showTitle = new CheckBox(this);
         showTitle.setText(R.string.widget_day_show_title);
-        showTitle.setTextSize(15);
+        showTitle.setTextSize(Ui.readableSize(15));
         showTitle.setTextColor(Ui.INK);
         showTitle.setTextDirection(L10n.direction());
         showTitle.setMinimumHeight(ui.dp(Ui.TOUCH_TARGET_DP));
@@ -674,7 +671,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         customTitle.setTextColor(Ui.INK);
         customTitle.setHintTextColor(Ui.SUB);
         customTitle.setHint(getString(R.string.widget_day_custom_title_hint));
-        customTitle.setTextSize(15);
+        customTitle.setTextSize(Ui.readableSize(15));
         customTitle.setText(title);
         ui.field(customTitle);
         TextView titleLabel = ui.text(getString(R.string.widget_day_custom_title), 13, Ui.SUB, true);

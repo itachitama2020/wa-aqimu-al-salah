@@ -10,9 +10,6 @@
     <string name="prayer_quiet_shortcut_on">الصامت مفعّل</string>
     <string name="prayer_quiet_shortcut_off">الصامت متوقف</string>
     <string name="prayer_quiet_shortcut_pending">الصامت مفعّل، بانتظار إذن الهاتف</string>
-    <string name="prayer_quiet_permission_title">إذن تغيير وضع الرنين</string>
-    <string name="prayer_quiet_permission_needed">حُفظ اختيارك. قد يطلب أندرويد إذن «الوصول إلى عدم الإزعاج» للسماح بتغيير وضع الرنين تلقائيًا.</string>
-    <string name="prayer_quiet_permission_open">فتح إعدادات الهاتف</string>
     <string name="prayer_settings_individual_heading">الصلوات الخمس</string>
     <string name="prayer_settings_general_summary">اضبط خيارات الصلاة المشتركة.</string>
     <string name="prayer_settings_alert_summary">التذكير قبل الأذان وموعد الإقامة</string>

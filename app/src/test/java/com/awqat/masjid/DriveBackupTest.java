@@ -158,6 +158,8 @@ public final class DriveBackupTest {
             click(root, activity.getString(R.string.backup_link_document));
             var picker = Shadows.shadowOf(activity).getNextStartedActivityForResult();
             assertEquals(BackupPage.LINK_DRIVE_DOCUMENT, picker.requestCode);
+            assertTrue(picker.requestCode != SchedulePages.PICK_REMINDER_SOUND);
+            assertTrue(picker.requestCode != PresetReminderPages.SOUND_REQUEST);
             assertEquals(Intent.ACTION_CREATE_DOCUMENT, picker.intent.getAction());
             assertEquals(BackupArchive.FILE_TYPE, picker.intent.getType());
             assertTrue((picker.intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0);

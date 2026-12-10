@@ -44,6 +44,7 @@ public final class CloudDriveBackupTest {
     private FakeDrive drive;
     private boolean authorized;
     private int authorizationRequests;
+    private final java.util.List<String> requestedAccounts = new java.util.ArrayList<>();
     private int tokensCleared;
     private boolean holdAuthorization;
     private Consumer<DriveAuthorization.Result> pendingAuthorization;
@@ -60,6 +61,10 @@ public final class CloudDriveBackupTest {
     private DriveBackups newBackupController() {
         return new DriveBackups(context, Runnable::run, new DriveAuthorization() {
             @Override public void request(Consumer<Result> callback) {
+                request("", callback);
+            }
+            @Override public void request(String email, Consumer<Result> callback) {
+                requestedAccounts.add(email);
                 authorizationRequests++;
                 if (holdAuthorization) {
                     pendingAuthorization = callback;
@@ -77,6 +82,67 @@ public final class CloudDriveBackupTest {
                 finished.run();
             }
         }, token -> drive, SystemClock::elapsedRealtime);
+    }
+
+    @Test public void accountChoiceSurvivesAnInterruptedLinkAndPinsLaterAuthorization() {
+        assertTrue(backups.needsAccountSelection());
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        authorized = false;
+        action(DriveBackups.CloudAction.LINK);
+        assertFalse(backups.cloudLinked());
+        assertFalse(backups.needsAccountSelection());
+        backups = newBackupController();
+        authorized = true;
+        action(DriveBackups.CloudAction.LINK);
+        assertTrue(backups.cloudLinked());
+        assertEquals(java.util.List.of("user@example.test", "user@example.test"), requestedAccounts);
+        assertNull(drive.record);
+    }
+
+    @Test public void tokenForTheWrongChosenAccountCannotInspectOrOverwriteABackup() throws Exception {
+        city("Original cloud data");
+        drive.record = drive.metadata("existing", BackupArchive.write(context, drive.archive));
+        assertTrue(backups.chooseCloudAccount("another@example.test"));
+        action(DriveBackups.CloudAction.LINK);
+        assertFalse(backups.cloudLinked());
+        assertNull(backups.candidate());
+        assertEquals(R.string.backup_account_mismatch, backups.message());
+        assertEquals("Original cloud data", storedCity());
+        assertEquals(0, drive.writes);
+    }
+
+    @Test public void authorizationPromptCanWaitForTheCurrentScreenAndIsConsumedOnce() {
+        assertTrue(backups.chooseCloudAccount("user@example.test"));
+        authorized = false;
+        consent = PendingIntent.getActivity(context, 901, new Intent(context, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE).getIntentSender();
+        backups.cloudInteractive(DriveBackups.CloudAction.LINK);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(backups.busy());
+        DriveBackups.ConsentPrompt request = backups.takeConsentPrompt();
+        assertNotNull(request);
+        assertEquals(DriveBackups.CloudAction.LINK, request.action());
+        assertEquals(consent, request.sender());
+        assertNull(backups.takeConsentPrompt());
+        backups.incompleteConsent();
+        assertFalse(backups.busy());
+        assertFalse(backups.cloudLinked());
+        assertFalse(backups.needsAccountSelection());
+    }
+
+    @Test public void failedUpdateKeepsTheExistingArchiveAndDoesNotCreateAnother() throws Exception {
+        city("Saved settings");
+        action(DriveBackups.CloudAction.LINK);
+        passBackupInterval();
+        String id = drive.record.id;
+        byte[] previous = Files.readAllBytes(drive.archive.toPath());
+        city("Unsaved settings");
+        drive.writeFailure = new IOException("Interrupted before Drive accepted the file");
+        passBackupInterval();
+        assertEquals(id, drive.record.id);
+        assertEquals(1, drive.creates);
+        assertTrue(java.util.Arrays.equals(previous, Files.readAllBytes(drive.archive.toPath())));
+        assertTrue(backups.dirty());
     }
 
     @Test public void automaticCreatesOneFileAndManualWaitsForExplicitSave() throws Exception {
@@ -384,6 +450,7 @@ public final class CloudDriveBackupTest {
         int writes;
         Runnable afterDownload = () -> {};
         IOException findFailure;
+        IOException writeFailure;
 
         FakeDrive(File archive) { this.archive = archive; }
 
@@ -411,6 +478,7 @@ public final class CloudDriveBackupTest {
         }
         @Override public DriveAppData.Record write(DriveAppData.Record existing, File file,
                                                    BackupArchive.Header header) throws IOException {
+            if (writeFailure != null) throw writeFailure;
             return replace(existing.id, file, header);
         }
         private DriveAppData.Record replace(String id, File file, BackupArchive.Header header) throws IOException {

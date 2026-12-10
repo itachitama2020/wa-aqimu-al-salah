@@ -50,6 +50,7 @@ final class DriveBackups {
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (preferences, key) -> changed();
     private boolean busy;
     private boolean awaitingConsent;
+    private ConsentPrompt queuedConsent;
     private boolean applyingRestore;
     private Runnable automaticCompletion;
     private boolean retryAutomatic;
@@ -67,6 +68,7 @@ final class DriveBackups {
     private long authorizationSequence;
     private Runnable authorizationTimeout;
     enum CloudAction { LINK, LOOK_UP, SAVE, RESTORE }
+    record ConsentPrompt(CloudAction action, IntentSender sender) {}
 
     static synchronized DriveBackups get(Context context) {
         Context application = context.getApplicationContext();
@@ -124,6 +126,10 @@ final class DriveBackups {
     boolean linked() { return cloudLinked() || legacyLinked(); }
     boolean legacyLinked() { return !state.getString("document", "").isEmpty(); }
     boolean cloudAvailable() { return authorization != null; }
+    boolean needsAccountSelection() { return authorizationEmail().isEmpty(); }
+    boolean canChangeUnverifiedAccount() {
+        return state.getString("cloudProfileEmail", "").isEmpty() && !needsAccountSelection();
+    }
     boolean cloudLinked() { return !documentDriveLinked() && !state.getString("cloudAccount", "").isEmpty(); }
     boolean documentDriveLinked() { return legacyLinked() && state.getBoolean("driveDocumentSelected", false); }
     boolean accessNeeded() { return state.getBoolean("cloudAccessNeeded", false); }
@@ -142,6 +148,37 @@ final class DriveBackups {
     boolean automaticPaused() { return automatic() && dirty() && state.getBoolean(AUTOMATIC_PAUSED, false); }
     String profileName() { return state.getString("cloudProfileName", ""); }
     Bitmap profilePhoto() { return profilePhoto; }
+
+    private String authorizationEmail() {
+        String verified = state.getString("cloudProfileEmail", "");
+        return verified.isEmpty() ? state.getString("cloudChosenEmail", "") : verified;
+    }
+
+    boolean chooseCloudAccount(String email) {
+        if (busy() || email == null || email.isBlank() || email.length() > 254) return false;
+        sessionToken = null;
+        state.edit().putString("cloudChosenEmail", email).apply();
+        return true;
+    }
+
+    ConsentPrompt takeConsentPrompt() {
+        ConsentPrompt pending = queuedConsent;
+        queuedConsent = null;
+        return pending;
+    }
+
+    private void queueConsent(CloudAction action, IntentSender sender) {
+        queuedConsent = new ConsentPrompt(action, sender);
+        notifyObservers();
+    }
+
+    void cloudInteractive(CloudAction action) {
+        cloud(action, sender -> queueConsent(action, sender));
+    }
+
+    void saveManuallyInteractive() {
+        saveManually(sender -> queueConsent(CloudAction.SAVE, sender));
+    }
 
     void observe(Runnable observer) { observers.add(observer); }
     void removeObserver(Runnable observer) { observers.remove(observer); }
@@ -275,7 +312,7 @@ final class DriveBackups {
     private void requestAuthorization(CloudAction action, Consumer<IntentSender> prompt, boolean mayRefresh) {
         long request = waitForAuthorization(action);
         try {
-            authorization.request(state.getString("cloudProfileEmail", ""), result -> main.post(() -> {
+            authorization.request(authorizationEmail(), result -> main.post(() -> {
                 if (!completeAuthorizationWait(request)) return;
                 if (action == CloudAction.RESTORE && candidate == null) {
                     finish(0);
@@ -310,6 +347,7 @@ final class DriveBackups {
     void finishConsent(CloudAction action, Intent data) {
         if (data == null || busy || !cloudAvailable()) return;
         awaitingConsent = false;
+        queuedConsent = null;
         DriveAuthorization.Result result = authorization.resolve(data);
         if (result == null || result.token == null) {
             int status = result == null || result.message == 0 ? R.string.backup_consent_incomplete : result.message;
@@ -324,18 +362,25 @@ final class DriveBackups {
     void incompleteConsent() {
         if (busy) return;
         awaitingConsent = false;
+        queuedConsent = null;
         if (cloudLinked()) state.edit().putBoolean("cloudAccessNeeded", true).apply();
         finish(R.string.backup_consent_incomplete);
+    }
+
+    void accountPickerFailed() {
+        if (!busy()) finish(R.string.backup_account_picker_failed);
     }
 
     void cancelConsent() {
         if (!awaitingConsent) return;
         awaitingConsent = false;
+        queuedConsent = null;
         finish(0);
     }
 
     private void cloudWork(CloudAction action, String token, Consumer<IntentSender> prompt, boolean mayRefresh) {
         long expectedGeneration = generation;
+        String expectedEmail = authorizationEmail();
         boolean showConflict = !automatic();
         Candidate selected = candidate;
         worker.execute(() -> {
@@ -344,7 +389,10 @@ final class DriveBackups {
                 DriveProfile profile = drive.profile();
                 String account = profile.id();
                 String storedAccount = state.getString("cloudAccount", "");
-                if (!storedAccount.isEmpty() && !storedAccount.equals(account)) {
+                boolean wrongAccount = !storedAccount.isEmpty() && !storedAccount.equals(account)
+                        || storedAccount.isEmpty() && !expectedEmail.isEmpty() && !profile.email().isEmpty()
+                        && !expectedEmail.equalsIgnoreCase(profile.email());
+                if (wrongAccount) {
                     main.post(() -> {
                         sessionToken = null;
                         state.edit().putBoolean("cloudAccessNeeded", true).apply();
@@ -356,10 +404,10 @@ final class DriveBackups {
                     case LINK:
                     case LOOK_UP:
                         DriveAppData.Record record = drive.find();
-                        main.post(() -> cloudFound(action, account, record));
+                        main.post(() -> cloudFound(action, profile, record));
                         break;
                     case SAVE:
-                        cloudSave(drive, account, expectedGeneration, showConflict);
+                        cloudSave(drive, profile, expectedGeneration, showConflict);
                         break;
                     case RESTORE:
                         cloudRestore(drive, account, selected, expectedGeneration);
@@ -433,7 +481,7 @@ final class DriveBackups {
     private void rememberProfile(DriveProfile profile) {
         boolean hasPhoto = DriveProfile.avatarAddress(profile.imageUrl()) != null;
         boolean changed = !profile.displayName().equals(profileName());
-        state.edit().putString("cloudProfileName", profile.displayName()).putString("cloudProfileEmail", profile.email())
+        state.edit().putString("cloudProfileName", profile.displayName())
                 .putBoolean("cloudProfileKnown", true).putBoolean("cloudProfileHasPhoto", hasPhoto).apply();
         if (changed) notifyObservers();
         if (!hasPhoto || profilePhoto != null || photoRequested) return;
@@ -464,17 +512,20 @@ final class DriveBackups {
         });
     }
 
-    private void cloudFound(CloudAction action, String account, DriveAppData.Record record) {
+    private void cloudFound(CloudAction action, DriveProfile profile, DriveAppData.Record record) {
         if (discardInspection) {
             finish(0);
             resume();
             return;
         }
         boolean firstLink = state.getString("cloudAccount", "").isEmpty();
+        String account = profile.id();
         SharedPreferences.Editor link = state.edit().putString("cloudAccount", account).remove("cloudAccessNeeded");
+        storeVerifiedEmail(link, profile);
         link.remove("driveDocumentSelected");
         if (firstLink) {
             link.remove("cloudRevision").remove("cloudFile").remove("cloudPendingId").remove("cloudPendingRevision")
+                    .remove("cloudPendingAccount")
                     .remove("lastSaved").remove(AUTOMATIC_PAUSED).putBoolean("dirty", true)
                     .putLong(DIRTY_SINCE, wallTime.getAsLong());
         }
@@ -491,24 +542,26 @@ final class DriveBackups {
         if (candidate == null) resume();
     }
 
-    private void cloudSave(DriveCloudStorage drive, String account, long expectedGeneration, boolean showConflict)
+    private void cloudSave(DriveCloudStorage drive, DriveProfile profile, long expectedGeneration, boolean showConflict)
             throws IOException {
+        String account = profile.id();
         boolean knownConflict = conflict();
         if (knownConflict && !showConflict) {
             main.post(() -> finish(R.string.backup_changed_elsewhere));
             return;
         }
         String priorId = state.getString("cloudFile", "");
-        String pendingId = state.getString("cloudPendingId", "");
+        String pendingAccount = state.getString("cloudPendingAccount", state.getString("cloudAccount", ""));
+        String pendingId = account.equals(pendingAccount) ? state.getString("cloudPendingId", "") : "";
         String revision = state.getString("cloudRevision", "");
-        String pendingRevision = state.getString("cloudPendingRevision", "");
+        String pendingRevision = pendingId.isEmpty() ? "" : state.getString("cloudPendingRevision", "");
         DriveAppData.Record existing = drive.find();
         if (existing == null && !priorId.isEmpty()) existing = drive.get(priorId);
         if (existing == null && !pendingId.isEmpty()) existing = drive.get(pendingId);
         boolean changed = existing != null && !existing.revision.equals(revision) && !existing.revision.equals(pendingRevision);
         if (showConflict && (knownConflict || changed)) {
             DriveAppData.Record found = existing;
-            main.post(() -> cloudFound(CloudAction.LOOK_UP, account, found));
+            main.post(() -> cloudFound(CloudAction.LOOK_UP, profile, found));
             return;
         }
         if (changed) {
@@ -522,12 +575,15 @@ final class DriveBackups {
         try {
             BackupArchive.Header header = BackupArchive.write(app, archive);
             String id = existing != null ? existing.id : !pendingId.isEmpty() ? pendingId : drive.newId();
-            if (!state.edit().putString("cloudPendingId", id).putString("cloudPendingRevision", header.revision).commit()) {
+            if (!state.edit().putString("cloudPendingId", id).putString("cloudPendingRevision", header.revision)
+                    .putString("cloudPendingAccount", account).commit()) {
                 throw new IOException("Could not stage a cloud write");
             }
             DriveAppData.Record saved = existing == null ? drive.create(id, archive, header) : drive.write(existing, archive, header);
             main.post(() -> {
-                rememberCloud(account, saved, generation != expectedGeneration);
+                SharedPreferences.Editor update = state.edit();
+                storeVerifiedEmail(update, profile);
+                rememberCloud(update, account, saved, generation != expectedGeneration);
                 finish(R.string.backup_saved);
             });
         } finally {
@@ -550,10 +606,20 @@ final class DriveBackups {
     }
 
     private void rememberCloud(String account, DriveAppData.Record record, boolean dirty) {
-        state.edit().putString("cloudAccount", account).putString("cloudFile", record.id)
+        rememberCloud(state.edit(), account, record, dirty);
+    }
+
+    private void rememberCloud(SharedPreferences.Editor update, String account, DriveAppData.Record record,
+                               boolean dirty) {
+        update.putString("cloudAccount", account).putString("cloudFile", record.id)
                 .putString("cloudRevision", record.revision).putLong("lastSaved", record.savedAt)
                 .putBoolean("dirty", dirty).remove("cloudAccessNeeded").remove("conflict").remove("driveDocumentSelected")
-                .remove("cloudPendingId").remove("cloudPendingRevision").apply();
+                .remove("cloudPendingId").remove("cloudPendingRevision").remove("cloudPendingAccount").apply();
+    }
+
+    private void storeVerifiedEmail(SharedPreferences.Editor editor, DriveProfile profile) {
+        String email = profile.email().isEmpty() ? authorizationEmail() : profile.email();
+        if (!email.isEmpty()) editor.putString("cloudProfileEmail", email).remove("cloudChosenEmail");
     }
 
     void linkDriveDocument(Uri uri, int flags) {

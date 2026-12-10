@@ -49,7 +49,7 @@ final class PrayerOffsetControl extends LinearLayout {
         earlier = ui.stepButton("+", R.string.prayer_offset_move_earlier, () -> change(value - 1));
         later = ui.stepButton("−", R.string.prayer_offset_move_later, () -> change(value + 1));
         duration = ui.button("", false, () -> restoreEditor(null));
-        duration.setTextSize(16);
+        duration.setTextSize(Ui.readableSize(16));
         duration.setFontFeatureSettings("tnum");
         buttons.addView(later, new LayoutParams(touchTarget, WRAP));
         buttons.addView(duration, new LayoutParams(0, WRAP, 1));

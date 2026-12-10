@@ -57,12 +57,12 @@ final class WidgetColorPicker extends LinearLayout {
         code.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         code.setTextDirection(View.TEXT_DIRECTION_LTR);
         code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        code.setTypeface(Typeface.MONOSPACE);
+        code.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7), new InputFilter.AllCaps()});
         code.setSelectAllOnFocus(true);
         code.setContentDescription(context.getString(R.string.widget_day_hex));
         code.setTextColor(Ui.INK);
-        code.setTextSize(16);
+        code.setTextSize(Ui.readableSize(16));
         ui.field(code);
         code.setText(hex(color));
         code.setVisibility(GONE);

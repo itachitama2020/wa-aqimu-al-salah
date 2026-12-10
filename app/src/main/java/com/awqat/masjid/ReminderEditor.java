@@ -231,7 +231,7 @@ final class ReminderEditor {
         field.setTextDirection(L10n.direction());
         field.setHint(label);
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});
-        field.setTextSize(16);
+        field.setTextSize(Ui.readableSize(16));
         field.setTextColor(INK);
         field.setHintTextColor(SUB);
         field.setContentDescription(label);
@@ -256,7 +256,7 @@ final class ReminderEditor {
         count.setTextDirection(View.TEXT_DIRECTION_LTR);
         count.setSelectAllOnFocus(true);
         count.setTextColor(INK);
-        count.setTextSize(19);
+        Ui.numericInput(count, 19);
         count.setKeyListener(DigitsKeyListener.getInstance(numericKeyCharacters()));
         count.setRawInputType(InputType.TYPE_CLASS_NUMBER);
         count.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});

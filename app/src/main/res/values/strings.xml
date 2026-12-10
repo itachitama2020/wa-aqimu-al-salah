@@ -5,7 +5,7 @@
     <string name="prayer_back_today">رجوع إلى اليوم</string>
     <string name="prayer_back_calendar">رجوع إلى التقويم</string>
     <string name="prayer_offset_all_days">ينطبق تعديل الوقت على كل الأيام.</string>
-    <string name="prayer_adhan_time">موعد الأذان</string>
+    <string name="prayer_adhan_time">الأذان</string>
     <string name="prayer_offset_unsaved">احفظ تعديل الموعد أو تجاهله قبل المغادرة.</string>
     <string name="prayer_offset_saved">حُفظ تعديل الموعد</string>
     <string name="settings_appearance">المظهر واللغة</string>
@@ -59,9 +59,10 @@
     <string name="backup_choose_drive_folder">اختر Google Drive من قائمة الأماكن، ثم احفظ الملف في الحساب الذي تريد استخدامه.</string>
     <string name="backup_document_linked">ملف النسخة مرتبط بتطبيق Google Drive. يتولى Drive مزامنته بعد التحديث.</string>
     <string name="backup_document_permission">لم يعد ملف Drive قابلًا للقراءة والكتابة. اربط ملف النسخة عبر تطبيق Google Drive.</string>
-    <string name="backup_consent_incomplete">لم يصل إذن Google Drive بعد اختيار الحساب. حاول الربط مرة أخرى أو استخدم «الربط عبر تطبيق Google Drive».</string>
-    <string name="backup_drive_permission">وافق مرة واحدة على وصول التطبيق إلى ملف النسخ الاحتياطي في Drive.</string>
-    <string name="backup_save_to_link">اضغط «حفظ» لربط Google Drive ومتابعة النسخ الاحتياطي.</string>
+    <string name="backup_consent_incomplete">لم يكتمل الربط. أعد المحاولة واضغط «سماح» عندما يطلب Google الوصول إلى نسختك الاحتياطية.</string>
+    <string name="backup_drive_permission">اختر حساب Google، ثم اضغط «سماح» عند طلب الوصول إلى النسخة الاحتياطية.</string>
+    <string name="backup_choose_other_account">اختيار حساب آخر</string>
+    <string name="backup_account_picker_failed">تعذّر فتح قائمة حسابات Google على الهاتف.</string>
     <string name="backup_drive_unavailable">الربط المباشر بحساب Drive غير متاح في هذا الإصدار. يمكنك الربط عبر تطبيق Google Drive أو استعادة نسخة محفوظة.</string>
     <string name="backup_save_unavailable">تعذّر الحفظ إلى Google Drive في هذا الإصدار. بياناتك ما زالت محفوظة على الهاتف.</string>
     <string name="backup_access_required">تعذّر الوصول إلى Google Drive. تحقّق من الربط أو حاول مرة أخرى.</string>

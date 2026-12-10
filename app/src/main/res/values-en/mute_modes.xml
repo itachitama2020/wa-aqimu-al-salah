@@ -3,5 +3,4 @@
     <string name="prayer_quiet_mode_off">Silent mode off</string>
     <string name="prayer_quiet_mode_vibrate">Silent with vibration</string>
     <string name="prayer_quiet_mode_silent">Silent without vibration</string>
-    <string name="prayer_quiet_mode_permission_pending">Waiting for phone permission</string>
 </resources>

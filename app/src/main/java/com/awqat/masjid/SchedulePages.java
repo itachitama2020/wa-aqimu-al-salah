@@ -104,7 +104,7 @@ final class SchedulePages {
         LinearLayout heading = ui.row();
         TextView previous = ui.quietButton(L10n.previousArrow(), () -> moveCalendarMonth(first, after, false));
         previous.setContentDescription(tr("الشهر السابق"));
-        previous.setTextSize(25);
+        previous.setTextSize(Ui.readableSize(25));
         heading.addView(previous, new LinearLayout.LayoutParams(ui.dp(48), WRAP));
         LinearLayout label = ui.column();
         HijriEngine.Date firstHijri = hijri(first);
@@ -119,7 +119,7 @@ final class SchedulePages {
         ui.weighted(heading, label);
         TextView next = ui.quietButton(L10n.nextArrow(), () -> moveCalendarMonth(first, after, true));
         next.setContentDescription(tr("الشهر التالي"));
-        next.setTextSize(25);
+        next.setTextSize(Ui.readableSize(25));
         heading.addView(next, new LinearLayout.LayoutParams(ui.dp(48), WRAP));
         month.addView(heading);
         ui.gap(month, 8);

@@ -10,9 +10,6 @@
     <string name="prayer_quiet_shortcut_on">Automatic silence on</string>
     <string name="prayer_quiet_shortcut_off">Automatic silence off</string>
     <string name="prayer_quiet_shortcut_pending">Automatic silence on, waiting for Do Not Disturb access</string>
-    <string name="prayer_quiet_permission_title">Sound mode permission</string>
-    <string name="prayer_quiet_permission_needed">Your choice is saved. Android may require Do Not Disturb access to allow automatic sound mode changes.</string>
-    <string name="prayer_quiet_permission_open">Open phone settings</string>
     <string name="prayer_settings_individual_heading">The five prayers</string>
     <string name="prayer_settings_general_summary">Manage options shared by all prayers.</string>
     <string name="prayer_settings_alert_summary">Advance alert and iqama timing</string>

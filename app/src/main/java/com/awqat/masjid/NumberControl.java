@@ -3,7 +3,6 @@ package com.awqat.masjid;
 import static com.awqat.masjid.Ui.*;
 
 import android.content.Context;
-import android.graphics.Typeface;
 import android.os.Build;
 import android.text.Editable;
 import android.text.InputType;
@@ -66,9 +65,7 @@ final class NumberControl extends LinearLayout {
         field.setTextDirection(View.TEXT_DIRECTION_LTR);
         field.setSelectAllOnFocus(true);
         field.setTextColor(INK);
-        field.setTextSize(17);
-        field.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        field.setFontFeatureSettings("tnum");
+        Ui.numericInput(field, 18);
         field.setContentDescription(label);
         ui.field(field);
         field.setOnFocusChangeListener((view, focused) -> {
@@ -85,9 +82,9 @@ final class NumberControl extends LinearLayout {
         int target = ui.dp(TOUCH_TARGET_DP);
         minus = ui.stepButton("−", R.string.number_control_decrease, () -> step(-1), this::commit);
         plus = ui.stepButton("+", R.string.number_control_increase, () -> step(1), this::commit);
-        int characters = Math.max(format(minimum).length(), format(maximum).length());
-        fieldWidth = Math.max(target, (int) Math.ceil(ui.dp(characters * 11 + 8)
-                * Math.max(1f, getResources().getConfiguration().fontScale)));
+        int measuredCharacters = (int) Math.ceil(Math.max(field.getPaint().measureText(format(minimum)),
+                field.getPaint().measureText(format(maximum))));
+        fieldWidth = Math.max(target, measuredCharacters + ui.dp(12));
         controls.addView(minus, new LayoutParams(target, target));
         controls.addView(field, new LayoutParams(fieldWidth, WRAP));
         controls.addView(plus, new LayoutParams(target, target));
@@ -101,13 +98,19 @@ final class NumberControl extends LinearLayout {
     }
 
     View withLabel(Ui ui, String label) {
-        return labeledControl(ui, label, null);
+        return labeledControl(ui, caption(ui, label, null));
     }
 
-    private View labeledControl(Ui ui, String label, TextView hint) {
+    private View labeledControl(Ui ui, View caption) {
         var screen = getResources().getConfiguration();
         boolean narrow = screen.screenWidthDp > 0 && screen.screenWidthDp / screen.fontScale < 310;
         LinearLayout row = narrow ? ui.column() : ui.row();
+        row.addView(caption, narrow ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, WRAP, 1));
+        row.addView(this, narrow ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, WRAP, 2.2f));
+        return row;
+    }
+
+    private View caption(Ui ui, String label, TextView hint) {
         TextView title = ui.text(label, 14, INK, true);
         title.setAlpha(isEnabled() ? 1f : .45f);
         View caption = title;
@@ -118,17 +121,19 @@ final class NumberControl extends LinearLayout {
             caption = labels;
         }
         caption.setPaddingRelative(ui.dp(4), 0, ui.dp(6), 0);
-        row.addView(caption, narrow ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, WRAP, 1));
-        row.addView(this, narrow ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, WRAP, 2.2f));
-        return row;
+        return caption;
     }
 
     View withRelativeLabel(Ui ui, String label, int before, int at, int after) {
+        return labeledControl(ui, caption(ui, label, relativeValueHint(ui, before, at, after)));
+    }
+
+    TextView relativeValueHint(Ui ui, int before, int at, int after) {
         relativeHint = ui.text("", 11, SUB, false);
         relativeHint.setLines(2);
         relativeHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
         setRelativeAccessibility(before, at, after);
-        return labeledControl(ui, label, relativeHint);
+        return relativeHint;
     }
 
     void usePositiveBefore() {
@@ -137,6 +142,17 @@ final class NumberControl extends LinearLayout {
 
     int minimumInlineWidth() {
         return minus.getLayoutParams().width + fieldWidth + plus.getLayoutParams().width;
+    }
+
+    void useGoldSteps(Ui ui, int width) {
+        LinearLayout controls = (LinearLayout) minus.getParent();
+        int height = ui.dp(54);
+        controls.setMinimumHeight(height);
+        field.setMinimumHeight(height);
+        for (TextView button : new TextView[]{minus, plus}) {
+            ui.goldStep(button);
+            button.setLayoutParams(new LayoutParams(ui.dp(width), MATCH));
+        }
     }
 
     void setRelativeAccessibility(int before, int at, int after) {

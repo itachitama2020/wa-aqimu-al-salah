@@ -66,7 +66,6 @@ public final class MainActivity extends LocalizedActivity {
     private PrayerExtras.Slot next;
     private boolean canNotify;
     private boolean canExact;
-    private boolean canQuiet;
     private boolean openQuietSettings;
     private boolean initialDark;
     private boolean initialEnglish;
@@ -149,13 +148,12 @@ public final class MainActivity extends LocalizedActivity {
             return;
         }
         backups.resume();
+        backupPage.setResumed(true);
         boolean notification = notificationsAllowed();
         boolean exact = AlertScheduler.hasExactPermission(this);
-        boolean quiet = AlertScheduler.hasQuietPermission(this);
-        if (canNotify != notification || canExact != exact || canQuiet != quiet) {
+        if (canNotify != notification || canExact != exact) {
             canNotify = notification;
             canExact = exact;
-            canQuiet = quiet;
             render(false);
         }
         refreshSchedule();
@@ -201,6 +199,7 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     @Override protected void onPause() {
+        backupPage.setResumed(false);
         preferences.pauseUpdates();
         handler.removeCallbacks(clock);
         super.onPause();
@@ -293,7 +292,8 @@ public final class MainActivity extends LocalizedActivity {
             backupPage.handleResult(request, data);
             return;
         }
-        if (request == BackupPage.OPEN_DOCUMENT || request == BackupPage.LINK_DRIVE_DOCUMENT) {
+        if (request == BackupPage.OPEN_DOCUMENT || request == BackupPage.LINK_DRIVE_DOCUMENT
+                || request == BackupPage.CHOOSE_GOOGLE_ACCOUNT) {
             backupPage.handleResult(request, result == RESULT_OK ? data : null);
             return;
         }
@@ -431,8 +431,11 @@ public final class MainActivity extends LocalizedActivity {
         LinearLayout screen = ui.column();
         int bottomPadding = tab == 0 && schedulePrayer == null ? 8 : 20;
         // Leave space at the end of an editable page for the floating action.
-        if (tab == 3 && preferences.hasSettingsDraft()) bottomPadding += TOUCH_TARGET_DP + 8;
-        ui.pad(screen, pageInset(20), 4, bottomPadding);
+        if (tab == 3 && preferences.hasSettingsDraft() || schedulePrayer != null && !settings.prayersLocked()) {
+            bottomPadding += TOUCH_TARGET_DP + 8;
+        }
+        boolean prayerDetails = schedulePrayer != null || tab == 3 && preferences.hasPrayerDetails();
+        ui.pad(screen, pageInset(prayerDetails ? SettingsPages.PRAYER_DETAILS_INSET : 20), 4, bottomPadding);
         scroll.addView(screen, new ScrollView.LayoutParams(MATCH, WRAP));
         if (schedulePrayer != null) {
             preferences.renderPrayerSettings(screen, schedulePrayer,
@@ -466,13 +469,17 @@ public final class MainActivity extends LocalizedActivity {
         }
         if (settingsSaveFooter != null) return;
         TextView save = ui.button(getString(R.string.settings_save), true, preferences::saveSection);
+        placeFloatingSave(save);
+        settingsSaveFooter = save;
+    }
+
+    void placeFloatingSave(TextView save) {
         save.setMinimumWidth(ui.dp(96));
         save.setElevation(ui.dp(2));
         FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.LEFT | Gravity.BOTTOM);
         position.leftMargin = ui.dp(pageInset(20));
         position.bottomMargin = ui.dp(8);
         scrollArea.addView(save, position);
-        settingsSaveFooter = save;
     }
 
     private void restoreScroll(int savedScroll) {
@@ -833,7 +840,6 @@ public final class MainActivity extends LocalizedActivity {
             case SILENT -> R.string.prayer_quiet_mode_silent;
         };
         String state = getString(stateLabel);
-        if (on && !AlertScheduler.hasQuietPermission(this)) state += " · " + getString(R.string.prayer_quiet_mode_permission_pending);
         String status = locked ? state + " · " + getString(R.string.prayer_state_locked) : state;
         control.setEnabled(!locked);
         control.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -841,14 +847,10 @@ public final class MainActivity extends LocalizedActivity {
         control.setSelected(on);
         if (Build.VERSION.SDK_INT >= 30) control.setStateDescription(status);
         if (!locked) ui.action(control, Color.TRANSPARENT, 9, () -> {
+            boolean wasOff = !settings.quietFor(prayer);
             if (!settings.toggleQuickQuiet(prayer)) return;
             changed();
-            if (settings.quietFor(prayer) && !AlertScheduler.hasQuietPermission(this)) {
-                new AlertDialog.Builder(this).setTitle(R.string.prayer_quiet_permission_title)
-                        .setMessage(R.string.prayer_quiet_permission_needed)
-                        .setPositiveButton(R.string.prayer_quiet_permission_open, (dialog, which) -> preferences.quietPermission())
-                        .setNegativeButton(android.R.string.cancel, null).show();
-            }
+            if (wasOff && settings.quietFor(prayer)) preferences.requestQuietAccess();
         });
         return control;
     }

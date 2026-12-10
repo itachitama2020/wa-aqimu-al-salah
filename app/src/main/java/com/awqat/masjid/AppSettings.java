@@ -26,7 +26,8 @@ public final class AppSettings {
     static final int MAX_ALERT_OFFSET = 180;
     static final int MAX_QUIET_OFFSET = 360;
     static final int MAX_QUIET_DURATION = 2 * MAX_QUIET_OFFSET;
-    static final int MAX_FADE_SECONDS = 45;
+    static final int MIN_FADE_SECONDS = 3;
+    static final int MAX_FADE_SECONDS = 60;
     private static final int DEFAULT_FADE_SECONDS = 5;
     static final String FRIDAY_QUIET_START_KEY = "fridayQuietStartOffset";
     static final String FRIDAY_QUIET_END_KEY = "fridayQuietEndOffset";
@@ -849,7 +850,7 @@ public final class AppSettings {
 
     int fadeDurationFor(PrayerEngine.Prayer prayer) {
         int seconds = optionFor(prayer, PrayerOption.FADE);
-        return seconds > 0 ? Math.min(MAX_FADE_SECONDS, seconds) : DEFAULT_FADE_SECONDS;
+        return seconds > 0 ? clampFadeSeconds(seconds) : DEFAULT_FADE_SECONDS;
     }
 
     void setFadeEnabled(PrayerEngine.Prayer prayer, boolean enabled) {
@@ -860,7 +861,11 @@ public final class AppSettings {
     void setFadeDuration(PrayerEngine.Prayer prayer, int seconds) {
         if (prayersLocked || !canLockPrayer(prayer)) return;
         setFadeEnabled(prayer, fadeEnabledFor(prayer));
-        profile(prayer).overrides.put(PrayerOption.FADE, Math.max(1, Math.min(MAX_FADE_SECONDS, seconds)));
+        profile(prayer).overrides.put(PrayerOption.FADE, clampFadeSeconds(seconds));
+    }
+
+    static int clampFadeSeconds(int seconds) {
+        return Math.max(MIN_FADE_SECONDS, Math.min(MAX_FADE_SECONDS, seconds));
     }
 
     boolean popupFor(PrayerEngine.Prayer prayer) {
@@ -869,6 +874,24 @@ public final class AppSettings {
 
     boolean flipFor(PrayerEngine.Prayer prayer) {
         return optionFor(prayer, PrayerOption.FLIP) != 0;
+    }
+
+    boolean hasMixedAdhanBehavior(PrayerOption option) {
+        boolean first = optionFor(PrayerEngine.Prayer.FAJR, option) != 0;
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            if (canLockPrayer(prayer) && (optionFor(prayer, option) != 0) != first) return true;
+        }
+        return false;
+    }
+
+    void setAdhanBehaviorForAll(PrayerOption option, boolean enabled) {
+        if (prayersLocked) return;
+        switch (option) {
+            case POPUP -> popupAdhan = enabled;
+            case FLIP -> flipToSilence = enabled;
+            default -> throw new IllegalArgumentException("Not a shared adhan setting");
+        }
+        for (PrayerProfile profile : prayerProfiles.values()) profile.overrides.remove(option);
     }
 
     boolean quietFor(PrayerEngine.Prayer prayer) {
