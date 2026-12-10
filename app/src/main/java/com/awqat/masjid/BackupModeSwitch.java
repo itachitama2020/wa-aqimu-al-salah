@@ -38,7 +38,7 @@ final class BackupModeSwitch extends FrameLayout {
         indicator = new View(context);
         indicator.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         indicator.setBackground(ui.shape(context.getColor(R.color.metal_gold_light), CONTROL_RADIUS_DP - 2));
-        addView(indicator, new LayoutParams(0, MATCH, Gravity.LEFT));
+        addView(indicator, new LayoutParams(0, 0, Gravity.LEFT));
         LinearLayout choices = ui.row();
         choices.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         manual = option(ui, R.string.backup_manual, false);

@@ -42,7 +42,7 @@
     <string name="settings_keep_editing">Keep editing</string>
     <string name="settings_discard">Discard changes</string>
     <string name="backup_settings">Backup</string>
-    <string name="backup_title">Google Drive backup</string>
+    <string name="backup_title">Backup</string>
     <string name="backup_back">Back to settings</string>
     <string name="backup_description">Save your settings, reminders, and imported recordings.</string>
     <string name="backup_auto">Automatic</string>

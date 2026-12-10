@@ -43,7 +43,7 @@
     <string name="settings_keep_editing">متابعة التعديل</string>
     <string name="settings_discard">تجاهل التغييرات</string>
     <string name="backup_settings">النسخ الاحتياطي</string>
-    <string name="backup_title">النسخ الاحتياطي في Google Drive</string>
+    <string name="backup_title">النسخ الاحتياطي</string>
     <string name="backup_back">الرجوع إلى الإعدادات</string>
     <string name="backup_description">احفظ إعداداتك وتذكيراتك والتسجيلات المضافة.</string>
     <string name="backup_auto">تلقائي</string>

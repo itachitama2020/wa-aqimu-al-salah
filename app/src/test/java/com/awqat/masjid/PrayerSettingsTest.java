@@ -788,6 +788,7 @@ public class PrayerSettingsTest {
             View save = findAction(root, activity.getString(R.string.settings_save));
             View restore = findAction(root, activity.getString(R.string.backup_restore));
             View mode = (View) automatic.getParent().getParent();
+            assertTrue(mode.getHeight() <= activity.ui.dp(64));
             assertTrue(automatic.getLeft() > manual.getLeft());
             assertTrue(automatic.isSelected());
             assertNotNull(save);
