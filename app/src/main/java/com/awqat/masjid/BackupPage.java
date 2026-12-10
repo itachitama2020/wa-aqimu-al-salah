@@ -187,7 +187,8 @@ final class BackupPage {
             if (found.cloud != null) cloud(DriveBackups.CloudAction.RESTORE);
             else backups.restore();
         });
-        if (found.cloud != null && documentFallback(backups.message())) {
+        int status = backups.message();
+        if (found.cloud != null && (status == R.string.backup_read_failed || documentFallback(status))) {
             action(card, R.string.backup_restore_file, false, editable, this::pickOldBackup);
         }
         TextView cancel = ui.quietButton(activity.getString(android.R.string.cancel), backups::cancelRestore);

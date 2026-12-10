@@ -292,6 +292,7 @@ final class DriveBackups {
     private void verifySavedDocument() {
         Uri document = Uri.parse(state.getString("document", ""));
         String revision = state.getString("revision", "");
+        long expectedGeneration = generation;
         discardInspection = false;
         begin();
         worker.execute(() -> {
@@ -299,7 +300,7 @@ final class DriveBackups {
                 BackupArchive.Header header = readHeader(document);
                 main.post(() -> {
                     if (revision.equals(header.revision)) {
-                        finish(R.string.backup_already_current);
+                        finish(generation == expectedGeneration ? R.string.backup_already_current : 0);
                     } else {
                         state.edit().putBoolean("conflict", true).apply();
                         if (!discardInspection) candidate = new Candidate(document, READ | WRITE, header);
