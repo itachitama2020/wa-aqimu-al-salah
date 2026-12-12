@@ -399,7 +399,7 @@ public class PrayerWidget extends AppWidgetProvider {
         DateTimeFormatter format = settings.widgetGregorianMonthName
                 ? DateTimeFormatter.ofPattern("d MMMM uuuu", L10n.locale()) : NUMERIC_DATE;
         String label = DisplayFormat.digits(date.format(format), settings.numberStyle);
-        return !settings.english && !settings.widgetGregorianMonthName ? "\u2066" + label + "\u2069" : label;
+        return DisplayFormat.gregorianDirection(label, settings.english);
     }
 
     private static RemoteViews dailyViews(Context context, AppSettings settings, LocalDate date, boolean showCity) {

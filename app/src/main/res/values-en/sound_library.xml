@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sound_library_title">Audio library</string>
+    <string name="audio_quota_usage">%1$s used of %2$s</string>
+    <string name="audio_quota_remaining">%1$s remaining</string>
+    <string name="audio_quota_warning">You have used at least 90% of your audio space.</string>
+    <string name="audio_quota_insufficient">Not enough space in the audio library</string>
+    <string name="audio_quota_over_limit">more than %1$s</string>
+    <string name="audio_quota_insufficient_detail">This file is %1$s. You have %2$s left. Choose a smaller file or remove a recording from the library.</string>
+    <string name="audio_quota_manage">Manage audio</string>
+    <string name="audio_quota_mib">%1$s MiB</string>
+    <string name="audio_quota_kib">%1$s KiB</string>
+    <string name="audio_quota_pending">Checking audio usage…</string>
+    <string name="audio_quota_busy">Please wait for the library update to finish.</string>
+    <string name="audio_quota_unavailable">A recording in the library is unreadable. Remove it or add it again.</string>
     <string name="sound_library_summary">Built-in, added, and downloadable audio in one place. Preview sounds and add files from your phone. The library does not assign a sound to any prayer.</string>
     <string name="sound_library_back">Back</string>
     <string name="sound_library_import">Add audio from phone</string>

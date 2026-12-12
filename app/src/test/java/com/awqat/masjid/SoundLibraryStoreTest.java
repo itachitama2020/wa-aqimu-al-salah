@@ -5,6 +5,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.net.Uri;
+
+import java.io.File;
+import java.nio.file.Files;
 
 import org.json.JSONObject;
 
@@ -60,10 +64,13 @@ public class SoundLibraryStoreTest {
                 .putString("profile_FAJR_iqamaSound", "existing-iqama")
                 .putString("profile_FAJR_earlySound", "existing-early").commit();
 
-        assertTrue(SoundLibraryStore.addDownloaded(context, "file:///private/voice.ogg", "Downloaded voice"));
+        File recording = new File(context.getFilesDir(), "voice.ogg");
+        Files.write(recording.toPath(), new byte[]{79, 103, 103, 83});
+        String path = Uri.fromFile(recording).toString();
+        assertTrue(SoundLibraryStore.addDownloaded(context, path, "Downloaded voice"));
 
         JSONObject library = new JSONObject(preferences.getString("voiceLibrary", "{}"));
-        assertEquals("Downloaded voice", library.getString("file:///private/voice.ogg"));
+        assertEquals("Downloaded voice", library.getString(path));
         assertTrue(library.has("existing-adhan"));
         assertEquals("existing-adhan", preferences.getString("adhanUri", null));
         assertEquals("existing-iqama", preferences.getString("profile_FAJR_iqamaSound", null));

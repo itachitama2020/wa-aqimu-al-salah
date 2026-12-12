@@ -93,14 +93,106 @@ final class SchedulePages {
             timetable(page);
             return;
         }
+        new CalendarPanel(page);
+    }
+
+    /** Keep the scroll container, calendar and time cells alive while browsing individual days. */
+    private final class CalendarPanel {
+        final Map<LocalDate, LinearLayout> cells = new java.util.HashMap<>();
+        final Map<PrayerEngine.Prayer, TextView> labels = new java.util.EnumMap<>(PrayerEngine.Prayer.class);
+        final Map<PrayerEngine.Prayer, TextView> times = new java.util.EnumMap<>(PrayerEngine.Prayer.class);
+        final CalendarSwipeCard month = new CalendarSwipeCard(activity, ui.dp(SWIPE_DISTANCE_DP),
+                next -> moveCalendarMonth(firstDay(), monthEnd(firstDay()), next));
+        final CalendarSwipeCard day = new CalendarSwipeCard(activity, ui.dp(SWIPE_DISTANCE_DP), this::swipe);
+        final TextView hijriDate, solarDate, occasion;
+
+        CalendarPanel(LinearLayout page) {
+            month.setBackground(ui.cardSurface());
+            month.setClipToOutline(true);
+            ui.pad(month, 7, 8, 10);
+            page.addView(month, new LinearLayout.LayoutParams(MATCH, WRAP));
+            fillMonth(month, cells);
+            ui.gap(page, 8);
+            LinearLayout controls = ui.row();
+            addPair(controls, tr("اليوم"), false, () -> selectDate(activity.today()),
+                    tr("مشاركة الشهر"), false, () -> {
+                        LocalDate first = firstDay();
+                        HijriEngine.Date h = hijri(first);
+                        shareMonth(first, monthEnd(first), hijriMode
+                                ? tr(h.monthLabel) + " " + digits(h.year) + tr(" هـ") : gregorianMonth(first, settings));
+                    });
+            page.addView(controls);
+            ui.gap(page, 13);
+            page.addView(day, new LinearLayout.LayoutParams(MATCH, WRAP));
+            // Compensate for a different number of weeks without replacing the scroll view.
+            day.addOnLayoutChangeListener((view, l, top, r, bottom, oldL, oldTop, oldR, oldBottom) -> {
+                if (oldBottom > oldTop && top != oldTop && page.getParent() instanceof View scroll)
+                    scroll.scrollBy(0, top - oldTop);
+            });
+            hijriDate = ui.title(day, "");
+            solarDate = ui.text("", 13, SUB, false);
+            ui.pad(solarDate, 3, 2, 6);
+            day.addView(solarDate);
+            LinearLayout card = ui.card(day);
+            for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+                if (!times.isEmpty()) ui.line(card);
+                LinearLayout row = ui.row();
+                ui.pad(row, 13, 5, 5);
+                row.setMinimumHeight(ui.dp(48));
+                View icon = ui.icon(PrayerSymbols.glyph(prayer, false), SUB, 18);
+                icon.setBackground(ui.shape(BG, 9));
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(ui.dp(32), ui.dp(30));
+                size.setMarginEnd(ui.dp(6));
+                row.addView(icon, size);
+                TextView label = ui.text("", 15, INK, true);
+                TextView time = ui.number("", 18, INK);
+                labels.put(prayer, label);
+                times.put(prayer, time);
+                ui.weighted(row, label);
+                row.addView(time);
+                card.addView(row);
+            }
+            occasion = ui.text("", 13, SUB, false);
+            day.addView(occasion);
+            updateTimes();
+            ui.gap(page, 9);
+            page.addView(ui.button(tr("إضافة تذكير لهذا اليوم"), false, () -> reminderPages.openEditor(null, focus, !hijriMode)));
+            activity.note(page, tr(settings.calendar.description));
+        }
+
+        private LocalDate firstDay() { return monthStart(focus); }
+
+        private void swipe(boolean next) {
+            LocalDate old = focus;
+            focus = focus.plusDays(next ? 1 : -1);
+            if (cells.containsKey(focus)) {
+                styleDate(cells.get(old), old);
+                styleDate(cells.get(focus), focus);
+            } else {
+                cells.clear();
+                month.removeAllViews();
+                fillMonth(month, cells);
+            }
+            updateTimes();
+        }
+
+        private void updateTimes() {
+            HijriEngine.Date h = hijri(focus);
+            hijriDate.setText(hijriLabel(h));
+            solarDate.setText(gregorianLabel(focus, settings));
+            occasion.setText(PrayerExtras.occasion(h));
+            var schedule = settings.prayerTimes(focus);
+            for (var prayer : times.keySet()) {
+                labels.get(prayer).setText(tr(prayer.label(focus)));
+                ZonedDateTime at = schedule.get(prayer);
+                times.get(prayer).setText(at == null ? "—" : activity.time(at));
+            }
+        }
+    }
+
+    private void fillMonth(CalendarSwipeCard month, Map<LocalDate, LinearLayout> cells) {
         LocalDate first = monthStart(focus);
         LocalDate after = monthEnd(first);
-        CalendarSwipeCard month = new CalendarSwipeCard(activity, ui.dp(SWIPE_DISTANCE_DP),
-                next -> moveCalendarMonth(first, after, next));
-        month.setBackground(ui.cardSurface());
-        month.setClipToOutline(true);
-        page.addView(month, new LinearLayout.LayoutParams(MATCH, WRAP));
-        ui.pad(month, 7, 8, 10);
         LinearLayout heading = ui.row();
         TextView previous = ui.quietButton(L10n.previousArrow(), () -> moveCalendarMonth(first, after, false));
         previous.setContentDescription(tr("الشهر السابق"));
@@ -134,33 +226,10 @@ final class SchedulePages {
         LocalDate rowStart = first.minusDays(Arrays.asList(WEEK).indexOf(first.getDayOfWeek()));
         while (rowStart.isBefore(after)) {
             LinearLayout grid = ui.row();
-            for (int i = 0; i < 7; i++) addDay(grid, rowStart.plusDays(i), first, after);
+            for (int i = 0; i < 7; i++) addDay(grid, rowStart.plusDays(i), first, after, cells);
             month.addView(grid);
             rowStart = rowStart.plusWeeks(1);
         }
-        ui.gap(page, 8);
-        LinearLayout controls = ui.row();
-        addPair(controls, tr("اليوم"), false, () -> {
-            focus = activity.today();
-            activity.render(false);
-        }, tr("مشاركة الشهر"), false, () -> shareMonth(first, after, monthName));
-        page.addView(controls);
-        ui.gap(page, 13);
-        CalendarSwipeCard day = new CalendarSwipeCard(activity, ui.dp(SWIPE_DISTANCE_DP),
-                nextDay -> {
-                    focus = focus.plusDays(nextDay ? 1 : -1);
-                    activity.render(false);
-                });
-        page.addView(day, new LinearLayout.LayoutParams(MATCH, WRAP));
-        HijriEngine.Date h = hijri(focus);
-        ui.title(day, hijriLabel(h));
-        activity.note(day, gregorianLabel(focus, settings));
-        String occasion = PrayerExtras.occasion(h);
-        if (!occasion.isEmpty()) activity.note(day, occasion);
-        activity.prayerCard(day, settings.prayerTimes(focus), null, focus);
-        ui.gap(page, 9);
-        page.addView(ui.button(tr("إضافة تذكير لهذا اليوم"), false, () -> reminderPages.openEditor(null, focus, !hijriMode)));
-        activity.note(page, tr(settings.calendar.description));
     }
 
     private void moveCalendarMonth(LocalDate first, LocalDate after, boolean next) {
@@ -214,6 +283,7 @@ final class SchedulePages {
                     downX = event.getX();
                     downY = event.getY();
                     gesture = Gesture.UNDECIDED;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                     break;
                 case MotionEvent.ACTION_MOVE:
                     if (gesture != Gesture.UNDECIDED) break;
@@ -221,6 +291,7 @@ final class SchedulePages {
                     float vertical = Math.abs(event.getY() - downY);
                     if (vertical > touchSlop && vertical >= horizontal) {
                         gesture = Gesture.OTHER;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                     } else if (horizontal > touchSlop && horizontal > MINIMUM_HORIZONTAL_SLOPE * vertical) {
                         gesture = Gesture.HORIZONTAL;
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
@@ -357,7 +428,7 @@ final class SchedulePages {
             HijriEngine.Date h = hijri(date);
             return digits(h.day) + "/" + digits(h.month);
         }
-        return digits(date.getDayOfMonth()) + "/" + digits(date.getMonthValue());
+        return gregorianDirection(digits(date.getDayOfMonth()) + "/" + digits(date.getMonthValue()), settings.english);
     }
 
     private void setWeekly(boolean value) {
@@ -370,7 +441,7 @@ final class SchedulePages {
         activity.render(true);
     }
 
-    private void addDay(LinearLayout row, LocalDate date, LocalDate start, LocalDate after) {
+    private void addDay(LinearLayout row, LocalDate date, LocalDate start, LocalDate after, Map<LocalDate, LinearLayout> cells) {
         boolean inMonth = !date.isBefore(start) && date.isBefore(after);
         boolean selected = date.equals(focus);
         boolean today = date.equals(activity.today());
@@ -391,14 +462,25 @@ final class SchedulePages {
             cell.setContentDescription(hijriLabel(h) + "، " + gregorianLabel(date, settings) + (today ? tr("، اليوم") : ""));
             main.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             other.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            ui.action(cell, selected ? SOFT : today ? BG : Color.TRANSPARENT, 10, () -> {
-                focus = date;
-                activity.render(false);
-            });
+            cells.put(date, cell);
+            styleDate(cell, date);
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP, 1);
         params.setMargins(ui.dp(1), ui.dp(1), ui.dp(1), ui.dp(1));
         row.addView(cell, params);
+    }
+
+    private void styleDate(LinearLayout cell, LocalDate date) {
+        boolean selected = date.equals(focus);
+        boolean today = date.equals(activity.today());
+        cell.setSelected(selected);
+        ((TextView) cell.getChildAt(0)).setTextColor(selected || today ? ACCENT : INK);
+        ui.action(cell, selected ? SOFT : today ? BG : Color.TRANSPARENT, 10, () -> selectDate(date));
+    }
+
+    private void selectDate(LocalDate date) {
+        focus = date;
+        activity.render(false);
     }
 
     private LocalDate monthStart(LocalDate date) {

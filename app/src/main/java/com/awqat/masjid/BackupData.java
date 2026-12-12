@@ -26,7 +26,10 @@ import java.util.Set;
 final class BackupData {
     static final String COMPANION = "companion";
     static final String READER = "adhkar_reader";
-    static final List<String> STORES = Collections.unmodifiableList(Arrays.asList(AppSettings.STORE, COMPANION, READER));
+    private static final String DAY = "prayer_day_widgets", COMPACT = "prayer_widget_instances",
+            INTERACTION = "home_widget_interaction";
+    static final List<String> STORES = Collections.unmodifiableList(Arrays.asList(
+            AppSettings.STORE, COMPANION, READER, DAY, COMPACT, INTERACTION));
     static final String RESTORED_AUDIO = "backup_audio";
     private static final Set<String> BOOLEANS = names("hanafi", "quietEnabled", "prayerAlertsEnabled",
             "customPrayerSettings", "earlyEnabled", "adhanEnabled", "iqamaEnabled", "showNightTimes", "popupAdhan",
@@ -77,6 +80,10 @@ final class BackupData {
         Map<String, Object> settings = values.get(AppSettings.STORE);
         settings.remove("voiceLibrary");
         remapAudio(path -> "");
+    }
+
+    // System picker URIs belong to one phone and are not part of the app's imported library.
+    private static void clearDevicePickerSounds(Map<String, Object> settings) throws JSONException {
         if (settings.containsKey("reminders")) {
             JSONArray reminders = new JSONArray((String) settings.get("reminders"));
             for (int i = 0; i < reminders.length(); i++) {
@@ -100,7 +107,7 @@ final class BackupData {
 
     JSONObject encode() throws JSONException {
         JSONObject encoded = new JSONObject();
-        for (String store : STORES) {
+        for (String store : values.keySet()) {
             JSONObject entries = new JSONObject();
             for (Map.Entry<String, Object> entry : values.get(store).entrySet()) {
                 Object value = entry.getValue();
@@ -114,6 +121,8 @@ final class BackupData {
     static BackupData decode(JSONObject encoded) throws JSONException, IOException {
         Map<String, Map<String, Object>> decoded = new LinkedHashMap<>();
         for (String store : STORES) {
+            // Older backups did not carry widget preferences. Leave those stores intact.
+            if (!encoded.has(store) && widgetStore(store)) continue;
             JSONObject entries = encoded.getJSONObject(store);
             Map<String, Object> section = new LinkedHashMap<>();
             for (var keys = entries.keys(); keys.hasNext();) {
@@ -138,7 +147,7 @@ final class BackupData {
     void restore(Context context) throws IOException {
         Map<String, Map<String, ?>> previous = new LinkedHashMap<>();
         List<String> touched = new ArrayList<>();
-        for (String name : STORES) {
+        for (String name : values.keySet()) {
             SharedPreferences preferences = prefs(context, name);
             previous.put(name, preferences.getAll());
             touched.add(name);
@@ -171,7 +180,38 @@ final class BackupData {
         return context.getSharedPreferences(name, Context.MODE_PRIVATE);
     }
 
+    private static boolean widgetStore(String store) {
+        return DAY.equals(store) || COMPACT.equals(store) || INTERACTION.equals(store);
+    }
+
+    private static boolean widgetValue(String store, String key, Object value) {
+        if (INTERACTION.equals(store)) return key.equals("tap_action") && value instanceof String;
+        int dot = key.indexOf('.');
+        if (dot < 1 || dot > 10 || !key.substring(0, dot).matches("[0-9]+")) return false;
+        String option = key.substring(dot + 1);
+        if (COMPACT.equals(store)) return switch (option) {
+            case "background", "opacity", "date_size", "title_size", "value_size", "detail_size",
+                    "name_size", "time_size" -> value instanceof Integer;
+            case "tap" -> value instanceof String;
+            case "hijri", "gregorian", "title", "value", "detail", "city", "prayer_names",
+                    "prayer_times", "live" -> value instanceof Boolean;
+            default -> false;
+        };
+        return switch (option) {
+            case "palette", "font_size", "title", "hijri_size", "gregorian_size", "gregorian_month",
+                    "hijri_month", "tap_action" -> value instanceof String;
+            case "show_title", "hijri_visible", "gregorian_visible", "prayer_names_bold",
+                    "prayer_times_bold", "gregorian_bold", "hijri_bold", "countdown_bold" -> value instanceof Boolean;
+            case "prayer_time_size", "prayer_name_size", "hijri_text_size", "gregorian_text_size",
+                    "transparency", "background_rgb", "prayer_time_sp", "prayer_name_sp", "hijri_sp",
+                    "gregorian_sp", "row_vertical_inset_dp", "horizontal_external_margin_dp",
+                    "countdown_text_size" -> value instanceof Integer;
+            default -> false;
+        };
+    }
+
     private static boolean valid(String store, String key, Object value) {
+        if (widgetStore(store)) return widgetValue(store, key, value);
         if (store.equals(COMPANION)) return value instanceof Integer && (COUNTERS.contains(key)
                 || key.matches("prayers_\\d{4}-\\d{2}-\\d{2}"));
         if (store.equals(READER)) {
@@ -254,6 +294,7 @@ final class BackupData {
 
     void remapAudio(AudioNames names) throws JSONException, IOException {
         Map<String, Object> settings = values.get(AppSettings.STORE);
+        clearDevicePickerSounds(settings);
         for (var entry : settings.entrySet()) {
             String key = entry.getKey();
             if (key.equals("adhanUri") || key.startsWith("profile_")
@@ -267,7 +308,9 @@ final class BackupData {
         JSONObject remapped = new JSONObject();
         for (var keys = library.keys(); keys.hasNext();) {
             String path = keys.next();
-            if (!path.isEmpty()) remapped.put(names.translate(path), library.getString(path));
+            if (path.isEmpty()) continue;
+            String mapped = names.translate(path);
+            if (!mapped.isEmpty()) remapped.put(mapped, library.getString(path));
         }
         if (settings.containsKey("voiceLibrary")) settings.put("voiceLibrary", remapped.toString());
     }

@@ -12,9 +12,9 @@ import android.Manifest;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -22,7 +22,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -88,6 +87,7 @@ final class SettingsPages {
     private String[] restoredValues;
     private Prayer pendingRecording;
     private boolean recordingPending;
+    private Uri checkingRecording;
 
     SettingsPages(MainActivity activity) {
         this.activity = activity;
@@ -125,6 +125,7 @@ final class SettingsPages {
         if (prayerPage != null) state.putString("settingsPrayerPage", prayerPage.name());
         if (pendingRecording != null) state.putString("settingsPendingRecording", pendingRecording.name());
         state.putBoolean("settingsRecordingPending", recordingPending);
+        if (checkingRecording != null) state.putString("checkingRecording", checkingRecording.toString());
         if (editorKey != null && activeEditor != null && activeEditor.isShowing()) {
             state.putString("settingsEditor", editorKey);
             state.putStringArray("settingsEditorValues", editorValues.get());
@@ -160,6 +161,8 @@ final class SettingsPages {
         ArrayList<String> voiceGrants = state.getStringArrayList("draftVoiceGrants");
         if (voiceGrants != null) draftVoiceGrants.addAll(voiceGrants);
         recordingPending = state.getBoolean("settingsRecordingPending");
+        String checking = state.getString("checkingRecording");
+        if (recordingPending && checking != null) importAudio(Uri.parse(checking));
         restoredKey = state.getString("settingsEditor");
         restoredValues = state.getStringArray("settingsEditorValues");
     }
@@ -688,6 +691,7 @@ final class SettingsPages {
     }
 
     private void cancelPrayerAudioSelection() {
+        checkingRecording = null;
         recordingPending = false;
         pendingRecording = null;
     }
@@ -714,7 +718,6 @@ final class SettingsPages {
 
     boolean goBack() {
         if (section == null) return false;
-        if (section == Section.BACKUP && activity.backupPage.backToOverview()) return true;
         resolveDraft(() -> {
             if (prayerPage != null) {
                 prayerPage = null;
@@ -1827,9 +1830,45 @@ final class SettingsPages {
     void importAudio(Uri uri) {
         if (!recordingPending) return;
         Prayer prayer = pendingRecording;
-        pendingRecording = null;
-        recordingPending = false;
-        if (uri == null || !canEditPrayerOptions(prayer)) return;
+        if (uri == null || !canEditPrayerOptions(prayer)) {
+            cancelPrayerAudioSelection();
+            return;
+        }
+        checkingRecording = uri;
+        Context context = activity.getApplicationContext();
+        var library = SoundLibraryStore.library(context, settings);
+        AudioQuotaUi.worker().execute(() -> {
+            AudioQuota.Result result = AudioQuota.check(context, library, uri);
+            String name = result.allowed() ? SoundLibraryStore.displayName(context, uri) : "";
+            activity.runOnUiThread(() -> {
+                if (checkingRecording != uri || activity.isFinishing() || activity.isDestroyed()) return;
+                cancelPrayerAudioSelection();
+                if (!canEditPrayerOptions(prayer)) return;
+                if (!SoundLibraryStore.library(context, settings).equals(library) || result.fileBytes() <= 0) {
+                    activityToast(activity.getString(R.string.sound_library_import_failed));
+                } else if (!result.allowed()) {
+                    AudioQuotaUi.showInsufficient(activity, result, this::manageRecordings);
+                } else {
+                    acceptRecording(prayer, uri, name);
+                }
+            });
+        });
+    }
+
+    private void manageRecordings() {
+        resolveDraft(() -> {
+            beginDraft();
+            activity.startActivityForResult(new Intent(activity, SoundLibraryActivity.class)
+                    .putExtra(AudioQuotaUi.MANAGE, true), MainActivity.SOUND_LIBRARY);
+        });
+    }
+
+    void libraryChanged() {
+        settings.reload();
+        if (hasSettingsDraft()) beginDraft();
+    }
+
+    private void acceptRecording(Prayer prayer, Uri uri, String name) {
         try {
             var resolver = activity.getContentResolver();
             boolean known = resolver.getPersistedUriPermissions().stream()
@@ -1838,7 +1877,7 @@ final class SettingsPages {
                 resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 if (hasSettingsDraft()) draftVoiceGrants.add(uri.toString());
             }
-            settings.voices.put(uri.toString(), voiceName(uri));
+            settings.voices.put(uri.toString(), name);
             applyRecording(prayer, uri.toString());
             activityToast(activity.getString(R.string.prayer_sound_imported));
         } catch (SecurityException e) {
@@ -1857,15 +1896,6 @@ final class SettingsPages {
         }
         settings.selectAdhanSound(prayer, tone, path);
         changed.run();
-    }
-
-    private String voiceName(Uri uri) {
-        try (Cursor data = activity.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (data != null && data.moveToFirst() && !data.isNull(0)) return data.getString(0);
-        } catch (RuntimeException ignored) {
-            // Some providers don't return document metadata.
-        }
-        return tr("صوت مخصص");
     }
 
     private void removeVoiceFile(String path) {

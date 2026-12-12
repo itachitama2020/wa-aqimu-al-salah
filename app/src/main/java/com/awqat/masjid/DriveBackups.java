@@ -43,6 +43,9 @@ final class DriveBackups {
     private final SharedPreferences state;
     private final File profilePhotoCache;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable requestAfterChanges = () -> {
+        if (automatic() && !linked()) requestSystemBackup();
+    };
     private final Executor worker;
     private final DriveAuthorization authorization;
     private final Function<String, DriveCloudStorage> cloudStorage;
@@ -336,13 +339,66 @@ final class DriveBackups {
         state.edit().putBoolean("automatic", automatic).remove(AUTOMATIC_PAUSED).apply();
         if (automatic) resume();
         else reconcileAutomaticSave();
+        if (automatic && !linked()) requestSystemBackup();
         notifyObservers();
+    }
+
+    private void requestSystemBackup() {
+        try {
+            new android.app.backup.BackupManager(app).dataChanged();
+        } catch (RuntimeException unavailable) {
+            android.util.Log.w("DriveBackups", "System backup scheduling unavailable");
+        }
+    }
+
+    void saveSnapshot() {
+        if (linked() || busy() || candidate != null) return;
+        long start = generation;
+        begin();
+        worker.execute(() -> {
+            try {
+                SystemSnapshot.save(app);
+                main.post(() -> {
+                    if (generation == start) state.edit().putBoolean("dirty", false).apply();
+                    requestSystemBackup();
+                    finish(R.string.backup_snapshot_saved);
+                });
+            } catch (IOException | RuntimeException failed) {
+                main.post(() -> finish(R.string.backup_write_failed));
+            }
+        });
+    }
+
+    void restoreSnapshot() {
+        if (linked() || busy() || candidate != null) return;
+        long start = generation;
+        begin();
+        worker.execute(() -> {
+            try {
+                BackupArchive.Restored snapshot = SystemSnapshot.read(app);
+                main.post(() -> {
+                    if (start != generation || linked()) {
+                        worker.execute(() -> BackupArchive.discard(snapshot.folder));
+                        finish(R.string.backup_read_failed);
+                        return;
+                    }
+                    if (!applySnapshot(snapshot)) return;
+                    state.edit().putBoolean("dirty", false).apply();
+                    restoreCount++;
+                    finish(R.string.backup_restored);
+                });
+            } catch (IOException | RuntimeException failed) {
+                main.post(() -> finish(SystemSnapshot.available(app)
+                        ? R.string.backup_read_failed : R.string.backup_snapshot_unavailable));
+            }
+        });
     }
 
     private void changed() {
         if (applyingRestore) return;
         generation++;
-        if (message == R.string.backup_saved || message == R.string.backup_already_current) message = 0;
+        if (message == R.string.backup_saved || message == R.string.backup_already_current
+                || message == R.string.backup_snapshot_saved) message = 0;
         boolean firstChange = !dirty();
         boolean retryingAfterChange = state.contains(AUTOMATIC_PAUSED);
         if (firstChange) {
@@ -355,6 +411,10 @@ final class DriveBackups {
             notifyObservers();
         }
         if ((firstChange || retryingAfterChange) && automatic() && linked()) reconcileAutomaticSave();
+        if (automatic() && !linked()) {
+            main.removeCallbacks(requestAfterChanges);
+            main.postDelayed(requestAfterChanges, 1500);
+        }
     }
 
     void saveManually(Consumer<ConsentPrompt> prompt) {
@@ -972,16 +1032,7 @@ final class DriveBackups {
             return;
         }
 
-        applyingRestore = true;
-        try {
-            restored.data.restore(app);
-        } catch (IOException failed) {
-            worker.execute(() -> BackupArchive.discard(restored.folder));
-            finish(R.string.backup_read_failed);
-            return;
-        } finally {
-            applyingRestore = false;
-        }
+        if (!applySnapshot(restored)) return;
         candidate = null;
         if (selected.cloud != null) rememberCloud(selected.account, selected.cloud, false);
         else if (keepWritePermission(selected)) replaceLink(selected.uri, restored.header);
@@ -992,6 +1043,20 @@ final class DriveBackups {
         state.edit().putBoolean("dirty", false).apply();
         restoreCount++;
         finish(R.string.backup_restored);
+    }
+
+    private boolean applySnapshot(BackupArchive.Restored restored) {
+        applyingRestore = true;
+        try {
+            restored.data.restore(app);
+            return true;
+        } catch (IOException | RuntimeException failed) {
+            worker.execute(() -> BackupArchive.discard(restored.folder));
+            finish(R.string.backup_read_failed);
+            return false;
+        } finally {
+            applyingRestore = false;
+        }
     }
 
     private boolean keepWritePermission(Candidate selected) {

@@ -756,7 +756,6 @@ public class PrayerSettingsTest {
             assertNotNull(findAction(content(activity), "إعدادات الصلوات"));
 
             tapText(activity, activity.getString(R.string.backup_settings));
-            tapText(activity, activity.getString(R.string.backup_advanced));
             assertNotNull(findAction(content(activity), activity.getString(R.string.backup_restore)));
             tapSelectedSettingsTab(activity);
             assertNotNull(findAction(content(activity), activity.getString(R.string.backup_settings)));
@@ -770,7 +769,7 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void phoneBackupIsFirstAndAdvancedOptionsHaveTheirOwnBackNavigation() {
+    @Test public void backupShowsTheMainActionsAndSystemSettingsWithoutNestedPages() {
         RuntimeEnvironment.getApplication().getSharedPreferences("drive_backup", Context.MODE_PRIVATE)
                 .edit().clear().apply();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
@@ -778,17 +777,16 @@ public class PrayerSettingsTest {
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
             assertNotNull(findText(content(activity), activity.getString(R.string.backup_phone_description)));
-            assertNull(findText(content(activity), activity.getString(R.string.backup_script_generate)));
-            assertNull(findText(content(activity), activity.getString(R.string.backup_restore)));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.settings_save)));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_restore)));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_manual)));
             tapText(activity, activity.getString(R.string.backup_phone_open));
             android.content.Intent launched = org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity();
             assertNotNull(launched);
             assertEquals("com.android.settings.BACKUP_SETTINGS", launched.getAction());
             assertEquals("com.android.settings", launched.getPackage());
-            tapText(activity, activity.getString(R.string.backup_advanced));
-            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_restore)));
             activity.onBackPressed();
-            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_phone_open)));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_settings)));
             assertNull(findText(content(activity), activity.getString(R.string.backup_restore)));
         }
     }
@@ -798,7 +796,6 @@ public class PrayerSettingsTest {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
-            tapText(activity, activity.getString(R.string.backup_advanced));
             View root = content(activity);
             root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
@@ -1038,7 +1035,6 @@ public class PrayerSettingsTest {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
-            tapText(activity, activity.getString(R.string.backup_advanced));
             assertTrue(DriveBackups.get(activity).automatic());
             View save = findAction(content(activity), activity.getString(R.string.settings_save));
             assertNotNull(save);
@@ -1115,14 +1111,8 @@ public class PrayerSettingsTest {
 
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
-            tapText(activity, activity.getString(R.string.backup_advanced));
             assertNotNull(findAction(content(activity), activity.getString(R.string.settings_save)));
-            if (!backups.cloudAvailable()) {
-                tapText(activity, activity.getString(R.string.settings_save));
-                assertNotNull(findText(content(activity), activity.getString(R.string.backup_save_unavailable)));
-                assertTrue(backups.dirty());
-                assertEquals(0L, backups.lastSaved());
-            }
+            assertNotNull(findText(content(activity), activity.getString(R.string.backup_phone_description)));
             tapText(activity, activity.getString(R.string.backup_auto));
             assertNotNull(findAction(content(activity), activity.getString(R.string.settings_save)));
         }
@@ -1139,7 +1129,8 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void phoneAudioJoinsTheSoundChoicesAndReplacesAnIndividualPrayerSound() {
+    @Test public void phoneAudioJoinsTheSoundChoicesAndReplacesAnIndividualPrayerSound() throws Exception {
+        java.nio.file.Files.write(new java.io.File(RuntimeEnvironment.getApplication().getCacheDir(), "sample.ogg").toPath(), new byte[]{1, 2, 3});
         Context context = RuntimeEnvironment.getApplication();
         String authority = "awqat-audio-test";
         Uri audio = Uri.parse("content://" + authority + "/chosen");
@@ -1170,7 +1161,7 @@ public class PrayerSettingsTest {
             activity = controller.get();
             activity.onActivityResult(MainActivity.AUDIO, Activity.RESULT_OK, new Intent().setData(audio)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-            idle();
+            awaitImport();
 
             assertEquals(AudioNameProvider.NAME, activity.settings.voices.get(audio.toString()));
             assertEquals(AppSettings.Tone.ADHAN, activity.settings.selectedToneFor(ASR));
@@ -1198,6 +1189,7 @@ public class PrayerSettingsTest {
                     activity.getString(R.string.prayer_sound_from_phone));
             activity.onActivityResult(MainActivity.AUDIO, Activity.RESULT_OK, new Intent().setData(discarded)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            awaitImport();
             assertTrue(activity.settings.voices.containsKey(discarded.toString()));
             assertTrue(activity.getContentResolver().getPersistedUriPermissions().stream()
                     .anyMatch(grant -> discarded.equals(grant.getUri())));
@@ -1210,7 +1202,18 @@ public class PrayerSettingsTest {
         }
     }
 
+    private static void awaitImport() throws Exception {
+        java.util.concurrent.CompletableFuture.runAsync(() -> {}, AudioQuotaUi.worker())
+                .get(10, java.util.concurrent.TimeUnit.SECONDS);
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    }
+
     public static final class AudioNameProvider extends ContentProvider {
+        @Override public android.os.ParcelFileDescriptor openFile(Uri uri, String mode) throws java.io.FileNotFoundException {
+            return android.os.ParcelFileDescriptor.open(new java.io.File(getContext().getCacheDir(), "sample.ogg"),
+                    android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+
         private static final String NAME = "أذان المسجد.ogg";
 
         @Override public boolean onCreate() { return true; }

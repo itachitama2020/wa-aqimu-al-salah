@@ -13,7 +13,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -26,19 +31,102 @@ final class BackupArchive {
     static final String DEFAULT_NAME = "wa-aqimu-al-salah-backup.zip";
     static final long FILE_LIMIT = 56L * 1024 * 1024;
     private static final int FORMAT = 1;
-    private static final int DOCUMENT_LIMIT = 4 * 1024 * 1024;
-    private static final int AUDIO_LIMIT = 12 * 1024 * 1024;
+    static final int DOCUMENT_LIMIT = 9 * 1024 * 1024;
+    private static final long AUDIO_LIMIT = AudioQuota.LIMIT;
+    private static final long LEGACY_AUDIO_LIMIT = 20L * 1024 * 1024;
     private static final int TOTAL_AUDIO_LIMIT = 48 * 1024 * 1024;
-    private static final int MAX_RECORDINGS = 64;
+    private static final int MAX_RECORDINGS = 4096;
     private static final String MANIFEST = "backup.json";
     private static final String KIND = "com.awqat.masjid.backup";
 
     private BackupArchive() {}
 
     static Header write(Context context, File staged) throws IOException {
+        try {
+            return write(staged, BackupData.captureSettingsOnly(context), Collections.emptyMap());
+        } catch (JSONException invalid) {
+            throw new IOException("Could not capture settings", invalid);
+        }
+    }
+
+    /** Reserve space for settings first. A missing permission or oversized clip must not lose settings. */
+    static Header writeWithAudio(Context context, File staged, long budgetBytes) throws IOException {
+        long budget = Math.min(FILE_LIMIT, budgetBytes);
+        BackupData data = BackupData.capture(context);
+        Header settings;
+        try {
+            BackupData portable = BackupData.decode(data.encode());
+            portable.removeDeviceAudio();
+            settings = write(staged, portable, Collections.emptyMap());
+        } catch (JSONException invalid) {
+            throw new IOException("Could not capture settings", invalid);
+        }
+        if (staged.length() > budget) throw new IOException("Settings exceed the backup quota");
+        long available = Math.min(AudioQuota.LIMIT, budget - staged.length());
+        if (available <= 0) return settings;
+        File folder = null;
+        try {
+            Map<String, Long> sizes = new LinkedHashMap<>();
+            Map<String, String> originals = new LinkedHashMap<>();
+            data.remapAudio(path -> {
+                Uri uri = Uri.parse(path);
+                String original = originals.putIfAbsent(AudioQuota.identity(uri), path);
+                if (original != null) return original;
+                long size = "file".equals(uri.getScheme()) && uri.getPath() != null
+                        ? new File(uri.getPath()).length() : Long.MAX_VALUE;
+                sizes.put(path, size);
+                return path;
+            });
+            if (sizes.isEmpty()) return settings;
+            folder = Files.createTempDirectory(context.getCacheDir().toPath(), "backup-clips-").toFile();
+            List<String> paths = new ArrayList<>(sizes.keySet());
+            paths.sort(Comparator.comparingLong(sizes::get));
+            Map<String, File> clips = new LinkedHashMap<>();
+            for (String path : paths) {
+                if (clips.size() >= MAX_RECORDINGS || available <= 0) break;
+                long limit = Math.min(available, AUDIO_LIMIT);
+                long size = sizes.get(path);
+                if (size != Long.MAX_VALUE && size > limit) continue;
+                File clip = new File(folder, "voice-" + clips.size() + ".audio");
+                if (!stageClip(context, path, clip, limit)) continue;
+                clips.put(path, clip);
+                available -= clip.length();
+            }
+            // The voice library and ZIP headers also consume quota. Drop the largest clip if needed.
+            File candidate = new File(folder, "candidate.zip");
+            while (!clips.isEmpty()) {
+                BackupData selected = BackupData.decode(data.encode());
+                selected.remapAudio(path -> clips.containsKey(path) ? clips.get(path).getName() : "");
+                Header header = write(candidate, selected, clips);
+                if (candidate.length() <= budget) {
+                    Files.move(candidate.toPath(), staged.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                    return header;
+                }
+                clips.values().remove(Collections.max(clips.values(), Comparator.comparingLong(File::length)));
+            }
+        } catch (IOException | JSONException | SecurityException unavailable) {
+            if (!staged.isFile() || staged.length() == 0) throw new IOException("Could not stage backup", unavailable);
+            android.util.Log.w("BackupArchive", "Only settings could be included in this backup");
+        } finally {
+            if (folder != null) discard(folder);
+        }
+        return settings;
+    }
+
+    private static boolean stageClip(Context context, String path, File clip, long limit) {
+        try (InputStream source = BackupData.openAudio(context, path);
+             OutputStream output = Files.newOutputStream(clip.toPath())) {
+            return transfer(source, output, limit) > 0;
+        } catch (IOException | SecurityException | IllegalArgumentException unavailable) {
+            discard(clip);
+            return false;
+        }
+    }
+
+    private static Header write(File staged, BackupData data, Map<String, File> clips) throws IOException {
         Header header = new Header(UUID.randomUUID().toString(), System.currentTimeMillis());
         try {
-            BackupData data = BackupData.captureSettingsOnly(context);
             JSONObject manifest = new JSONObject().put("kind", KIND).put("format", FORMAT)
                     .put("revision", header.revision).put("savedAt", header.savedAt).put("data", data.encode());
             byte[] encoded = manifest.toString().getBytes(StandardCharsets.UTF_8);
@@ -47,6 +135,13 @@ final class BackupArchive {
                 zip.putNextEntry(new ZipEntry(MANIFEST));
                 zip.write(encoded);
                 zip.closeEntry();
+                for (File clip : clips.values()) {
+                    zip.putNextEntry(new ZipEntry(clip.getName()));
+                    try (InputStream source = Files.newInputStream(clip.toPath())) {
+                        transfer(source, zip, AUDIO_LIMIT);
+                    }
+                    zip.closeEntry();
+                }
             }
         } catch (JSONException invalid) {
             throw new IOException("Could not encode backup", invalid);
@@ -73,12 +168,12 @@ final class BackupArchive {
             long remaining = TOTAL_AUDIO_LIMIT;
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
                 String name = entry.getName();
-                if (!name.matches("voice-[0-9]{1,2}\\.audio") || audioPaths.size() >= MAX_RECORDINGS
+                if (!name.matches("voice-[0-9]{1,4}\\.audio") || audioPaths.size() >= MAX_RECORDINGS
                         || audioPaths.containsKey(name)) throw new IOException("Invalid recording in backup");
                 Files.createDirectories(folder.toPath());
                 File file = new File(folder, name);
                 try (OutputStream output = Files.newOutputStream(file.toPath())) {
-                    remaining -= transfer(zip, output, Math.min(remaining, AUDIO_LIMIT));
+                    remaining -= transfer(zip, output, Math.min(remaining, LEGACY_AUDIO_LIMIT));
                 }
                 audioPaths.put(name, Uri.fromFile(file).toString());
             }

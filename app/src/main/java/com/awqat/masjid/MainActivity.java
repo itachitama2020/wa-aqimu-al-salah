@@ -198,10 +198,6 @@ public final class MainActivity extends LocalizedActivity {
         });
     }
 
-    @Override public Object onRetainNonConfigurationInstance() {
-        return backupPage == null ? null : backupPage.retainDraft();
-    }
-
     @Override protected void onPause() {
         backupPage.setResumed(false);
         preferences.pauseUpdates();
@@ -296,15 +292,11 @@ public final class MainActivity extends LocalizedActivity {
             backupPage.handleConsentResult(result == RESULT_OK, data);
             return;
         }
-        if (request == BackupPage.OPEN_DOCUMENT || request == BackupPage.CHOOSE_GOOGLE_ACCOUNT) {
-            backupPage.handleResult(request, result == RESULT_OK ? data : null);
-            return;
-        }
         if (request == AUDIO) {
             preferences.importAudio(result == RESULT_OK && data != null ? data.getData() : null);
         }
         if (request == SOUND_LIBRARY && result == RESULT_OK) {
-            settings.reload();
+            preferences.libraryChanged();
             refreshSchedule();
             render(false);
         }

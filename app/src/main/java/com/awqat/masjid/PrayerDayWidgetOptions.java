@@ -325,7 +325,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
             case BOTH -> date.format(DateTimeFormatter.ofPattern("d MMMM (MM) uuuu", locale));
         };
         String digits = DisplayFormat.digits(label, settings.numberStyle);
-        return !settings.english ? "\u2066" + digits + "\u2069" : digits;
+        return DisplayFormat.gregorianDirection(digits, settings.english);
     }
 
     String hijriLabel(AppSettings settings, HijriEngine.Date date) {

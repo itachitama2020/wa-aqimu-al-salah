@@ -118,7 +118,7 @@ final class DisplayFormat {
     private static String gregorianLabel(LocalDate date, boolean monthName, NumberStyle numbers) {
         if (monthName) {
             String value = digits(date.format(L10n.english() ? DATE_ENGLISH : DATE), numbers);
-            return L10n.english() ? value : "\u2066" + value + "\u2069";
+            return gregorianDirection(value, L10n.english());
         }
         String weekday = date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, L10n.locale());
         return weekday + (L10n.english() ? ", " : "، ") + numericLabel(date, NUMERIC_DATE, numbers);
@@ -131,7 +131,12 @@ final class DisplayFormat {
 
     private static String numericLabel(LocalDate date, DateTimeFormatter pattern, NumberStyle numbers) {
         String value = digits(date.format(pattern), numbers);
-        return L10n.english() ? value : "\u2066" + value + "\u2069";
+        return gregorianDirection(value, L10n.english());
+    }
+
+    // A slash between numbers otherwise joins all components into one left-to-right run.
+    static String gregorianDirection(String value, boolean english) {
+        return english ? value : "\u2067" + value.replace("/", "\u200f/\u200f") + "\u2069";
     }
 
     static String hijriLabel(HijriEngine.Date hijri) {

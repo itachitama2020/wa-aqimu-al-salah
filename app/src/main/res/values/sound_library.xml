@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sound_library_title">الصوتيات</string>
+    <string name="audio_quota_usage">المستخدم %1$s من %2$s</string>
+    <string name="audio_quota_remaining">المتبقي %1$s</string>
+    <string name="audio_quota_warning">استخدمت ٩٠٪ أو أكثر من مساحة الصوتيات.</string>
+    <string name="audio_quota_insufficient">مساحة الصوتيات غير كافية</string>
+    <string name="audio_quota_over_limit">أكثر من %1$s</string>
+    <string name="audio_quota_insufficient_detail">حجم الملف %1$s والمتبقي %2$s. اختر ملفًا أصغر أو أزل تسجيلًا من المكتبة.</string>
+    <string name="audio_quota_manage">إدارة الصوتيات</string>
+    <string name="audio_quota_mib">%1$s م.ب</string>
+    <string name="audio_quota_kib">%1$s ك.ب</string>
+    <string name="audio_quota_pending">جارٍ حساب مساحة الصوتيات…</string>
+    <string name="audio_quota_busy">انتظر حتى يكتمل تحديث المكتبة.</string>
+    <string name="audio_quota_unavailable">تعذّرت قراءة تسجيل في المكتبة. أزله أو أضفه من جديد.</string>
     <string name="sound_library_summary">كل الأصوات المدمجة والمضافة والتنزيلات في مكان واحد. استمع لأي صوت ثم أضفه من الهاتف عند الحاجة. المكتبة لا تعيّن صوتًا لأي صلاة.</string>
     <string name="sound_library_back">رجوع</string>
     <string name="sound_library_import">إضافة صوت من الهاتف</string>
@@ -20,9 +32,9 @@
     <string name="sound_library_builtin_heading">الأصوات المدمجة</string>
     <string name="sound_library_downloads_heading">أصوات الأذان للتنزيل</string>
     <string name="sound_library_saved_heading">أصواتي</string>
-    <string name="sound_library_download">تنزيل وإضافة للمكتبة</string>
-    <string name="sound_library_add_download">إضافة للمكتبة</string>
-    <string name="sound_library_added">مضاف إلى المكتبة</string>
+    <string name="sound_library_download">تنزيل وإضافة</string>
+    <string name="sound_library_add_download">إضافة</string>
+    <string name="sound_library_added">مضاف</string>
     <string name="sound_library_downloading">جارٍ التنزيل…</string>
     <string name="sound_library_download_failed">تعذّر تنزيل الصوت. تحقق من الاتصال ثم حاول مجددًا.</string>
     <string name="sound_library_downloaded">تم تنزيل الصوت وإضافته للمكتبة.</string>

@@ -16,7 +16,21 @@ final class SoundLibraryStore {
     private SoundLibraryStore() {}
 
     static Map<String, String> read(Context context) {
-        return new LinkedHashMap<>(new AppSettings(context).voices);
+        return library(context, new AppSettings(context));
+    }
+
+    static Map<String, String> library(Context context, AppSettings settings) {
+        Map<String, String> files = new LinkedHashMap<>(settings.voices);
+        // Some legacy backups had a selected recording without a separate library entry.
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+            AppSettings.PrayerProfile profile = settings.profile(prayer);
+            for (String path : new String[]{profile.recording, profile.iqamaSound, profile.earlySound}) {
+                if (path != null && AudioQuota.external(Uri.parse(path)) && !files.containsKey(path)) {
+                    files.put(path, context.getString(R.string.sound_library_unknown_name));
+                }
+            }
+        }
+        return files;
     }
 
     static String displayName(Context context, Uri uri) {
@@ -32,8 +46,10 @@ final class SoundLibraryStore {
         return context.getString(R.string.sound_library_unknown_name);
     }
 
-    static boolean importAudio(Context context, Uri uri, String name) {
+    static synchronized boolean importAudio(Context context, Uri uri, String name) {
         if (uri == null || !"content".equals(uri.getScheme())) return false;
+        Map<String, String> files = read(context);
+        if (!AudioQuota.check(context, files, uri).allowed()) return false;
         var resolver = context.getContentResolver();
         boolean alreadyGranted = resolver.getPersistedUriPermissions().stream()
                 .anyMatch(grant -> grant.isReadPermission() && uri.equals(grant.getUri()));
@@ -44,31 +60,35 @@ final class SoundLibraryStore {
                 return false;
             }
         }
-        AppSettings settings = new AppSettings(context);
-        settings.voices.put(uri.toString(), name == null || name.isBlank()
-                ? context.getString(R.string.sound_library_unknown_name) : name.trim());
-        boolean stored = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
-                .putString("voiceLibrary", new JSONObject(settings.voices).toString()).commit();
+        boolean stored = insert(context, files, uri.toString(), name);
         if (!stored && !alreadyGranted) releaseReadGrant(context, uri);
         return stored;
     }
 
-    static boolean addDownloaded(Context context, String uri, String name) {
+    static synchronized boolean addDownloaded(Context context, String uri, String name) {
         if (uri == null || uri.isBlank()) return false;
-        AppSettings settings = new AppSettings(context);
-        settings.voices.put(uri, name == null || name.isBlank()
-                ? context.getString(R.string.sound_library_unknown_name) : name.trim());
-        return context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
-                .putString("voiceLibrary", new JSONObject(settings.voices).toString()).commit();
+        Uri local = Uri.parse(uri);
+        if (!"file".equals(local.getScheme())) return false;
+        Map<String, String> files = read(context);
+        if (!AudioQuota.check(context, files, local).allowed()) return false;
+        return insert(context, files, uri, name);
     }
 
-    static boolean remove(Context context, String path) {
+    private static boolean insert(Context context, Map<String, String> files, String uri, String name) {
+        files.put(uri, name == null || name.isBlank()
+                ? context.getString(R.string.sound_library_unknown_name) : name.trim());
+        return context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
+                .putString("voiceLibrary", new JSONObject(files).toString()).commit();
+    }
+
+    static synchronized boolean remove(Context context, String path) {
         if (path == null || path.isBlank()) return false;
         AppSettings settings = new AppSettings(context);
-        if (!settings.voices.containsKey(path)) return false;
-        settings.voices.remove(path);
+        Map<String, String> files = library(context, settings);
+        if (!files.containsKey(path)) return false;
+        files.remove(path);
         var preferences = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
-        var editor = preferences.edit().putString("voiceLibrary", new JSONObject(settings.voices).toString());
+        var editor = preferences.edit().putString("voiceLibrary", new JSONObject(files).toString());
         if (path.equals(settings.adhanUri)) editor.putString("adhanUri", "");
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             AppSettings.PrayerProfile profile = settings.profile(prayer);

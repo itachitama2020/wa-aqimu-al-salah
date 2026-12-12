@@ -26,6 +26,45 @@ import java.util.function.Predicate;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ-w384dp-h823dp-xhdpi")
 public class CalendarSwipeTest {
+    @Test public void numericDatePlacesDayOnRightAndYearOnLeftForBothDigitSets() {
+        for (String value : new String[]{"07/12/2026", "٠٧/١٢/٢٠٢٦"}) {
+            String rtl = DisplayFormat.gregorianDirection(value, false);
+            java.text.Bidi bidi = new java.text.Bidi(rtl, java.text.Bidi.DIRECTION_RIGHT_TO_LEFT);
+            byte[] levels = new byte[rtl.length()];
+            Integer[] indices = new Integer[rtl.length()];
+            for (int i = 0; i < rtl.length(); i++) {
+                levels[i] = (byte) bidi.getLevelAt(i);
+                indices[i] = i;
+            }
+            java.text.Bidi.reorderVisually(levels, 0, indices, 0, indices.length);
+            StringBuilder visible = new StringBuilder();
+            for (int i : indices) visible.append(rtl.charAt(i));
+            org.junit.Assert.assertEquals("2026/12/07", DisplayFormat.asciiNumber(visible.toString()));
+            org.junit.Assert.assertEquals(value, DisplayFormat.gregorianDirection(value, true));
+        }
+    }
+
+    @Test public void diagonalDaySwipeKeepsSameScrollAndRows() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(1);
+            tapText(activity, "ميلادي");
+            View month = measureMonth(activity);
+            View day = locate(content(activity), v -> v instanceof SchedulePages.CalendarSwipeCard && v != month);
+            ScrollView scroll = (ScrollView) day.getParent().getParent();
+            scroll.scrollTo(0, day.getTop());
+            int y = day.getTop() - scroll.getScrollY();
+            float x = day.getLeft() + day.getWidth() / 2f;
+            int direction = activity.today().getDayOfMonth() == 1 ? 1 : -1;
+            float center = y + day.getHeight() / 2f;
+            drag(scroll, x, center, x + direction * day.getWidth() / 3f, center + 90);
+            org.junit.Assert.assertSame(month, measureMonth(activity));
+            org.junit.Assert.assertSame(day, locate(content(activity), v -> v instanceof SchedulePages.CalendarSwipeCard && v != month));
+            org.junit.Assert.assertEquals(y, day.getTop() - scroll.getScrollY());
+            assertDayTimes(activity, activity.today().plusDays(direction));
+        }
+    }
+
     @Test public void arabicRightSwipeAdvancesAndRotationKeepsTheMonth() {
         try (var calendar = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = calendar.get();

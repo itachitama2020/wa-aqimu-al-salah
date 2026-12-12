@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="file" path="portable-settings-v1.json" />
+    <include domain="file" path="portable-settings-v2.zip" />
     <include domain="sharedpref" path="prayer_day_widgets.xml" />
     <include domain="sharedpref" path="prayer_widget_instances.xml" />
     <include domain="sharedpref" path="home_widget_interaction.xml" />

@@ -1,10 +1,12 @@
 package com.awqat.masjid;
 
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,11 +16,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Map;
-import java.util.concurrent.CompletionException;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.CompletableFuture;
 
 /** Standalone library for built-in, downloaded, and user-imported audio. */
 public final class SoundLibraryActivity extends LocalizedActivity {
@@ -32,7 +37,22 @@ public final class SoundLibraryActivity extends LocalizedActivity {
     private String previewKey;
     private long previewRequest;
     private boolean changed;
-    private VoiceDownloads.Source downloading;
+    private ScrollView scroll;
+    private TextView importButton;
+    private AudioQuotaUi quota;
+    private int usageRequest;
+    private Pending pending;
+    private boolean resumed;
+    private boolean finishAfterSave;
+    private OnBackInvokedCallback backCallback;
+
+    private record Pending(VoiceDownloads.Source download, int success, int failure,
+                           CompletableFuture<Outcome> work) {}
+
+    private record Outcome(boolean saved, AudioQuota.Result rejected) {
+        static Outcome completed(boolean saved) { return new Outcome(saved, null); }
+        static Outcome rejected(AudioQuota.Result result) { return new Outcome(false, result); }
+    }
     private final Runnable stopPreview = () -> stopPreview(true);
 
     @Override protected void onCreate(Bundle state) {
@@ -56,15 +76,45 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         ui.weighted(header, ui.text(getString(R.string.sound_library_title), 23, Ui.INK, true));
         page.addView(header);
 
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         list = ui.column();
-        scroll.addView(list);
+        LinearLayout body = ui.column();
+        scroll.addView(body);
+        quota = new AudioQuotaUi(this, ui, body);
+        body.addView(list);
         page.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
 
-        TextView importButton = ui.button(getString(R.string.sound_library_import), true, this::pickAudio);
+        importButton = ui.button(getString(R.string.sound_library_import), true, this::pickAudio);
         page.addView(importButton, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-        renderLibrary();
+        changed = state != null && state.getBoolean("soundLibraryChanged");
+        if (Build.VERSION.SDK_INT >= 33) {
+            backCallback = this::finishWithResult;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+        }
+        finishAfterSave = state != null && state.getBoolean("finishAfterSave")
+                && getLastNonConfigurationInstance() instanceof Pending;
+        if (getLastNonConfigurationInstance() instanceof Pending operation) watch(operation);
+        else renderLibrary();
+        refreshQuota();
+        if (state == null && getIntent().getBooleanExtra(AudioQuotaUi.MANAGE, false)) manageAudio();
+    }
+
+    private void manageAudio() {
+        scroll.post(() -> scroll.smoothScrollTo(0, list.getTop() + sectionCard.getTop() - ui.dp(38)));
+    }
+
+    private void refreshQuota() {
+        Context app = getApplicationContext();
+        int request = ++usageRequest;
+        var owner = new WeakReference<>(this);
+        CompletableFuture.supplyAsync(() -> AudioQuota.usage(app, SoundLibraryStore.read(app)), AudioQuotaUi.worker())
+                .thenAcceptAsync(value -> {
+                    SoundLibraryActivity screen = owner.get();
+                    if (screen != null && !screen.isDestroyed() && !screen.isFinishing()
+                            && screen.usageRequest == request) screen.quota.show(value);
+                }, main::post);
     }
 
     private void pickAudio() {
@@ -82,17 +132,18 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         super.onActivityResult(request, result, data);
         if (request != PICK_AUDIO || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        String name = SoundLibraryStore.displayName(this, uri);
-        if (!SoundLibraryStore.importAudio(this, uri, name)) {
-            Toast.makeText(this, R.string.sound_library_import_failed, Toast.LENGTH_LONG).show();
-            return;
-        }
-        changed = true;
-        Toast.makeText(this, R.string.sound_library_imported, Toast.LENGTH_SHORT).show();
-        renderLibrary();
+        Context app = getApplicationContext();
+        watch(new Pending(null, R.string.sound_library_imported, R.string.sound_library_import_failed,
+                CompletableFuture.supplyAsync(() -> {
+                    AudioQuota.Result check = AudioQuota.check(app, SoundLibraryStore.read(app), uri);
+                    if (!check.allowed()) return Outcome.rejected(check);
+                    return Outcome.completed(SoundLibraryStore.importAudio(app, uri, SoundLibraryStore.displayName(app, uri)));
+                }, AudioQuotaUi.worker())));
     }
 
     private void renderLibrary() {
+        importButton.setEnabled(pending == null);
+        importButton.setText(pending == null ? R.string.sound_library_import : R.string.audio_quota_busy);
         list.removeAllViews();
         Map<String, String> sounds = SoundLibraryStore.read(this);
         section(R.string.sound_library_builtin_heading);
@@ -139,6 +190,7 @@ public final class SoundLibraryActivity extends LocalizedActivity {
             TextView remove = ui.quietButton(getString(R.string.sound_library_remove),
                     () -> confirmRemove(key, name));
             remove.setContentDescription(getString(R.string.sound_library_remove) + " · " + name);
+            remove.setEnabled(pending == null);
             row.addView(remove);
         }
     }
@@ -169,12 +221,12 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         });
         caption.addView(attribution);
         ui.weighted(row, caption);
-        String label = downloading == source ? getString(R.string.sound_library_downloading)
+        String label = pending != null && pending.download() == source ? getString(R.string.sound_library_downloading)
                 : added ? getString(R.string.sound_library_added)
                 : available ? getString(R.string.sound_library_add_download)
                 : getString(R.string.sound_library_download);
         TextView action = ui.quietButton(label, () -> fetchDownload(source));
-        action.setEnabled(downloading == null && !added);
+        action.setEnabled(pending == null && !added);
         action.setContentDescription(label + " · " + L10n.tr(source.label));
         row.addView(action);
     }
@@ -184,23 +236,54 @@ public final class SoundLibraryActivity extends LocalizedActivity {
     }
 
     private void fetchDownload(VoiceDownloads.Source source) {
-        if (downloading != null) return;
-        downloading = source;
+        if (pending != null) return;
+        Context app = getApplicationContext();
+        var worker = AudioQuotaUi.worker();
+        var result = CompletableFuture.supplyAsync(
+                () -> AudioQuota.check(app, SoundLibraryStore.read(app), source.size), worker)
+                .thenCompose(check -> {
+                    if (!check.allowed()) return CompletableFuture.completedFuture(Outcome.rejected(check));
+                    return VoiceDownloads.fetchAsync(app, source).thenApplyAsync(path -> {
+                        // Library contents may have changed while the network transfer was running.
+                        AudioQuota.Result fresh = AudioQuota.check(app, SoundLibraryStore.read(app), Uri.parse(path));
+                        if (!fresh.allowed()) return Outcome.rejected(fresh);
+                        return Outcome.completed(SoundLibraryStore.addDownloaded(app, path, source.label));
+                    }, worker);
+                });
+        watch(new Pending(source, R.string.sound_library_downloaded, R.string.sound_library_download_failed, result));
+    }
+
+    private void watch(Pending operation) {
+        pending = operation;
         renderLibrary();
-        VoiceDownloads.fetchAsync(this, source).whenComplete((uri, failure) -> main.post(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            downloading = null;
-            Throwable error = failure instanceof CompletionException && failure.getCause() != null
-                    ? failure.getCause() : failure;
-            if (error != null || !SoundLibraryStore.addDownloaded(this, uri, source.label)) {
-                Toast.makeText(this, R.string.sound_library_download_failed, Toast.LENGTH_LONG).show();
-                renderLibrary();
+        var owner = new WeakReference<>(this);
+        operation.work().whenCompleteAsync((result, error) -> {
+            SoundLibraryActivity screen = owner.get();
+            if (screen != null && screen.pending == operation) screen.deliverIfReady();
+        }, main::post);
+    }
+
+    private void deliverIfReady() {
+        Pending operation = pending;
+        if (operation == null || !operation.work().isDone() || !resumed || isDestroyed() || isFinishing()) return;
+        pending = null;
+        boolean leaveOnSuccess = finishAfterSave;
+        finishAfterSave = false;
+        Outcome result = operation.work().isCompletedExceptionally() ? null : operation.work().getNow(null);
+        if (result != null && result.rejected() != null) {
+            AudioQuotaUi.showInsufficient(this, result.rejected(), this::manageAudio);
+        } else if (result == null || !result.saved()) {
+            Toast.makeText(this, operation.failure(), Toast.LENGTH_LONG).show();
+        } else {
+            changed = true;
+            if (operation.success() != 0) Toast.makeText(this, operation.success(), Toast.LENGTH_SHORT).show();
+            if (leaveOnSuccess) {
+                finishWithResult();
                 return;
             }
-            changed = true;
-            Toast.makeText(this, R.string.sound_library_downloaded, Toast.LENGTH_SHORT).show();
-            renderLibrary();
-        }));
+        }
+        renderLibrary();
+        refreshQuota();
     }
 
     private void togglePreview(String key, Uri uri) {
@@ -276,21 +359,47 @@ public final class SoundLibraryActivity extends LocalizedActivity {
 
     private void remove(String path) {
         stopPreview(false);
-        if (!SoundLibraryStore.remove(this, path)) {
-            Toast.makeText(this, R.string.sound_library_remove_failed, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        changed = true;
-        renderLibrary();
+        Context app = getApplicationContext();
+        watch(new Pending(null, 0, R.string.sound_library_remove_failed, CompletableFuture.supplyAsync(
+                () -> Outcome.completed(SoundLibraryStore.remove(app, path)),
+                AudioQuotaUi.worker())));
     }
 
     private void finishWithResult() {
         stopPreview(false);
+        if (pending != null) {
+            // The caller reloads the library only after the worker commits its changes.
+            finishAfterSave = true;
+            Toast.makeText(this, R.string.audio_quota_busy, Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (changed) setResult(RESULT_OK, new Intent().putExtra("soundLibraryChanged", true));
         finish();
     }
 
+    @Override public Object onRetainNonConfigurationInstance() { return pending; }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("soundLibraryChanged", changed);
+        state.putBoolean("finishAfterSave", finishAfterSave);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+        }
+        super.onDestroy();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        deliverIfReady();
+    }
+
     @Override protected void onPause() {
+        resumed = false;
         stopPreview(false);
         super.onPause();
     }
