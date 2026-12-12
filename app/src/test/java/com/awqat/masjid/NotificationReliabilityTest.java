@@ -134,7 +134,7 @@ public final class NotificationReliabilityTest {
         assertNotNull(status);
         Notification notice = status.getNotification();
         var next = PrayerExtras.next(settings, Instant.now(), false, null);
-        assertEquals(next.prayer.label, notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        assertEquals(next.prayer.label(next.date), notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
         assertTrue(notice.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
         assertTrue(notice.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
         assertEquals(next.at.toInstant().toEpochMilli(), notice.when);
@@ -247,7 +247,7 @@ public final class NotificationReliabilityTest {
         settings.iqamaMinutes = 16;
         settings.save();
         AlertScheduler.registerChannels(context);
-        ZonedDateTime adhan = settings.prayerTimes(LocalDate.of(2026, 12, 6)).get(PrayerEngine.Prayer.DHUHR);
+        ZonedDateTime adhan = settings.prayerTimes(LocalDate.of(2026, 12, 11)).get(PrayerEngine.Prayer.DHUHR);
         Instant at = adhan.toInstant();
         for (int phase = 0; phase < 4; phase++) {
             Instant now = at.plusSeconds(phase * 4 * 60);
@@ -259,7 +259,7 @@ public final class NotificationReliabilityTest {
             PrayerNotifications.updateStatus(context, settings, now);
             Notification notice = status().getNotification();
             assertEquals(at.plusSeconds(16 * 60).toEpochMilli(), notice.when);
-            assertEquals(PrayerEngine.Prayer.DHUHR.label, notice.extras.getCharSequence(Notification.EXTRA_TITLE));
+            assertEquals("صلاة الجمعة", notice.extras.getCharSequence(Notification.EXTRA_TITLE));
             View view = notice.contentView.apply(context, new FrameLayout(context));
             assertEquals(View.VISIBLE, view.findViewById(R.id.prayer_status_progress).getVisibility());
             assertTrue(((Chronometer) view.findViewById(R.id.prayer_status_countdown)).isCountDown());

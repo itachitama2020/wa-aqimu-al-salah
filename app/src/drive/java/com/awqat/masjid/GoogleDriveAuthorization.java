@@ -70,6 +70,11 @@ public final class GoogleDriveAuthorization implements DriveAuthorization {
     private static Result failure(Exception failure, String stage) {
         int status = failure instanceof ApiException api ? api.getStatusCode() : CommonStatusCodes.ERROR;
         Log.w("DriveAuthorization", stage + " failed with Google status " + status);
+        // A generic INTERNAL_ERROR can also mean a temporary outage. Only classify an
+        // explicit registration denial as configuration and never log the raw response.
+        if (failure instanceof ApiException api && DriveAuthorization.registrationRejected(api.getStatusMessage())) {
+            return new Result(null, null, R.string.backup_drive_configuration);
+        }
         int text = switch (status) {
             case CommonStatusCodes.DEVELOPER_ERROR -> R.string.backup_drive_configuration;
             case CommonStatusCodes.NETWORK_ERROR, CommonStatusCodes.TIMEOUT -> R.string.backup_drive_network;

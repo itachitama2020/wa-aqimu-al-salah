@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -27,7 +28,7 @@ final class BackupData {
     static final String READER = "adhkar_reader";
     static final List<String> STORES = Collections.unmodifiableList(Arrays.asList(AppSettings.STORE, COMPANION, READER));
     static final String RESTORED_AUDIO = "backup_audio";
-    private static final Set<String> BOOLEANS = names("hanafi", "quietEnabled",
+    private static final Set<String> BOOLEANS = names("hanafi", "quietEnabled", "prayerAlertsEnabled",
             "customPrayerSettings", "earlyEnabled", "adhanEnabled", "iqamaEnabled", "showNightTimes", "popupAdhan",
             "ongoingPrayer", "otherNotifications", "ongoingOnLockScreen", "flipToSilence", "sunriseAlarm", "suhoorAlarm", "fastingWeekdays",
             "fastingWhiteDays", "fastingOccasions", "darkTheme", "english", "use24Hour", "quietFriday", "quietTarawih",
@@ -64,6 +65,37 @@ final class BackupData {
             snapshot.put(name, entries);
         }
         return new BackupData(snapshot);
+    }
+
+    static BackupData captureSettingsOnly(Context context) throws JSONException, IOException {
+        BackupData data = capture(context);
+        data.removeDeviceAudio();
+        return data;
+    }
+
+    void removeDeviceAudio() throws JSONException, IOException {
+        Map<String, Object> settings = values.get(AppSettings.STORE);
+        settings.remove("voiceLibrary");
+        remapAudio(path -> "");
+        if (settings.containsKey("reminders")) {
+            JSONArray reminders = new JSONArray((String) settings.get("reminders"));
+            for (int i = 0; i < reminders.length(); i++) {
+                JSONObject reminder = reminders.optJSONObject(i);
+                if (reminder != null) resetCustomSound(reminder, "customSound");
+            }
+            settings.put("reminders", reminders.toString());
+        }
+        for (var entry : settings.entrySet()) {
+            if (!PresetReminders.isKey(entry.getKey())) continue;
+            JSONObject preset = new JSONObject((String) entry.getValue());
+            resetCustomSound(preset, "custom");
+            entry.setValue(preset.toString());
+        }
+    }
+
+    private static void resetCustomSound(JSONObject entry, String key) throws JSONException {
+        if ("CUSTOM".equals(entry.optString("sound"))) entry.put("sound", "DEFAULT");
+        entry.put(key, "");
     }
 
     JSONObject encode() throws JSONException {
@@ -110,7 +142,12 @@ final class BackupData {
             SharedPreferences preferences = prefs(context, name);
             previous.put(name, preferences.getAll());
             touched.add(name);
-            if (!replace(preferences, values.get(name))) {
+            Map<String, Object> incoming = new LinkedHashMap<>(values.get(name));
+            if (name.equals(AppSettings.STORE) && !incoming.containsKey("voiceLibrary")
+                    && previous.get(name).get("voiceLibrary") instanceof String library) {
+                incoming.put("voiceLibrary", library);
+            }
+            if (!replace(preferences, incoming)) {
                 for (String rollback : touched) replace(prefs(context, rollback), previous.get(rollback));
                 throw new IOException("Could not restore preferences");
             }
@@ -150,6 +187,9 @@ final class BackupData {
         if (key.equals(AppSettings.THEME_MODE_KEY)) {
             return value instanceof String mode && AppSettings.readEnum(AppSettings.ThemeMode.class, mode, null) != null;
         }
+        if (key.equals(AppSettings.FRIDAY_MODE_KEY)) {
+            return value instanceof String mode && AppSettings.readEnum(AppSettings.MuteMode.class, mode, null) != null;
+        }
         if (BOOLEANS.contains(key)) return value instanceof Boolean;
         if (INTEGERS.contains(key) || key.matches("(offset|early|iqama|volume)_(FAJR|SUNRISE|DHUHR|ASR|MAGHRIB|ISHA)")) {
             if (!(value instanceof Integer)) return false;
@@ -172,7 +212,8 @@ final class BackupData {
                 catch (DateTimeException invalidZone) { return false; }
             }
             if (key.equals("quietMuteMode")) {
-                return AppSettings.readEnum(AppSettings.MuteMode.class, (String) value, null) != null;
+                return !AppSettings.MuteMode.DND.name().equals(value)
+                        && AppSettings.readEnum(AppSettings.MuteMode.class, (String) value, null) != null;
             }
             return true;
         }
@@ -182,7 +223,8 @@ final class BackupData {
                 return value instanceof Boolean;
             }
             if (AppSettings.canLockPrayer(prayer) && AppSettings.quickQuietModeKey(prayer).equals(key)) {
-                return value instanceof String && AppSettings.readEnum(AppSettings.MuteMode.class, (String) value, null) != null;
+                return value instanceof String && !AppSettings.MuteMode.DND.name().equals(value)
+                        && AppSettings.readEnum(AppSettings.MuteMode.class, (String) value, null) != null;
             }
             String prefix = "profile_" + prayer.name() + "_";
             if (!key.startsWith(prefix)) continue;

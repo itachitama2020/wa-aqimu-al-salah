@@ -146,7 +146,7 @@ final class PrayerNotifications {
         String phase = localized.getString(window.iqamaReached ? R.string.status_iqama_reached
                 : window.iqama ? R.string.status_iqama : R.string.status_next_prayer);
         String time = ClockFormat.time(settings, window.until.atZone(settings.zone()));
-        String title = tr(window.slot.prayer.label);
+        String title = tr(window.slot.prayer.label(window.slot.date));
         String details = phase + " · " + time;
         String withCity = settings.city.isEmpty() ? details : details + " · " + L10n.city(settings.city);
         Bitmap progress = progressBar(localized, window);

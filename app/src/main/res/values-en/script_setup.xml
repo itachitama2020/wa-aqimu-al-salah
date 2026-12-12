@@ -1,0 +1,26 @@
+<resources>
+    <string name="backup_script_title">Connect with Google Apps Script</string>
+    <string name="backup_script_paired">Connected with Google Apps Script</string>
+    <string name="backup_script_size">Compressed backups can be up to 4 MiB.</string>
+    <string name="backup_script_hint">Generate a recovery key and store it off this phone, or paste your saved key. Only put the pairing key in your script’s AWQAT_AUTH property.</string>
+    <string name="backup_script_recovery">Recovery key</string>
+    <string name="backup_script_enter_key">Paste a saved key or generate one</string>
+    <string name="backup_script_generate">Generate key</string>
+    <string name="backup_script_copy_key">Copy key</string>
+    <string name="backup_script_copy_recovery">Copy recovery key</string>
+    <string name="backup_script_copy_auth">Copy pairing key for script</string>
+    <string name="backup_script_endpoint">Your web app URL</string>
+    <string name="backup_script_saved_key">I stored the URL and recovery key safely</string>
+    <string name="backup_script_link">Verify and connect</string>
+    <string name="backup_script_unlink">Disconnect</string>
+    <string name="backup_script_unlink_confirm">Confirm disconnect</string>
+    <string name="backup_script_cancel">Cancel</string>
+    <string name="backup_script_unlink_warning">The backup stays in Drive. You will need the URL and recovery key to reconnect.</string>
+    <string name="backup_script_copy_url">Copy URL</string>
+    <string name="backup_script_copied">Copied. Keep it safe.</string>
+    <string name="backup_script_copy_failed">Could not copy. Try again.</string>
+    <string name="backup_script_bad_url">Paste your script.google.com deployment URL ending in /exec.</string>
+    <string name="backup_script_bad_key">Check the recovery key.</string>
+    <string name="backup_script_secret_error">Cannot access the recovery key on this device. Use your saved key to reconnect.</string>
+    <string name="backup_script_connection_error">Could not reach your script. Check the deployment URL, pairing key and internet connection.</string>
+</resources>

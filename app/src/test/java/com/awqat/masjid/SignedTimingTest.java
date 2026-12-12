@@ -1,5 +1,9 @@
 package com.awqat.masjid;
 
+import static com.awqat.masjid.AppSettings.MuteMode.DND;
+import static com.awqat.masjid.AppSettings.MuteMode.OFF;
+import static com.awqat.masjid.AppSettings.MuteMode.SILENT;
+import static com.awqat.masjid.AppSettings.MuteMode.VIBRATE;
 import static com.awqat.masjid.AppSettings.PrayerOption.EARLY_MINUTES;
 import static com.awqat.masjid.AppSettings.PrayerOption.IQAMA_MINUTES;
 import static com.awqat.masjid.AppSettings.PrayerOption.QUIET_AFTER;
@@ -68,6 +72,75 @@ public final class SignedTimingTest {
         restored.restoreSnapshot(oldSnapshot);
         restored.save();
         assertEquals(-10, new AppSettings(context).fridayQuietOffset(true));
+    }
+
+    @Test public void fridayModeReplacesDhuhrOnlyOnFridayAndSurvivesBackup() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var prefs = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("quietFriday", true).apply();
+        AppSettings settings = new AppSettings(context);
+        assertEquals(SILENT, settings.fridayQuietMode());
+        assertTrue(settings.setPrayerQuietMode(DHUHR, VIBRATE));
+        settings.setQuietLead(DHUHR, 12);
+        settings.setQuietDuration(DHUHR, 45);
+        settings.setFridayQuietMode(DND);
+        settings.setFridayQuietLead(-3);
+        settings.setFridayQuietDuration(16);
+        settings.save();
+        BackupData backup = BackupData.decode(BackupData.capture(context).encode());
+        prefs.edit().clear().apply();
+        backup.restore(context);
+        AppSettings restored = new AppSettings(context);
+        LocalDate friday = LocalDate.of(2026, 12, 11);
+        ZonedDateTime noon = restored.prayerTimes(friday).get(DHUHR);
+        ZonedDateTime saturday = restored.prayerTimes(friday.plusDays(1)).get(DHUHR);
+        AlertScheduler.Plan plan = AlertScheduler.plan(restored, friday, false, false, false);
+        assertEquals(OFF, plan.quietModeAt(epoch(noon)));
+        assertEquals(DND, plan.quietModeAt(epoch(noon.plusMinutes(3))));
+        assertEquals(OFF, plan.quietModeAt(epoch(noon.plusMinutes(19))));
+        assertEquals(VIBRATE, plan.quietModeAt(epoch(saturday.minusMinutes(12))));
+        assertTrue(restored.toggleQuickQuiet(DHUHR, friday));
+        assertEquals(OFF, restored.quickQuietModeFor(DHUHR, friday));
+        assertEquals(VIBRATE, restored.quickQuietModeFor(DHUHR, friday.plusDays(1)));
+        assertFalse(restored.setPrayerQuietMode(DHUHR, DND));
+        restored.setFridayQuietDuration(-42);
+        assertEquals(0, restored.fridayQuietDuration());
+        restored.save();
+        assertEquals(OFF, new AppSettings(context).fridayQuietMode());
+    }
+
+    @Test public void legacyDhuhrQuietWindowIsCopiedOnceAndLockCoversFriday() {
+        Context context = RuntimeEnvironment.getApplication();
+        var prefs = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("customPrayerSettings", true).putInt("profile_DHUHR_QUIET_ENABLED", 2)
+                .putInt("profile_DHUHR_QUIET_DURATION", 25).putInt("profile_DHUHR_QUIET_BEFORE", 10).apply();
+        AppSettings settings = new AppSettings(context);
+        assertEquals(VIBRATE, settings.fridayQuietMode());
+        assertEquals(10, settings.fridayQuietLead());
+        assertEquals(25, settings.fridayQuietDuration());
+        settings.setQuietDuration(DHUHR, 33);
+        settings.save();
+        AppSettings saved = new AppSettings(context);
+        assertEquals(25, saved.fridayQuietDuration());
+        saved.savePrayersLocked(true);
+        assertFalse(saved.toggleQuickQuiet(DHUHR, LocalDate.of(2026, 12, 11)));
+        saved.setFridayQuietDuration(40);
+        assertEquals(25, saved.fridayQuietDuration());
+    }
+
+    @Test public void overlappingWindowsRecoverInOrderWithoutExtraEntryOrExit() {
+        AlertScheduler.Plan plan = new AlertScheduler.Plan();
+        ZonedDateTime time = ZonedDateTime.parse("2026-12-11T12:00:00+03:00");
+        plan.addQuiet(time, time.plusMinutes(50), VIBRATE);
+        plan.addQuiet(time.plusMinutes(5), time.plusMinutes(35), SILENT);
+        plan.addQuiet(time.plusMinutes(8), time.plusMinutes(20), DND);
+        plan.addQuietBoundaries();
+        assertEquals(DND, plan.quietModeAt(epoch(time.plusMinutes(10))));
+        assertEquals(SILENT, plan.quietModeAt(epoch(time.plusMinutes(20))));
+        assertEquals(VIBRATE, plan.quietModeAt(epoch(time.plusMinutes(35))));
+        assertEquals(OFF, plan.quietModeAt(epoch(time.plusMinutes(50))));
+        assertEquals(epoch(time.plusMinutes(50)), plan.quietEnd(epoch(time.plusMinutes(10))));
+        assertEquals(6, plan.timeline.size());
     }
 
     @Test public void alertAfterAdhanAndIqamaBeforeAdhanUseSignedTimes() {

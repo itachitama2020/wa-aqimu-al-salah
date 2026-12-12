@@ -32,6 +32,18 @@ import org.robolectric.annotation.Config;
 public class PrayerWidgetTest {
     private static final Instant SAMPLE = Instant.parse("2026-12-06T22:12:00Z");
 
+    @Test public void restoreMigratesWidgetAppearanceEvenWhenIdsAreSwapped() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("prayer_widget_instances", 0).edit()
+                .putInt("31.opacity", 41).putInt("32.opacity", 73).commit();
+        new PrayerWidget.Clock().onRestored(context, new int[]{31, 32}, new int[]{32, 31});
+        assertEquals(41, PrayerWidgetOptions.load(context, 32).opacity());
+        assertEquals(73, PrayerWidgetOptions.load(context, 31).opacity());
+        context.getSharedPreferences("prayer_day_widgets", 0).edit().putString("8.title", "الفجر").commit();
+        new PrayerDayWidget().onRestored(context, new int[]{8}, new int[]{44});
+        assertEquals("الفجر", PrayerDayWidgetOptions.load(context, 44).customTitle());
+    }
+
     @Test public void launchersGetSeparateImageAndScaledPreviewForEveryWidget() {
         Context context = RuntimeEnvironment.getApplication();
         var images = new HashSet<Integer>();

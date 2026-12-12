@@ -158,12 +158,14 @@ public final class AdhkarActivity extends LocalizedActivity {
         LinearLayout tools = ui.row();
         LinearLayout fontButtons = ui.row();
         fontButtons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        TextView smaller = ui.button(tr("أ−"), false, () -> setFont(-2));
+        TextView smaller = ui.stepFace(tr("أ−"));
+        smaller.setOnClickListener(view -> setFont(-2));
         smaller.setContentDescription(tr("تصغير خط الأذكار"));
-        fontButtons.addView(smaller);
-        TextView larger = ui.button(tr("أ+"), false, () -> setFont(2));
+        fontButtons.addView(smaller, ui.stepSize());
+        TextView larger = ui.stepFace(tr("أ+"));
+        larger.setOnClickListener(view -> setFont(2));
         larger.setContentDescription(tr("تكبير خط الأذكار"));
-        fontButtons.addView(larger);
+        fontButtons.addView(larger, ui.stepSize());
         tools.addView(fontButtons);
         ui.weighted(tools, ui.button(meanings ? tr("إخفاء النطق والمعنى") : tr("النطق والمعنى بالإنجليزية"), false, () -> {
             meanings = !meanings;

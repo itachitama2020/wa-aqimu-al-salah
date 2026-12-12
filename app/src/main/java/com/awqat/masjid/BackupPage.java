@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -26,12 +27,15 @@ final class BackupPage {
     private final MainActivity activity;
     private final DriveBackups backups;
     private final Ui ui;
+    private final ScriptSetup scriptSetup;
     private LinearLayout content;
     private BackupModeSwitch mode;
     private TextView save;
     private TextView restore;
     private TextView last;
     private boolean resumed;
+    private Boolean linkedOnEntry;
+    private boolean alternate;
     private DriveBackups.CloudAction pendingConsent;
     private boolean googleChoosesConsentAccount;
     private DriveBackups.CloudAction pendingAccount;
@@ -40,16 +44,37 @@ final class BackupPage {
         this.activity = activity;
         this.backups = backups;
         ui = activity.ui;
+        scriptSetup = new ScriptSetup(activity, ui, backups);
     }
 
     void render(LinearLayout page, Runnable back) {
-        TextView backButton = ui.quietButton(activity.getString(R.string.backup_back), back);
+        if (linkedOnEntry == null) linkedOnEntry = backups.linked() || backups.candidate() != null
+                || pendingConsent != null || pendingAccount != null;
+        boolean advanced = alternate != linkedOnEntry;
+        TextView backButton = ui.quietButton(activity.getString(alternate
+                ? R.string.backup_back_overview : R.string.backup_back), back);
         LinearLayout.LayoutParams backSize = new LinearLayout.LayoutParams(WRAP, WRAP);
         backSize.gravity = Gravity.START;
         page.addView(backButton, backSize);
         ui.gap(page, 5);
-        ui.title(page, activity.getString(R.string.backup_title));
+        ui.title(page, activity.getString(advanced ? R.string.backup_title : R.string.backup_phone_title));
         ui.gap(page, 12);
+        if (!advanced) {
+            LinearLayout card = ui.card(page);
+            ui.pad(card, 14, 12, 6);
+            card.addView(ui.text(activity.getString(R.string.backup_phone_description), 15, INK, false));
+            ui.gap(card, 10);
+            action(card, R.string.backup_phone_open, true, true, this::openPhoneSettings);
+            card.addView(ui.text(activity.getString(R.string.backup_phone_restore), 14, SUB, false));
+            ui.gap(card, 6);
+            if (!alternate) {
+                ui.gap(page, 12);
+                action(page, R.string.backup_advanced, false, true, this::showAlternate);
+            }
+            return;
+        }
+        page.addView(ui.text(activity.getString(R.string.backup_description), 14, SUB, false));
+        ui.gap(page, 8);
         heading(page, R.string.settings_group_backup_mode);
         mode = new BackupModeSwitch(activity, ui, this::setAutomatic);
         page.addView(mode, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -72,13 +97,45 @@ final class BackupPage {
         refresh();
     }
 
+    private void openPhoneSettings() {
+        try {
+            activity.startActivity(new Intent("com.android.settings.BACKUP_SETTINGS")
+                    .setPackage("com.android.settings"));
+            return;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            // Some manufacturers only expose backup controls through the Settings app.
+        }
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_SETTINGS));
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            // The same instructions also apply if Settings is restricted on a managed device.
+        }
+        activity.toast(activity.getString(R.string.backup_phone_search));
+    }
+
+    private void showAlternate() {
+        alternate = true;
+        activity.render(true);
+    }
+
+    boolean backToOverview() {
+        if (!alternate) return false;
+        cancelActions();
+        alternate = false;
+        activity.render(true);
+        return true;
+    }
+
     void leave() {
+        if (content != null) scriptSetup.dispose();
         content = null;
         mode = null;
         save = null;
         restore = null;
         last = null;
     }
+
+    Object retainDraft() { return scriptSetup.retainDraft(); }
 
     void setResumed(boolean value) {
         resumed = value;
@@ -112,7 +169,7 @@ final class BackupPage {
         heading(content, R.string.settings_group_backup_actions);
         LinearLayout actions = ui.card(content);
         ui.pad(actions, 12, 9, 3);
-        if (!backups.documentDriveLinked()) showAccount(actions);
+        if (!backups.documentDriveLinked() && !backups.scriptLinked()) showAccount(actions);
         int status = backups.message();
         int caption = waitingForDrive ? R.string.backup_working : status == 0 ? backupStatus() : status;
         TextView state = ui.text(activity.getString(caption), 13, SUB, false);
@@ -121,7 +178,7 @@ final class BackupPage {
         actions.addView(state);
         boolean documentNeedsConnection = backups.documentDriveLinked() && (status == R.string.backup_document_permission
                 || status == R.string.backup_read_failed || status == R.string.backup_write_failed);
-        if (backups.cloudAvailable() && (documentNeedsConnection || !backups.documentDriveLinked()
+        if (!backups.scriptLinked() && backups.cloudAvailable() && (documentNeedsConnection || !backups.documentDriveLinked()
                 && (!backups.cloudLinked() || backups.accessNeeded() || documentFallback(status)))) {
             action(actions, R.string.backup_connect, false, editable,
                     () -> cloud(DriveBackups.CloudAction.CONNECT));
@@ -133,6 +190,8 @@ final class BackupPage {
         if (backups.automaticPaused()) {
             action(actions, R.string.backup_resume_automatic, false, editable, backups::retryAutomaticSave);
         }
+        if (!backups.linked() || backups.scriptLinked()) scriptSetup.render(content, editable);
+        if (!alternate) action(content, R.string.backup_phone_title, false, editable, this::showAlternate);
     }
 
     private void showAccount(LinearLayout actions) {
@@ -182,7 +241,7 @@ final class BackupPage {
             else backups.restore();
         });
         int status = backups.message();
-        if (found.cloud != null && (status == R.string.backup_read_failed || documentFallback(status))) {
+        if (found.cloud != null && !backups.scriptLinked() && (status == R.string.backup_read_failed || documentFallback(status))) {
             action(card, R.string.backup_restore_file, false, editable, this::pickOldBackup);
         }
         TextView cancel = ui.quietButton(activity.getString(android.R.string.cancel), backups::cancelRestore);
@@ -199,7 +258,9 @@ final class BackupPage {
 
     private void findBackup() {
         int status = backups.message();
-        if (backups.documentDriveLinked() && (status == R.string.backup_read_failed || status == R.string.backup_document_permission)) {
+        if (backups.scriptLinked()) {
+            cloud(DriveBackups.CloudAction.LOOK_UP);
+        } else if (backups.documentDriveLinked() && (status == R.string.backup_read_failed || status == R.string.backup_document_permission)) {
             pickOldBackup();
         } else if (documentFallback(status)) {
             pickOldBackup();
@@ -238,7 +299,9 @@ final class BackupPage {
     private void setAutomatic(boolean automatic) {
         boolean turnedOn = automatic && !backups.automatic();
         backups.setAutomatic(automatic);
-        if (turnedOn && backups.cloudAvailable() && !backups.linked()) cloud(DriveBackups.CloudAction.CONNECT);
+        if (turnedOn && backups.cloudAvailable() && !backups.linked() && scriptSetup.retainDraft() == null) {
+            cloud(DriveBackups.CloudAction.CONNECT);
+        }
     }
 
     private void pickGoogleAccount(DriveBackups.CloudAction action) {
@@ -286,12 +349,16 @@ final class BackupPage {
     }
 
     void saveState(Bundle state) {
+        if (linkedOnEntry != null) state.putBoolean("backupLinkedOnEntry", linkedOnEntry);
+        state.putBoolean("backupAlternate", alternate);
         if (pendingAccount != null) state.putString("backupAccountAction", pendingAccount.name());
         if (pendingConsent != null) state.putString("backupConsentAction", pendingConsent.name());
         state.putBoolean("backupGoogleChoosesConsentAccount", googleChoosesConsentAccount);
     }
 
     void restoreState(Bundle state) {
+        if (state.containsKey("backupLinkedOnEntry")) linkedOnEntry = state.getBoolean("backupLinkedOnEntry");
+        alternate = state.getBoolean("backupAlternate");
         String accountAction = state.getString("backupAccountAction");
         if (accountAction != null) pendingAccount = DriveBackups.CloudAction.valueOf(accountAction);
         String action = state.getString("backupConsentAction");
@@ -326,6 +393,12 @@ final class BackupPage {
     }
 
     void cancelPendingRestore() {
+        linkedOnEntry = null;
+        alternate = false;
+        cancelActions();
+    }
+
+    private void cancelActions() {
         if (content != null) {
             backups.cancelConsent();
             pendingConsent = null;

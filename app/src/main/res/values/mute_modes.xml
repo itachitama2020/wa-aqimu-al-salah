@@ -3,4 +3,7 @@
     <string name="prayer_quiet_mode_off">الصامت متوقف</string>
     <string name="prayer_quiet_mode_vibrate">صامت مع اهتزاز</string>
     <string name="prayer_quiet_mode_silent">صامت بلا اهتزاز</string>
+    <string name="prayer_quiet_mode_dnd">عدم الإزعاج</string>
+    <string name="prayer_friday_heading">يوم الجمعة</string>
+    <string name="prayer_dhuhr_heading">الظهر في بقية الأيام</string>
 </resources>

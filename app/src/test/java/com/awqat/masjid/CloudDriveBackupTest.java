@@ -149,6 +149,19 @@ public final class CloudDriveBackupTest {
         assertEquals(0, drive.writes);
     }
 
+    @Test public void registrationFailureDoesNotReopenConsentOrWrite() {
+        assertTrue(DriveAuthorization.registrationRejected("Unknown error [status=UNREGISTERED_ON_API_CONSOLE]"));
+        assertFalse(DriveAuthorization.registrationRejected("Internal error"));
+        assertFalse(DriveAuthorization.registrationRejected(null));
+        assertFalse(DriveAuthorization.grantsAppData(null));
+        consentError = R.string.backup_drive_configuration;
+        assertFalse(backups.finishConsent(DriveBackups.CloudAction.SAVE_NOW, true, new Intent(), true));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(R.string.backup_drive_configuration, backups.message());
+        assertEquals(0, backups.lastSaved());
+        assertTrue(requestedAccounts.isEmpty());
+    }
+
     @Test public void playFailureAfterConsentUsesGoogleAccountSelectionOnTheNextExplicitSave() throws Exception {
         assertTrue(backups.chooseCloudAccount("user@example.test"));
         consentError = R.string.backup_drive_services;
@@ -708,6 +721,120 @@ public final class CloudDriveBackupTest {
         assertEquals("Local settings", new AppSettings(context).city);
         passBackupInterval();
         assertEquals(0, drive.writes);
+    }
+
+    private static final String SCRIPT = "https://script.google.com/macros/s/abcdefghijklmnopqrstuvwxy/exec";
+
+    private DriveBackups scriptController(ScriptVault vault) {
+        return new DriveBackups(context, Runnable::run, null,
+                ignored -> { throw new AssertionError("OAuth should not be used by a paired script"); },
+                SystemClock::elapsedRealtime, vault, pair -> drive);
+    }
+
+    private static ScriptVault testVault() throws Exception {
+        javax.crypto.KeyGenerator generator = javax.crypto.KeyGenerator.getInstance("AES");
+        generator.init(256);
+        javax.crypto.SecretKey key = generator.generateKey();
+        return new ScriptVault(create -> key);
+    }
+
+    @Test public void scriptVaultRandomizesCiphertextAndRejectsWrongDeviceAndInvalidKeys() throws Exception {
+        ScriptVault vault = testVault();
+        String key = ScriptVault.newKey();
+        assertEquals(43, key.length());
+        assertEquals(64, ScriptVault.authKey(key).length());
+        assertFalse(ScriptVault.validKey(key + "="));
+        assertFalse(ScriptVault.validKey(ScriptVault.authKey(key)));
+        ScriptVault.Pair pair = new ScriptVault.Pair(SCRIPT, key);
+        String sealed = vault.seal(pair);
+        assertFalse(sealed.equals(vault.seal(pair)));
+        assertEquals(key, vault.open(sealed).key);
+        assertEquals(SCRIPT, vault.open(sealed).url);
+        ScriptVault differentDevice = testVault();
+        org.junit.Assert.assertThrows(java.security.GeneralSecurityException.class,
+                () -> differentDevice.open(sealed));
+    }
+
+    @Test public void scriptPairingRejectsInvalidEndpointAndFailedProbeWithoutLinking() throws Exception {
+        backups = scriptController(testVault());
+        String key = ScriptVault.newKey();
+        assertFalse(backups.connectScript(SCRIPT + "?leak=true", key));
+        assertFalse(backups.connectScript(SCRIPT, "bad"));
+        drive.findFailure = new IOException("No network");
+        assertTrue(backups.connectScript(SCRIPT, key));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(backups.linked());
+        assertFalse(backups.scriptLinked());
+        assertEquals(R.string.backup_script_connection_error, backups.message());
+        assertEquals(0, drive.creates);
+    }
+
+    @Test public void scriptPairingReusesOneFileAndRequiresApprovalBeforeRestoring() throws Exception {
+        ScriptVault vault = testVault();
+        backups = scriptController(vault);
+        String key = ScriptVault.newKey();
+        city("City A");
+        assertTrue(backups.connectScript(SCRIPT, key));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(backups.scriptLinked());
+        assertEquals(1, drive.creates);
+        assertEquals("City A", storedCity());
+        assertFalse(BackupData.STORES.contains("drive_backup"));
+        String state = context.getSharedPreferences("drive_backup", Context.MODE_PRIVATE).getAll().toString();
+        assertFalse(state.contains(key));
+        assertFalse(state.contains(SCRIPT));
+        backups = scriptController(vault);
+        assertEquals(key, backups.scriptRecoveryKey());
+        assertEquals(SCRIPT, backups.scriptUrl());
+        city("City B");
+        backups.saveManuallyInteractive();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, drive.creates);
+        assertEquals(2, drive.writes);
+        assertEquals("City B", storedCity());
+        assertTrue(backups.disconnectScript());
+        assertFalse(backups.linked());
+        city("City C");
+        assertTrue(backups.connectScript(SCRIPT, key));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(backups.candidate());
+        assertEquals(2, drive.writes);
+        assertEquals("City C", new AppSettings(context).city);
+        backups.cloudInteractive(DriveBackups.CloudAction.RESTORE);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("City B", new AppSettings(context).city);
+    }
+
+    @Test public void scriptManualModeAndKeystoreFailureNeverWriteWithoutAuthorization() throws Exception {
+        backups = scriptController(testVault());
+        backups.setAutomatic(false);
+        assertTrue(backups.connectScript(SCRIPT, ScriptVault.newKey()));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, drive.creates);
+        backups = scriptController(testVault());
+        backups.saveManuallyInteractive();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(R.string.backup_script_secret_error, backups.message());
+        assertEquals(0, drive.creates);
+    }
+
+    @Test public void scriptScheduleCoalescesChangesAndUsesExistingEncryptedPairing() throws Exception {
+        backups = scriptController(testVault());
+        city("Initial");
+        assertTrue(backups.connectScript(SCRIPT, ScriptVault.newKey()));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, drive.writes);
+        city("First change");
+        city("Second change");
+        assertTrue(backups.automaticSavePending());
+        assertFalse(backups.startAutomaticSave(() -> {}));
+        passBackupInterval();
+        assertEquals(2, drive.writes);
+        assertEquals("Second change", storedCity());
+        assertFalse(backups.automaticSavePending());
+        passBackupInterval();
+        assertEquals(2, drive.writes);
+        assertEquals(0, authorizationRequests);
     }
 
     private void city(String name) {

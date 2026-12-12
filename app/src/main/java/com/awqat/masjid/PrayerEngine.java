@@ -19,6 +19,18 @@ public final class PrayerEngine {
         Prayer(String label) {
             this.label = label;
         }
+
+        boolean isFridayPrayer(LocalDate date) {
+            return this == DHUHR && date.getDayOfWeek() == java.time.DayOfWeek.FRIDAY;
+        }
+
+        String label(LocalDate date) {
+            return isFridayPrayer(date) ? "صلاة الجمعة" : label;
+        }
+
+        String shortLabel(LocalDate date) {
+            return isFridayPrayer(date) ? "الجمعة" : label;
+        }
     }
 
     // Angle and interval conventions: https://praytimes.org/calculation

@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.TextView;
 
 import org.junit.Rule;
@@ -38,7 +39,7 @@ import java.util.Arrays;
 public final class DriveBackupTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
-    @Test public void roundTripPreservesSettingsHistoryAndRemapsLocalRecordings() throws Exception {
+    @Test public void roundTripPreservesSettingsAndRemindersWithoutLocalRecordings() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         var preferences = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
         var history = context.getSharedPreferences(BackupData.COMPANION, Context.MODE_PRIVATE);
@@ -75,9 +76,9 @@ public final class DriveBackupTest {
         assertEquals(settings.latitude, restored.latitude, 0);
         assertTrue(restored.use24Hour);
         assertEquals("My reminder", restored.reminders.get(0).title);
-        assertEquals("My recording", restored.voices.get(restored.adhanUri));
+        assertTrue(restored.voices.isEmpty());
         assertFalse(localUri.equals(restored.adhanUri));
-        assertArrayEquals(bytes, Files.readAllBytes(new File(Uri.parse(restored.adhanUri).getPath()).toPath()));
+        try (var zip = new java.util.zip.ZipFile(archive)) { assertEquals(1, zip.size()); }
         assertEquals(7, history.getInt("prayers_2026-12-06", 0));
         assertEquals(42, history.getInt("freeDhikr", 0));
         assertEquals(30, reader.getInt("font", 0));
@@ -108,12 +109,55 @@ public final class DriveBackupTest {
             DriveBackups backups = DriveBackups.get(activity);
             assertTrue(backups.automatic());
             assertFalse(backups.linked());
+            click(activity.findViewById(android.R.id.content), activity.getString(R.string.backup_advanced));
             click(activity.findViewById(android.R.id.content), activity.getString(R.string.backup_manual));
             assertFalse(backups.automatic());
             controller.recreate();
             activity = controller.get();
             assertFalse(DriveBackups.get(activity).automatic());
             assertNotNull(find(activity.findViewById(android.R.id.content), activity.getString(R.string.settings_save)));
+        }
+    }
+
+    @Test public void scriptPairingStaysPrivateAcrossRotationAndNeedsExplicitConfirmation() {
+        Context app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("drive_backup", Context.MODE_PRIVATE).edit().clear().apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            View root = activity.findViewById(android.R.id.content);
+            click(root, activity.getString(R.string.backup_settings));
+            click(root, activity.getString(R.string.backup_advanced));
+            click(root, activity.getString(R.string.backup_script_generate));
+            EditText key = root.findViewById(find(root, activity.getString(R.string.backup_script_recovery)).getLabelFor());
+            assertFalse(key.isSaveEnabled());
+            assertTrue(key.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod);
+            String recovery = key.getText().toString();
+            assertTrue(ScriptVault.validKey(recovery));
+            assertFalse(find(root, activity.getString(R.string.backup_script_generate)).isEnabled());
+            click(root, activity.getString(R.string.backup_script_copy_auth));
+            var clip = app.getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+            assertNotNull(clip);
+            assertTrue(ScriptVault.authKey(recovery).contentEquals(clip.getItemAt(0).getText()));
+            assertTrue(clip.getDescription().getExtras().getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE));
+            EditText url = root.findViewById(find(root, activity.getString(R.string.backup_script_endpoint)).getLabelFor());
+            url.setText("https://script.google.com/macros/s/012345678901234567890/exec");
+            assertFalse(find(root, activity.getString(R.string.backup_script_link)).isEnabled());
+            View saved = find(root, activity.getString(R.string.backup_script_saved_key));
+            assertTrue(saved.isEnabled() && saved.isClickable());
+            saved.performClick();
+            assertTrue(find(root, activity.getString(R.string.backup_script_link)).isEnabled());
+            controller.recreate();
+            activity = controller.get();
+            root = activity.findViewById(android.R.id.content);
+            key = root.findViewById(find(root, activity.getString(R.string.backup_script_recovery)).getLabelFor());
+            assertTrue(recovery.contentEquals(key.getText()));
+            assertTrue(find(root, activity.getString(R.string.backup_script_link)).isEnabled());
+            key.setText("invalid");
+            assertFalse(find(root, activity.getString(R.string.backup_script_link)).isEnabled());
+            assertFalse(find(root, activity.getString(R.string.backup_script_copy_auth)).isEnabled());
+            activity.openTab(0);
+            assertNull(activity.onRetainNonConfigurationInstance());
         }
     }
 
@@ -159,6 +203,7 @@ public final class DriveBackupTest {
             activity.openTab(3);
             click(activity.findViewById(android.R.id.content), activity.getString(R.string.backup_settings));
             View root = activity.findViewById(android.R.id.content);
+            click(root, activity.getString(R.string.backup_advanced));
             assertNotNull(find(root, activity.getString(R.string.backup_drive_permission_pending)));
             click(root, activity.getString(R.string.settings_save));
             var shadow = Shadows.shadowOf(activity);

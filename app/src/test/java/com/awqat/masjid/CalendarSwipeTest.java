@@ -125,6 +125,57 @@ public class CalendarSwipeTest {
         }
     }
 
+    @Test public void daySwipeCrossesMonthBoundaryAndShowsTimesWithoutOpeningSettings() {
+        try (var calendar = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = calendar.get();
+            activity.openTab(1);
+            tapText(activity, "ميلادي");
+            tapArrow(activity, "الشهر التالي");
+            LocalDate first = activity.today().withDayOfMonth(1).plusMonths(1);
+            dragDay(activity, -1);
+            assertDayTimes(activity, first.minusDays(1));
+            dragDay(activity, 1);
+            assertDayTimes(activity, first);
+            calendar.recreate();
+            assertDayTimes(calendar.get(), first);
+        }
+    }
+
+    @Test public void englishDaySwipeMovesOneDayInEitherDirection() {
+        AppSettings saved = new AppSettings(RuntimeEnvironment.getApplication());
+        saved.english = true;
+        saved.save();
+        try (var calendar = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = calendar.get();
+            activity.openTab(1);
+            LocalDate today = activity.today();
+            dragDay(activity, -1);
+            assertDayTimes(activity, today.plusDays(1));
+            dragDay(activity, 1);
+            assertDayTimes(activity, today);
+        }
+    }
+
+    private static void assertDayTimes(MainActivity activity, LocalDate date) {
+        assertSelectedDate(activity, date);
+        for (var time : activity.settings.prayerTimes(date).values()) {
+            String expected = activity.time(time);
+            assertNotNull(expected, locate(content(activity), view -> view instanceof TextView text
+                    && expected.contentEquals(text.getText())));
+        }
+    }
+
+    private static void dragDay(MainActivity activity, int direction) {
+        View month = measureMonth(activity);
+        View day = locate(content(activity), view -> view instanceof SchedulePages.CalendarSwipeCard && view != month);
+        assertNotNull(day);
+        ScrollView scroll = (ScrollView) day.getParent().getParent();
+        scroll.scrollTo(0, day.getTop());
+        float x = day.getLeft() + day.getWidth() / 2f;
+        float y = day.getTop() - scroll.getScrollY() + day.getHeight() / 2f;
+        drag(scroll, x, y, x + direction * day.getWidth() / 3f, y);
+    }
+
     private static void dragMonth(MainActivity activity, int direction) {
         View month = measureMonth(activity);
         View scroll = (View) month.getParent().getParent();
@@ -178,8 +229,8 @@ public class CalendarSwipeTest {
         root.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.EXACTLY));
         root.layout(0, 0, 720, 1100);
-        SchedulePages.MonthSwipeCard month = (SchedulePages.MonthSwipeCard)
-                locate(root, SchedulePages.MonthSwipeCard.class::isInstance);
+        SchedulePages.CalendarSwipeCard month = (SchedulePages.CalendarSwipeCard)
+                locate(root, SchedulePages.CalendarSwipeCard.class::isInstance);
         assertNotNull(month);
         return month;
     }

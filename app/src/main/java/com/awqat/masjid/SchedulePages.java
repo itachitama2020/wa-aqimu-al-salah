@@ -26,7 +26,7 @@ import java.util.function.Consumer;
 
 final class SchedulePages {
     private enum ViewMode { CALENDAR, TIMETABLE, EVENTS }
-    private static final int MONTH_SWIPE_DISTANCE_DP = 48;
+    private static final int SWIPE_DISTANCE_DP = 48;
     private static final DayOfWeek[] WEEK = {DayOfWeek.SUNDAY, DayOfWeek.MONDAY,
         DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY};
     private static final String[] WEEK_LABELS = {"الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"};
@@ -95,7 +95,7 @@ final class SchedulePages {
         }
         LocalDate first = monthStart(focus);
         LocalDate after = monthEnd(first);
-        MonthSwipeCard month = new MonthSwipeCard(activity, ui.dp(MONTH_SWIPE_DISTANCE_DP),
+        CalendarSwipeCard month = new CalendarSwipeCard(activity, ui.dp(SWIPE_DISTANCE_DP),
                 next -> moveCalendarMonth(first, after, next));
         month.setBackground(ui.cardSurface());
         month.setClipToOutline(true);
@@ -146,12 +146,18 @@ final class SchedulePages {
         }, tr("مشاركة الشهر"), false, () -> shareMonth(first, after, monthName));
         page.addView(controls);
         ui.gap(page, 13);
+        CalendarSwipeCard day = new CalendarSwipeCard(activity, ui.dp(SWIPE_DISTANCE_DP),
+                nextDay -> {
+                    focus = focus.plusDays(nextDay ? 1 : -1);
+                    activity.render(false);
+                });
+        page.addView(day, new LinearLayout.LayoutParams(MATCH, WRAP));
         HijriEngine.Date h = hijri(focus);
-        ui.title(page, hijriLabel(h));
-        activity.note(page, gregorianLabel(focus, settings));
+        ui.title(day, hijriLabel(h));
+        activity.note(day, gregorianLabel(focus, settings));
         String occasion = PrayerExtras.occasion(h);
-        if (!occasion.isEmpty()) activity.note(page, occasion);
-        activity.prayerCard(page, settings.prayerTimes(focus), null, focus);
+        if (!occasion.isEmpty()) activity.note(day, occasion);
+        activity.prayerCard(day, settings.prayerTimes(focus), null, focus);
         ui.gap(page, 9);
         page.addView(ui.button(tr("إضافة تذكير لهذا اليوم"), false, () -> reminderPages.openEditor(null, focus, !hijriMode)));
         activity.note(page, tr(settings.calendar.description));
@@ -162,23 +168,23 @@ final class SchedulePages {
         activity.render(false);
     }
 
-    static final class MonthSwipeCard extends LinearLayout {
+    static final class CalendarSwipeCard extends LinearLayout {
         private enum Gesture { UNDECIDED, HORIZONTAL, OTHER }
         private static final int MINIMUM_SLOP_MULTIPLIER = 3;
         private static final float MINIMUM_HORIZONTAL_SLOPE = 1.25f;
 
         private final int touchSlop;
         private final int minimumDistance;
-        private final Consumer<Boolean> changeMonth;
+        private final Consumer<Boolean> navigate;
         private float downX;
         private float downY;
         private Gesture gesture = Gesture.OTHER;
 
-        MonthSwipeCard(Context context, int minimumDistance, Consumer<Boolean> changeMonth) {
+        CalendarSwipeCard(Context context, int minimumDistance, Consumer<Boolean> navigate) {
             super(context);
             touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             this.minimumDistance = Math.max(minimumDistance, MINIMUM_SLOP_MULTIPLIER * touchSlop);
-            this.changeMonth = changeMonth;
+            this.navigate = navigate;
             setOrientation(VERTICAL);
             setLayoutDirection(L10n.layout());
         }
@@ -196,7 +202,7 @@ final class SchedulePages {
                 boolean swipe = gesture == Gesture.HORIZONTAL && Math.abs(distance) >= minimumDistance
                         && Math.abs(distance) > Math.abs(verticalDistance);
                 gesture = Gesture.OTHER;
-                if (swipe) changeMonth.accept(getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? distance > 0 : distance < 0);
+                if (swipe) navigate.accept(getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? distance > 0 : distance < 0);
             }
             // When a swipe begins on the empty part of the grid there is no child touch target.
             return true;
@@ -316,7 +322,7 @@ final class SchedulePages {
         LinearLayout columns = ui.row();
         ui.pad(columns, 3, 8, 8);
         tableCell(columns, tr("التاريخ"), 1.24f, true);
-        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) tableCell(columns, tr(prayer.label), 1, true);
+        for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) tableCell(columns, tr(prayer == PrayerEngine.Prayer.DHUHR ? "الظهر / الجمعة" : prayer.label), 1, true);
         card.addView(columns);
         for (LocalDate day = first; day.isBefore(after); day = day.plusDays(1)) {
             LocalDate selected = day;
@@ -342,7 +348,7 @@ final class SchedulePages {
     private void tableCell(LinearLayout row, String label, float weight, boolean bold) {
         TextView cell = bold ? ui.text(label, 11, ACCENT, true) : ui.number(label, 11, INK);
         cell.setGravity(Gravity.CENTER);
-        cell.setSingleLine();
+        if (!bold) cell.setSingleLine();
         row.addView(cell, new LinearLayout.LayoutParams(0, WRAP, weight));
     }
 
@@ -428,7 +434,7 @@ final class SchedulePages {
             Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(date);
             for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
                 ZonedDateTime time = times.get(prayer);
-                if (time != null) shared.append("  ").append(tr(prayer.label)).append(" ").append(activity.time(time));
+                if (time != null) shared.append("  ").append(tr(prayer.label(date))).append(" ").append(activity.time(time));
             }
         }
         activity.share(shared.toString());

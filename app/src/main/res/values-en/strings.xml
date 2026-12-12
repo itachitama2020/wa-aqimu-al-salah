@@ -44,7 +44,14 @@
     <string name="backup_settings">Backup</string>
     <string name="backup_title">Backup</string>
     <string name="backup_back">Back to settings</string>
-    <string name="backup_description">Save your settings, reminders, and imported recordings.</string>
+    <string name="backup_description">Google Drive saves app settings only. Imported recordings are excluded.</string>
+    <string name="backup_phone_title">Cloud backup</string>
+    <string name="backup_phone_description">Turn on Google backup to save settings and reminders to your account automatically. Audio files are excluded.</string>
+    <string name="backup_phone_open">Open backup settings</string>
+    <string name="backup_phone_restore">Android schedules uploads and can restore the latest available backup when you reinstall with the same Google account.</string>
+    <string name="backup_phone_search">Search for “Backup” in your phone settings.</string>
+    <string name="backup_advanced">Other backup options</string>
+    <string name="backup_back_overview">Back to backup</string>
     <string name="backup_auto">Automatic</string>
     <string name="backup_auto_body">Back up changed data about every 15 minutes when connected. Skip backups when nothing changed.</string>
     <string name="backup_manual">Manual</string>
@@ -69,7 +76,7 @@
     <string name="backup_drive_scope_required">Backup access was not granted. Select Connect Google Drive, then Allow.</string>
     <string name="backup_drive_account_required">The selected Google Account could not be used. Check that it is signed in on this phone, then reconnect.</string>
     <string name="backup_drive_session_expired">Google Drive access expired. Reconnect to renew it.</string>
-    <string name="backup_drive_services">Google Play services could not authorize the backup. Reconnect to try again.</string>
+    <string name="backup_drive_services">Google authorization failed. If this persists, check the app registration with Google. Your local data is safe.</string>
     <string name="backup_drive_authorization_failed">Google authorization could not finish. Reconnect to try again.</string>
     <string name="backup_drive_forbidden">Google Drive denied access to the backup. Try reconnecting.</string>
     <string name="backup_drive_account_policy">This account’s policy blocks access to Google Drive.</string>
@@ -94,7 +101,7 @@
     <string name="backup_already_current">The backup is up to date.</string>
     <string name="backup_restored">Data restored. Check notification and Do Not Disturb permissions on this device.</string>
     <string name="backup_read_failed">Could not read the backup. Check your connection and access and try again.</string>
-    <string name="backup_write_failed">Could not save. Check your connection and access to imported recordings.</string>
+    <string name="backup_write_failed">Could not save settings. Check your connection and try again.</string>
     <string name="backup_audio_unavailable">An imported adhan recording could not be read. Add it again from your phone or remove the missing recording, then save again.</string>
     <string name="backup_drive_bad_response">Google Drive rejected the backup request. Your settings are still on this phone.</string>
     <string name="backup_changed_elsewhere">The Drive backup changed on another device. Restore it before saving again.</string>

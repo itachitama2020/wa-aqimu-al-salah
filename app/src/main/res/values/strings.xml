@@ -45,7 +45,14 @@
     <string name="backup_settings">النسخ الاحتياطي</string>
     <string name="backup_title">النسخ الاحتياطي</string>
     <string name="backup_back">الرجوع إلى الإعدادات</string>
-    <string name="backup_description">احفظ إعداداتك وتذكيراتك والتسجيلات المضافة.</string>
+    <string name="backup_description">يحفظ Google Drive إعدادات التطبيق فقط، دون التسجيلات المضافة.</string>
+    <string name="backup_phone_title">النسخ السحابي</string>
+    <string name="backup_phone_description">فعّل النسخ الاحتياطي عبر Google لحفظ إعداداتك وتذكيراتك في حسابك تلقائيًا، دون ملفات الصوت.</string>
+    <string name="backup_phone_open">فتح إعدادات النسخ الاحتياطي</string>
+    <string name="backup_phone_restore">يحدّد Android موعد الرفع. عند إعادة التثبيت بنفس البريد، يمكن للنظام استعادة آخر نسخة متاحة تلقائيًا.</string>
+    <string name="backup_phone_search">ابحث عن «النسخ الاحتياطي» في إعدادات الهاتف.</string>
+    <string name="backup_advanced">خيارات النسخ الأخرى</string>
+    <string name="backup_back_overview">الرجوع إلى النسخ الاحتياطي</string>
     <string name="backup_auto">تلقائي</string>
     <string name="backup_auto_body">يحفظ التغييرات في الخلفية كل ١٥ دقيقة تقريبًا عند توفر الاتصال. يتخطّى الحفظ إذا لم يتغير شيء.</string>
     <string name="backup_manual">يدوي</string>
@@ -70,7 +77,7 @@
     <string name="backup_drive_scope_required">لم يُمنح إذن النسخ الاحتياطي. اضغط «ربط Google Drive» ثم «سماح».</string>
     <string name="backup_drive_account_required">تعذّر استخدام حساب Google المحدد. تأكّد من تسجيل دخوله على الهاتف ثم أعد الربط.</string>
     <string name="backup_drive_session_expired">انتهت صلاحية الوصول إلى Google Drive. أعد الربط لتجديد الإذن.</string>
-    <string name="backup_drive_services">تعذّر التفويض عبر خدمات Google Play. أعد الربط للمحاولة مجددًا.</string>
+    <string name="backup_drive_services">تعذّر تفويض Google. إذا تكرّر الخطأ، يلزم التحقق من تسجيل التطبيق لدى Google. بياناتك على الجهاز محفوظة.</string>
     <string name="backup_drive_authorization_failed">تعذّر إكمال تفويض Google. أعد الربط للمحاولة مجددًا.</string>
     <string name="backup_drive_forbidden">رفض Google Drive الوصول إلى النسخة. جرّب إعادة الربط.</string>
     <string name="backup_drive_account_policy">تمنع سياسة هذا الحساب الوصول إلى Google Drive.</string>
@@ -95,7 +102,7 @@
     <string name="backup_already_current">النسخة الاحتياطية محدّثة.</string>
     <string name="backup_restored">استُعيدت بياناتك. راجع أذونات الإشعارات والصامت على هذا الجهاز.</string>
     <string name="backup_read_failed">تعذّرت قراءة النسخة. تحقّق من اتصالك وصلاحية الوصول ثم حاول مرة أخرى.</string>
-    <string name="backup_write_failed">تعذّر الحفظ. تحقّق من اتصالك وإمكانية قراءة التسجيلات المضافة.</string>
+    <string name="backup_write_failed">تعذّر حفظ الإعدادات. تحقّق من الاتصال ثم أعد المحاولة.</string>
     <string name="backup_audio_unavailable">تعذّرت قراءة أحد أصوات الأذان المضافة. أضف الصوت من الهاتف مجددًا أو أزل التسجيل المفقود، ثم أعد الحفظ.</string>
     <string name="backup_drive_bad_response">رفض Google Drive طلب النسخة الاحتياطية. بقيت بياناتك محفوظة على الهاتف.</string>
     <string name="backup_changed_elsewhere">تغيّرت نسخة Drive على جهاز آخر. استعد بياناتها قبل متابعة الحفظ.</string>

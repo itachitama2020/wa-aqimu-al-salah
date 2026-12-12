@@ -87,7 +87,18 @@ public final class AppSettings {
         IQAMA_ENABLED, IQAMA_MINUTES, QUIET_ENABLED, QUIET_BEFORE, QUIET_AFTER, QUIET_DURATION, FADE_ENABLED
     }
 
-    enum MuteMode { OFF, VIBRATE, SILENT }
+    enum MuteMode {
+        OFF, VIBRATE, SILENT, DND;
+
+        MuteMode next(boolean friday) {
+            return switch (this) {
+                case OFF -> VIBRATE;
+                case VIBRATE -> SILENT;
+                case SILENT -> friday ? DND : OFF;
+                case DND -> OFF;
+            };
+        }
+    }
 
     static final class PrayerProfile {
         final Map<PrayerOption, Integer> overrides = new EnumMap<>(PrayerOption.class);
@@ -262,7 +273,9 @@ public final class AppSettings {
     public boolean english;
     public boolean use24Hour;
     NumberStyle numberStyle;
+    static final String FRIDAY_MODE_KEY = "fridayQuietMode";
     public boolean quietFriday;
+    private MuteMode fridayMode;
     public boolean quietTarawih;
     public int quietBeforeMinutes;
     public int quietAfterMinutes;
@@ -342,7 +355,7 @@ public final class AppSettings {
         allPrayerOffset = values.getInt("allPrayerOffset", 0);
         quietEnabled = values.getBoolean("quietEnabled", false);
         MuteMode storedQuietMode = readEnum(MuteMode.class, values.getString("quietMuteMode", ""), null);
-        globalQuietModeOverride = storedQuietMode;
+        globalQuietModeOverride = storedQuietMode == MuteMode.DND ? null : storedQuietMode;
         quietStartSound = readEnum(ReminderSound.DEFAULT, values.getString("quietStartSound", ""));
         quietEndSound = readEnum(ReminderSound.SINGLE_CLICK_ALT, values.getString("quietEndSound", ""));
         boolean readIndividualProfiles = values.getBoolean("customPrayerSettings", false);
@@ -356,7 +369,7 @@ public final class AppSettings {
                 Object mode = values.get(quickQuietModeKey(prayer));
                 if (mode instanceof String name) {
                     MuteMode parsed = readEnum(MuteMode.class, name, null);
-                    if (parsed != null) quickQuiet.put(prayer, parsed);
+                    if (parsed != null && parsed != MuteMode.DND) quickQuiet.put(prayer, parsed);
                 } else {
                     Object legacyQuiet = values.get(quickQuietKey(prayer));
                     if (legacyQuiet instanceof Boolean enabled) {
@@ -418,7 +431,8 @@ public final class AppSettings {
         english = values.getBoolean("english", false);
         use24Hour = values.getBoolean("use24Hour", false);
         numberStyle = NumberStyle.fromStored(values.getString(NUMBER_STYLE_KEY, null));
-        quietFriday = values.getBoolean("quietFriday", false);
+        fridayMode = readEnum(MuteMode.class, values.getString(FRIDAY_MODE_KEY, ""), null);
+        quietFriday = fridayMode == null ? values.getBoolean("quietFriday", false) : fridayMode != MuteMode.OFF;
         quietTarawih = values.getBoolean("quietTarawih", false);
         quietBeforeMinutes = values.getInt("quietBeforeMinutes", 0);
         quietAfterMinutes = values.getInt("quietAfterMinutes", 30);
@@ -429,6 +443,16 @@ public final class AppSettings {
         fridayQuietStartOffset = values.get(FRIDAY_QUIET_START_KEY) instanceof Integer start ? start : null;
         fridayQuietEndOffset = values.get(FRIDAY_QUIET_END_KEY) instanceof Integer end ? end : null;
         fridayQuietDuration = values.get(FRIDAY_QUIET_DURATION_KEY) instanceof Integer duration ? duration : null;
+        // Previously the ordinary Dhuhr window also ran on Fridays. Preserve it once
+        // when there was no enabled Friday-specific rule, then keep both independent.
+        if (fridayMode == null && !quietFriday && quickQuietModeFor(PrayerEngine.Prayer.DHUHR) != MuteMode.OFF
+                && fridayHour < 0 && fridayQuietStartOffset == null && fridayQuietDuration == null
+                && fridayQuietEndOffset == null && fridayQuietBeforeMinutes < 0 && fridayQuietAfterMinutes < 0) {
+            fridayMode = quickQuietModeFor(PrayerEngine.Prayer.DHUHR);
+            quietFriday = true;
+            fridayQuietStartOffset = -quietLeadFor(PrayerEngine.Prayer.DHUHR);
+            fridayQuietDuration = quietDurationFor(PrayerEngine.Prayer.DHUHR);
+        }
         tarawihQuietDuration = values.get(TARAWIH_QUIET_DURATION_KEY) instanceof Integer duration ? duration : null;
         tarawihDelayMinutes = values.getInt("tarawihDelayMinutes", 20);
         tarawihDurationMinutes = values.getInt("tarawihDurationMinutes", 60);
@@ -511,6 +535,7 @@ public final class AppSettings {
         values.putString("quietStartSound", quietStartSound.name());
         values.putString("quietEndSound", quietEndSound.name());
         values.putBoolean("quietFriday", quietFriday);
+        values.putString(FRIDAY_MODE_KEY, fridayQuietMode().name());
         values.putBoolean("quietTarawih", quietTarawih);
         values.putInt("quietBeforeMinutes", quietBeforeMinutes);
         values.putInt("quietAfterMinutes", quietAfterMinutes);
@@ -672,13 +697,30 @@ public final class AppSettings {
         preferences.edit().putBoolean(PRAYERS_LOCKED_KEY, locked).apply();
     }
 
+    MuteMode fridayQuietMode() {
+        if (!quietFriday) return MuteMode.OFF;
+        return fridayMode == null || fridayMode == MuteMode.OFF ? MuteMode.SILENT : fridayMode;
+    }
+
+    boolean setFridayQuietMode(MuteMode mode) {
+        if (prayersLocked || mode == null || mode == fridayQuietMode()) return false;
+        fridayMode = mode;
+        quietFriday = mode != MuteMode.OFF;
+        return true;
+    }
+
+    MuteMode quickQuietModeFor(PrayerEngine.Prayer prayer, LocalDate day) {
+        return prayer != null && prayer.isFridayPrayer(day) ? fridayQuietMode() : quickQuietModeFor(prayer);
+    }
+
+    boolean toggleQuickQuiet(PrayerEngine.Prayer prayer, LocalDate day) {
+        if (prayer == null || !prayer.isFridayPrayer(day)) return toggleQuickQuiet(prayer);
+        return setFridayQuietMode(fridayQuietMode().next(true));
+    }
+
     boolean toggleQuickQuiet(PrayerEngine.Prayer prayer) {
         if (prayersLocked || !canLockPrayer(prayer)) return false;
-        MuteMode next = switch (quickQuietModeFor(prayer)) {
-            case OFF -> MuteMode.VIBRATE;
-            case VIBRATE -> MuteMode.SILENT;
-            case SILENT -> MuteMode.OFF;
-        };
+        MuteMode next = quickQuietModeFor(prayer).next(false);
         MuteMode configured = configuredQuietMode(prayer);
         if (next == configured) quickQuiet.remove(prayer);
         else quickQuiet.put(prayer, next);
@@ -713,7 +755,7 @@ public final class AppSettings {
     }
 
     boolean setPrayerQuietMode(PrayerEngine.Prayer prayer, MuteMode mode) {
-        if (prayersLocked || !canLockPrayer(prayer) || mode == null) return false;
+        if (prayersLocked || !canLockPrayer(prayer) || mode == null || mode == MuteMode.DND) return false;
         PrayerProfile profile = profile(prayer);
         MuteMode current = configuredQuietMode(prayer);
         if (current == mode && !quickQuiet.containsKey(prayer)) return false;
@@ -732,6 +774,7 @@ public final class AppSettings {
             case OFF -> 0;
             case SILENT -> 1;
             case VIBRATE -> 2;
+            case DND -> throw new IllegalArgumentException("DND is only available for Friday");
         };
     }
 

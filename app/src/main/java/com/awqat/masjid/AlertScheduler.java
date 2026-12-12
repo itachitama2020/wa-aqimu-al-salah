@@ -563,7 +563,7 @@ public final class AlertScheduler {
                 if (prayer == PrayerEngine.Prayer.SUNRISE) continue;
                 if (includeNotifications) addPrayerEvents(plan.timeline, settings, day, prayer, slot.getValue());
                 AppSettings.MuteMode quietMode = settings.quickQuietModeFor(prayer);
-                if (quietMode != AppSettings.MuteMode.OFF) {
+                if (!prayer.isFridayPrayer(day) && quietMode != AppSettings.MuteMode.OFF) {
                     addPrayerQuiet(plan, slot.getValue(), settings.quietLeadFor(prayer),
                             settings.quietDurationFor(prayer), quietMode);
                 }
@@ -584,7 +584,7 @@ public final class AlertScheduler {
                 ZonedDateTime friday = settings.fridayHour < 0 ? times.get(PrayerEngine.Prayer.DHUHR) :
                         day.atTime(Math.min(23, settings.fridayHour), clampMinute(settings.fridayMinute)).atZone(zone);
                 addPrayerQuiet(plan, friday, settings.fridayQuietLead(), settings.fridayQuietDuration(),
-                        AppSettings.MuteMode.SILENT);
+                        settings.fridayQuietMode());
             }
             // The Ramadan night begins at sunset before the next displayed civil Hijri day.
             if (settings.quietTarawih && HijriEngine.date(day.plusDays(1), settings.calendar, settings.hijriAdjustment).month == 9) {
@@ -615,21 +615,21 @@ public final class AlertScheduler {
         int earlyOffset = settings.earlyOffsetFor(prayer);
         if (settings.earlyEnabledFor(prayer) && earlyOffset != 0) {
             String title = earlyOffset < 0 ? tr("اقترب موعد صلاة ") : tr("تذكير بصلاة ");
-            Bundle alert = event(EARLY, key + "/early", title + tr(prayer.label),
-                    tr("أذان ") + tr(prayer.label) + location + tr(" الساعة ") + displayTime);
+            Bundle alert = event(EARLY, key + "/early", title + tr(prayer.shortLabel(day)),
+                    tr("أذان ") + tr(prayer.shortLabel(day)) + location + tr(" الساعة ") + displayTime);
             alert.putInt("prayer", prayer.ordinal());
             if (earlyOffset < 0) alert.putLong("before", epoch(start));
             add(timeline, epoch(start.plusMinutes(earlyOffset)), alert);
         }
         if (settings.toneFor(prayer) != AppSettings.Tone.OFF) {
-            Bundle alert = event(ADHAN, key + "/adhan", tr("أذان ") + tr(prayer.label),
-                    tr("موعد صلاة ") + tr(prayer.label) + location + tr(" الساعة ") + displayTime);
+            Bundle alert = event(ADHAN, key + "/adhan", tr("أذان ") + tr(prayer.shortLabel(day)),
+                    tr("موعد صلاة ") + tr(prayer.shortLabel(day)) + location + tr(" الساعة ") + displayTime);
             alert.putInt("prayer", prayer.ordinal());
             add(timeline, epoch(start), alert);
         }
         if (settings.iqamaEnabledFor(prayer)) {
             ZonedDateTime iqama = start.plusMinutes(settings.iqamaMinutesFor(prayer));
-            Bundle alert = event(IQAMA, key + "/iqama", tr("إقامة صلاة ") + tr(prayer.label),
+            Bundle alert = event(IQAMA, key + "/iqama", tr("إقامة صلاة ") + tr(prayer.shortLabel(day)),
                     tr("الإقامة حسب المدة التي اخترتها، الساعة ") + ClockFormat.time(settings, iqama));
             alert.putInt("prayer", prayer.ordinal());
             add(timeline, epoch(iqama), alert);
@@ -837,13 +837,15 @@ public final class AlertScheduler {
         }
 
         AppSettings.MuteMode quietModeAt(long time) {
-            boolean vibrationRequested = false;
+            AppSettings.MuteMode selected = AppSettings.MuteMode.OFF;
             for (QuietWindow window : quietWindows) {
                 if (time < window.start || time >= window.end) continue;
-                if (window.mode == AppSettings.MuteMode.SILENT) return AppSettings.MuteMode.SILENT;
-                vibrationRequested |= window.mode == AppSettings.MuteMode.VIBRATE;
+                if (window.mode == AppSettings.MuteMode.DND) return AppSettings.MuteMode.DND;
+                if (window.mode == AppSettings.MuteMode.SILENT || selected == AppSettings.MuteMode.OFF) {
+                    selected = window.mode;
+                }
             }
-            return vibrationRequested ? AppSettings.MuteMode.VIBRATE : AppSettings.MuteMode.OFF;
+            return selected;
         }
 
         long quietEnd(long time) {

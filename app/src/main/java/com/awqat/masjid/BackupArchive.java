@@ -36,18 +36,9 @@ final class BackupArchive {
     private BackupArchive() {}
 
     static Header write(Context context, File staged) throws IOException {
-        BackupData data = BackupData.capture(context);
-        Map<String, String> recordings = new LinkedHashMap<>();
         Header header = new Header(UUID.randomUUID().toString(), System.currentTimeMillis());
         try {
-            data.remapAudio(path -> {
-                String recorded = recordings.get(path);
-                if (recorded != null) return recorded;
-                if (recordings.size() >= MAX_RECORDINGS) throw new IOException("Too many backup recordings");
-                String entry = "voice-" + recordings.size() + ".audio";
-                recordings.put(path, entry);
-                return entry;
-            });
+            BackupData data = BackupData.captureSettingsOnly(context);
             JSONObject manifest = new JSONObject().put("kind", KIND).put("format", FORMAT)
                     .put("revision", header.revision).put("savedAt", header.savedAt).put("data", data.encode());
             byte[] encoded = manifest.toString().getBytes(StandardCharsets.UTF_8);
@@ -56,31 +47,11 @@ final class BackupArchive {
                 zip.putNextEntry(new ZipEntry(MANIFEST));
                 zip.write(encoded);
                 zip.closeEntry();
-                long remaining = TOTAL_AUDIO_LIMIT;
-                for (var recording : recordings.entrySet()) {
-                    zip.putNextEntry(new ZipEntry(recording.getValue()));
-                    try (InputStream source = openRecording(context, recording.getKey())) {
-                        remaining -= transfer(source, zip, Math.min(remaining, AUDIO_LIMIT));
-                    }
-                    zip.closeEntry();
-                }
             }
         } catch (JSONException invalid) {
             throw new IOException("Could not encode backup", invalid);
         }
         return header;
-    }
-
-    private static InputStream openRecording(Context context, String path) throws IOException {
-        try {
-            return BackupData.openAudio(context, path);
-        } catch (IOException | SecurityException unavailable) {
-            throw new RecordingUnavailable(unavailable);
-        }
-    }
-
-    static final class RecordingUnavailable extends IOException {
-        RecordingUnavailable(Exception cause) { super("A local recording could not be read", cause); }
     }
 
     static Header readHeader(InputStream input) throws IOException {

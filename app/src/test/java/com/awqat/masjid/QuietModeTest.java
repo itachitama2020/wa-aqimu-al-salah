@@ -45,6 +45,29 @@ public class QuietModeTest {
         audio.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
     }
 
+    @Test public void fridayDndLeavesTheRingerAloneAndReleasesOnlyItsOwnWindow() {
+        assertTrue(QuietMode.setActive(context, VIBRATE));
+        assertTrue(QuietMode.setActive(context, AppSettings.MuteMode.DND));
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_PRIORITY, notifications.getCurrentInterruptionFilter());
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.getRingerMode());
+        assertTrue(QuietMode.setActive(context, AppSettings.MuteMode.DND));
+        assertTrue(QuietMode.setActive(context, SILENT));
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_ALL, notifications.getCurrentInterruptionFilter());
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.getRingerMode());
+        assertTrue(QuietMode.setActive(context, OFF));
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+        assertTrue(QuietMode.setActive(context, AppSettings.MuteMode.DND));
+        assertFalse(QuietMode.setActive(context, OFF));
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_PRIORITY, notifications.getCurrentInterruptionFilter());
+    }
+
+    @Test public void fridayDndRequiresPermissionAndDoesNotFallbackToRingerMute() {
+        Shadows.shadowOf(notifications).setNotificationPolicyAccessGranted(false);
+        assertFalse(QuietMode.setActive(context, AppSettings.MuteMode.DND));
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_ALL, notifications.getCurrentInterruptionFilter());
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.getRingerMode());
+    }
+
     @Test public void circulationBetweenSilentAndVibrateOnlyChangesTheRinger() {
         assertTrue(QuietMode.setActive(context, VIBRATE));
         assertEquals(AudioManager.RINGER_MODE_VIBRATE, audio.getRingerMode());

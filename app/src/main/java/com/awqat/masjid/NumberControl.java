@@ -68,6 +68,7 @@ final class NumberControl extends LinearLayout {
         Ui.numericInput(field, 18);
         field.setContentDescription(label);
         ui.field(field);
+        field.setMinHeight(ui.dp(STEP_HEIGHT_DP));
         field.setOnFocusChangeListener((view, focused) -> {
             if (!focused) commit();
         });
@@ -85,9 +86,9 @@ final class NumberControl extends LinearLayout {
         int measuredCharacters = (int) Math.ceil(Math.max(field.getPaint().measureText(format(minimum)),
                 field.getPaint().measureText(format(maximum))));
         fieldWidth = Math.max(target, measuredCharacters + ui.dp(12));
-        controls.addView(minus, new LayoutParams(target, target));
+        controls.addView(minus, ui.stepSize());
         controls.addView(field, new LayoutParams(fieldWidth, WRAP));
-        controls.addView(plus, new LayoutParams(target, target));
+        controls.addView(plus, ui.stepSize());
 
         lastValidValue = Math.max(minimum, Math.min(maximum, initialValue));
         field.setText(initialText == null ? format(lastValidValue) : initialText);
@@ -142,17 +143,6 @@ final class NumberControl extends LinearLayout {
 
     int minimumInlineWidth() {
         return minus.getLayoutParams().width + fieldWidth + plus.getLayoutParams().width;
-    }
-
-    void useGoldSteps(Ui ui, int width) {
-        LinearLayout controls = (LinearLayout) minus.getParent();
-        int height = ui.dp(54);
-        controls.setMinimumHeight(height);
-        field.setMinimumHeight(height);
-        for (TextView button : new TextView[]{minus, plus}) {
-            ui.goldStep(button);
-            button.setLayoutParams(new LayoutParams(ui.dp(width), MATCH));
-        }
     }
 
     void setRelativeAccessibility(int before, int at, int after) {

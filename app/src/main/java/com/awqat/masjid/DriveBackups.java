@@ -33,6 +33,7 @@ final class DriveBackups {
     private static final String AUTOMATIC_ATTEMPT = "automaticAttempt";
     private static final String AUTOMATIC_PAUSED = "automaticPaused";
     private static final String LOCAL_SAVE_AT = "localSaveAt";
+    private static final String SCRIPT_PAIR = "sealedScriptPairV1";
     private static final long AUTHORIZATION_TIMEOUT_MS = 30_000;
     private static final long TOKEN_TTL_MS = 45 * 60_000L;
     private static DriveBackups instance;
@@ -46,6 +47,8 @@ final class DriveBackups {
     private final DriveAuthorization authorization;
     private final Function<String, DriveCloudStorage> cloudStorage;
     private final LongSupplier wallTime;
+    private final ScriptVault vault;
+    private final Function<ScriptVault.Pair, DriveCloudStorage> scriptStorage;
     private final List<Runnable> observers = new ArrayList<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (preferences, key) -> changed();
     private boolean busy;
@@ -94,7 +97,15 @@ final class DriveBackups {
 
     DriveBackups(Context app, Executor worker, DriveAuthorization authorization,
                  Function<String, DriveCloudStorage> cloudStorage, LongSupplier wallTime) {
+        this(app, worker, authorization, cloudStorage, wallTime, new ScriptVault(), ScriptVault.Pair::storage);
+    }
+
+    DriveBackups(Context app, Executor worker, DriveAuthorization authorization,
+                 Function<String, DriveCloudStorage> cloudStorage, LongSupplier wallTime,
+                 ScriptVault vault, Function<ScriptVault.Pair, DriveCloudStorage> scriptStorage) {
         this.app = app;
+        this.vault = vault;
+        this.scriptStorage = scriptStorage;
         this.worker = worker;
         this.authorization = authorization;
         this.cloudStorage = cloudStorage;
@@ -107,7 +118,7 @@ final class DriveBackups {
             upgrade.apply();
         }
         profilePhotoCache = new File(app.getCacheDir(), "drive-linked-avatar.png");
-        if (cloudLinked() && profilePhotoCache.isFile()) {
+        if (cloudLinked() && !scriptLinked() && profilePhotoCache.isFile()) {
             worker.execute(() -> {
                 Bitmap cached = BitmapFactory.decodeFile(profilePhotoCache.getPath());
                 main.post(() -> {
@@ -126,7 +137,71 @@ final class DriveBackups {
     boolean automatic() { return state.getBoolean("automatic", true); }
     boolean linked() { return cloudLinked() || legacyLinked(); }
     boolean legacyLinked() { return !state.getString("document", "").isEmpty(); }
-    boolean cloudAvailable() { return authorization != null; }
+    boolean cloudAvailable() { return scriptLinked() || authorization != null; }
+    boolean scriptLinked() { return state.contains(SCRIPT_PAIR); }
+
+    String scriptRecoveryKey() { return scriptField(true); }
+    String scriptUrl() { return scriptField(false); }
+
+    private String scriptField(boolean key) {
+        if (!scriptLinked()) return "";
+        try {
+            ScriptVault.Pair pair = vault.open(state.getString(SCRIPT_PAIR, ""));
+            return key ? pair.key : pair.url;
+        } catch (java.security.GeneralSecurityException | IOException | RuntimeException unavailable) {
+            message = R.string.backup_script_secret_error;
+            return "";
+        }
+    }
+
+    boolean connectScript(String url, String recoveryKey) {
+        if (busy() || linked() || candidate != null) return false;
+        ScriptVault.Pair pair;
+        try {
+            pair = new ScriptVault.Pair(url, recoveryKey);
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+        discardInspection = false;
+        begin();
+        worker.execute(() -> {
+            String sealed;
+            try {
+                sealed = vault.seal(pair);
+            } catch (java.security.GeneralSecurityException | IOException | RuntimeException unavailable) {
+                main.post(() -> finish(R.string.backup_script_secret_error));
+                return;
+            }
+            try {
+                DriveCloudStorage drive = scriptStorage.apply(pair);
+                DriveProfile profile = drive.profile();
+                // A signed read must succeed before saving the pairing or enabling automatic writes.
+                DriveAppData.Record found = drive.find();
+                main.post(() -> {
+                    if (!discardInspection) sessionToken = null;
+                    cloudFound(CloudAction.CONNECT, profile, found, sealed);
+                });
+            } catch (IOException | RuntimeException failed) {
+                int reason = failed instanceof ScriptDriveStorage.Failure failure
+                        ? failure.message : R.string.backup_script_connection_error;
+                main.post(() -> finish(reason));
+            }
+        });
+        return true;
+    }
+
+    boolean disconnectScript() {
+        if (busy() || candidate != null || !scriptLinked()) return false;
+        state.edit().remove(SCRIPT_PAIR).remove("cloudAccount").remove("cloudFile")
+                .remove("cloudRevision").remove("cloudProfileKnown").remove("cloudProfileHasPhoto")
+                .remove("cloudProfileName").remove("cloudPendingAccount").remove("cloudPendingId")
+                .remove("cloudPendingRevision").remove("conflict").remove("lastSaved")
+                .remove(AUTOMATIC_PAUSED).remove(AUTOMATIC_ATTEMPT).remove(LOCAL_SAVE_AT)
+                .putBoolean("dirty", true).apply();
+        profileRequested = false;
+        finish(0);
+        return true;
+    }
     boolean needsAccountSelection() { return authorizationEmail().isEmpty(); }
     boolean canChangeUnverifiedAccount() {
         return state.getString("cloudProfileEmail", "").isEmpty() && !needsAccountSelection();
@@ -192,7 +267,7 @@ final class DriveBackups {
     void resume() {
         reconcileAutomaticSave();
         if (!automaticSavePending() && !automaticPaused()
-                && cloudLinked() && !accessNeeded() && !busy() && !profileRequested
+                && cloudLinked() && !scriptLinked() && !accessNeeded() && !busy() && !profileRequested
                 && (!state.getBoolean("cloudProfileKnown", false)
                 || state.getBoolean("cloudProfileHasPhoto", false) && !profilePhotoCache.isFile())) {
             profileRequested = true;
@@ -333,6 +408,10 @@ final class DriveBackups {
         if (busy() || !cloudAvailable() || action == CloudAction.SAVE_NOW && candidate != null) return;
         if (action != CloudAction.RESTORE) discardInspection = false;
         begin();
+        if (scriptLinked()) {
+            cloudWork(action, null, null, false);
+            return;
+        }
         if (sessionToken != null && SystemClock.elapsedRealtime() < sessionExpiresAt) {
             cloudWork(action, sessionToken, prompt, true);
             return;
@@ -447,9 +526,18 @@ final class DriveBackups {
         long expectedGeneration = generation;
         String expectedEmail = authorizationEmail();
         Candidate selected = candidate;
+        String sealed = state.getString(SCRIPT_PAIR, null);
         worker.execute(() -> {
             try {
-                DriveCloudStorage drive = cloudStorage.apply(token);
+                DriveCloudStorage drive;
+                if (sealed != null) {
+                    try {
+                        drive = scriptStorage.apply(vault.open(sealed));
+                    } catch (java.security.GeneralSecurityException | IOException | RuntimeException unavailable) {
+                        main.post(() -> finish(R.string.backup_script_secret_error));
+                        return;
+                    }
+                } else drive = cloudStorage.apply(token);
                 DriveProfile profile = drive.profile();
                 String account = profile.id();
                 String storedAccount = state.getString("cloudAccount", "");
@@ -488,11 +576,12 @@ final class DriveBackups {
                     finish(R.string.backup_changed_elsewhere);
                 });
             } catch (IOException | RuntimeException failed) {
-                if (mayRefresh && hasAccountReference() && failed instanceof DriveAppData.HttpException http && http.rejectedToken()) {
+                if (sealed == null && mayRefresh && hasAccountReference() && failed instanceof DriveAppData.HttpException http && http.rejectedToken()) {
                     main.post(() -> renewToken(action, token, prompt));
                     return;
                 }
-                int driveError = failed instanceof DriveAppData.HttpException http ? http.backupMessage() : 0;
+                int driveError = failed instanceof DriveAppData.HttpException http ? http.backupMessage()
+                        : failed instanceof ScriptDriveStorage.Failure failure ? failure.message : 0;
                 if (failed instanceof DriveAppData.HttpException http) {
                     android.util.Log.w("DriveBackups", action.name() + " failed with Drive HTTP status " + http.status);
                 }
@@ -500,11 +589,10 @@ final class DriveBackups {
                     if (requiresAccountAccess(driveError)) {
                         sessionToken = null;
                         state.edit().putBoolean("cloudAccessNeeded", true).apply();
-                    } else if (driveError == R.string.backup_drive_network || driveError == 0 && !(failed instanceof BackupArchive.RecordingUnavailable)) {
+                    } else if (driveError == R.string.backup_drive_network || driveError == 0) {
                         scheduleCloudRetry(action);
                     }
                     finish(driveError != 0 ? driveError :
-                            failed instanceof BackupArchive.RecordingUnavailable ? R.string.backup_audio_unavailable :
                             action == CloudAction.SAVE || action == CloudAction.SAVE_NOW
                                     ? R.string.backup_write_failed : R.string.backup_read_failed);
                 });
@@ -589,6 +677,10 @@ final class DriveBackups {
     }
 
     private void cloudFound(CloudAction action, DriveProfile profile, DriveAppData.Record record) {
+        cloudFound(action, profile, record, null);
+    }
+
+    private void cloudFound(CloudAction action, DriveProfile profile, DriveAppData.Record record, String sealedPair) {
         if (discardInspection) {
             finish(0);
             resume();
@@ -599,7 +691,10 @@ final class DriveBackups {
         String account = profile.id();
         boolean pendingForAccount = account.equals(state.getString("cloudPendingAccount", ""));
         SharedPreferences.Editor link = state.edit().putString("cloudAccount", account).remove("cloudAccessNeeded");
-        storeVerifiedEmail(link, profile);
+        if (sealedPair != null) {
+            link.putString(SCRIPT_PAIR, sealedPair).remove("cloudChosenEmail").remove("cloudProfileEmail")
+                    .remove("cloudProfileName").remove("cloudProfileKnown").remove("cloudProfileHasPhoto");
+        } else storeVerifiedEmail(link, profile);
         link.remove("driveDocumentSelected");
         if (firstLink) {
             if (!pendingForAccount) link.remove("cloudPendingId").remove("cloudPendingRevision").remove("cloudPendingAccount");
@@ -764,7 +859,6 @@ final class DriveBackups {
                 if (newFile && !driveDocument) releaseIfUnused(uri);
                 if (driveDocument && (unavailable instanceof SecurityException
                         || unavailable instanceof java.io.FileNotFoundException)) result = R.string.backup_document_permission;
-                else if (unavailable instanceof BackupArchive.RecordingUnavailable) result = R.string.backup_audio_unavailable;
                 android.util.Log.w("DriveBackups", "Backup write failed: " + unavailable.getClass().getSimpleName());
             } finally {
                 if (staged != null) BackupArchive.discard(staged);

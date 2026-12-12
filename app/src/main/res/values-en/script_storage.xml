@@ -1,0 +1,5 @@
+<resources>
+    <string name="script_storage_auth">Backup authorization failed. Check the key, device clock and deployment access.</string>
+    <string name="script_storage_invalid">Cannot verify backup contents. Check your script URL and recovery key.</string>
+    <string name="script_storage_limit">This compressed backup exceeds the 4 MiB script limit.</string>
+</resources>

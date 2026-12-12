@@ -272,10 +272,9 @@ final class ReminderEditor {
         FrameLayout value = new FrameLayout(activity);
         value.addView(count, new FrameLayout.LayoutParams(MATCH, WRAP));
         value.addView(unlimitedCount, new FrameLayout.LayoutParams(MATCH, WRAP));
-        int target = ui.dp(TOUCH_TARGET_DP);
-        row.addView(fewer, new LinearLayout.LayoutParams(target, target));
+        row.addView(fewer, ui.stepSize());
         row.addView(value, new LinearLayout.LayoutParams(0, WRAP, 1));
-        row.addView(more, new LinearLayout.LayoutParams(target, target));
+        row.addView(more, ui.stepSize());
         var screen = activity.getResources().getConfiguration();
         boolean narrow = screen.screenWidthDp > 0 && screen.screenWidthDp / screen.fontScale < 350;
         LinearLayout region = narrow ? ui.column() : ui.row();

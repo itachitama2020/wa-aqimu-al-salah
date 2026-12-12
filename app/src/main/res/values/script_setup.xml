@@ -1,0 +1,26 @@
+<resources>
+    <string name="backup_script_title">الربط عبر Google Apps Script</string>
+    <string name="backup_script_paired">تم الربط عبر Google Apps Script</string>
+    <string name="backup_script_size">الحد الأقصى للنسخة المضغوطة ٤ ميغابايت.</string>
+    <string name="backup_script_hint">أنشئ مفتاح استعادة واحفظه خارج الهاتف، أو ألصق مفتاحك السابق. ضع مفتاح الربط فقط في خاصية AWQAT_AUTH في سكربتك.</string>
+    <string name="backup_script_recovery">مفتاح الاستعادة</string>
+    <string name="backup_script_enter_key">ألصق مفتاحك السابق أو أنشئ مفتاحًا</string>
+    <string name="backup_script_generate">إنشاء مفتاح</string>
+    <string name="backup_script_copy_key">نسخ المفتاح</string>
+    <string name="backup_script_copy_recovery">نسخ مفتاح الاستعادة</string>
+    <string name="backup_script_copy_auth">نسخ مفتاح الربط للسكربت</string>
+    <string name="backup_script_endpoint">رابط تطبيق الويب الخاص بك</string>
+    <string name="backup_script_saved_key">حفظت الرابط ومفتاح الاستعادة بأمان</string>
+    <string name="backup_script_link">تحقّق واربط</string>
+    <string name="backup_script_unlink">فصل الربط</string>
+    <string name="backup_script_unlink_confirm">تأكيد الفصل</string>
+    <string name="backup_script_cancel">إلغاء</string>
+    <string name="backup_script_unlink_warning">ستبقى النسخة في Drive. ستحتاج إلى الرابط ومفتاح الاستعادة لإعادة الربط.</string>
+    <string name="backup_script_copy_url">نسخ الرابط</string>
+    <string name="backup_script_copied">تم النسخ. احتفظ به في مكان آمن.</string>
+    <string name="backup_script_copy_failed">تعذّر النسخ. حاول مجددًا.</string>
+    <string name="backup_script_bad_url">ألصق رابط النشر من script.google.com المنتهي بـ ‎/exec‎.</string>
+    <string name="backup_script_bad_key">تحقّق من مفتاح الاستعادة.</string>
+    <string name="backup_script_secret_error">تعذّر الوصول إلى مفتاح الاستعادة على هذا الجهاز. استخدم المفتاح المحفوظ لديك لإعادة الربط.</string>
+    <string name="backup_script_connection_error">تعذّر الاتصال بالسكربت. تحقّق من رابط النشر ومفتاح الربط والاتصال بالإنترنت.</string>
+</resources>

@@ -7,6 +7,7 @@ import static com.awqat.masjid.AppSettings.PrayerOption.IQAMA_ENABLED;
 import static com.awqat.masjid.AppSettings.PrayerOption.QUIET_AFTER;
 import static com.awqat.masjid.AppSettings.PrayerOption.VOLUME;
 import static com.awqat.masjid.PrayerEngine.Prayer.ASR;
+import static com.awqat.masjid.PrayerEngine.Prayer.DHUHR;
 import static com.awqat.masjid.PrayerEngine.Prayer.FAJR;
 import static com.awqat.masjid.PrayerEngine.Prayer.ISHA;
 import static org.junit.Assert.assertEquals;
@@ -655,7 +656,7 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void calendarPrayerKeepsTheSelectedDateAndReturnsToIt() {
+    @Test public void calendarPrayersRemainReadOnlyForSelectedDay() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(1);
@@ -666,15 +667,9 @@ public class PrayerSettingsTest {
             LocalDate selected = activity.today().withDayOfMonth(1).plusMonths(1);
             String selectedDate = DisplayFormat.gregorianLabel(selected);
             assertNotNull(findText(content(activity), selectedDate));
-            tapText(activity, "العصر");
-            assertNotNull(findView(content(activity), view -> view instanceof TextView text
-                    && text.getText().toString().startsWith(selectedDate)));
-            tapText(activity, "+");
-            assertInlineSave(activity);
-            assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
-            activity.onBackPressed();
-            tapDiscardChoice(activity, R.string.settings_discard);
-            assertNotNull(findText(content(activity), selectedDate));
+            for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
+                assertUnavailableSetting(activity, prayer.label(selected));
+            }
             assertNotNull(findAction(content(activity), "ميلادي"));
             assertNull(findText(content(activity), "+"));
             assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
@@ -761,6 +756,7 @@ public class PrayerSettingsTest {
             assertNotNull(findAction(content(activity), "إعدادات الصلوات"));
 
             tapText(activity, activity.getString(R.string.backup_settings));
+            tapText(activity, activity.getString(R.string.backup_advanced));
             assertNotNull(findAction(content(activity), activity.getString(R.string.backup_restore)));
             tapSelectedSettingsTab(activity);
             assertNotNull(findAction(content(activity), activity.getString(R.string.backup_settings)));
@@ -774,11 +770,35 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void phoneBackupIsFirstAndAdvancedOptionsHaveTheirOwnBackNavigation() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("drive_backup", Context.MODE_PRIVATE)
+                .edit().clear().apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.backup_settings));
+            assertNotNull(findText(content(activity), activity.getString(R.string.backup_phone_description)));
+            assertNull(findText(content(activity), activity.getString(R.string.backup_script_generate)));
+            assertNull(findText(content(activity), activity.getString(R.string.backup_restore)));
+            tapText(activity, activity.getString(R.string.backup_phone_open));
+            android.content.Intent launched = org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity();
+            assertNotNull(launched);
+            assertEquals("com.android.settings.BACKUP_SETTINGS", launched.getAction());
+            assertEquals("com.android.settings", launched.getPackage());
+            tapText(activity, activity.getString(R.string.backup_advanced));
+            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_restore)));
+            activity.onBackPressed();
+            assertNotNull(findAction(content(activity), activity.getString(R.string.backup_phone_open)));
+            assertNull(findText(content(activity), activity.getString(R.string.backup_restore)));
+        }
+    }
+
     @Test public void backupModeOffersHorizontalSwipeAndKeepsSaveAvailableInBothModes() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
+            tapText(activity, activity.getString(R.string.backup_advanced));
             View root = content(activity);
             root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
@@ -1018,6 +1038,7 @@ public class PrayerSettingsTest {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
+            tapText(activity, activity.getString(R.string.backup_advanced));
             assertTrue(DriveBackups.get(activity).automatic());
             View save = findAction(content(activity), activity.getString(R.string.settings_save));
             assertNotNull(save);
@@ -1094,6 +1115,7 @@ public class PrayerSettingsTest {
 
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.backup_settings));
+            tapText(activity, activity.getString(R.string.backup_advanced));
             assertNotNull(findAction(content(activity), activity.getString(R.string.settings_save)));
             if (!backups.cloudAvailable()) {
                 tapText(activity, activity.getString(R.string.settings_save));
@@ -1243,8 +1265,13 @@ public class PrayerSettingsTest {
             assertNotNull(quiet);
             assertFalse(quiet.isEnabled());
             tapSelectedSettingsTab(activity);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, DHUHR.label(activity.today()));
+            assertPrayerNumberDisabled(activity, "مدة صامت الجمعة");
+            assertPrayerNumberDisabled(activity, "بدء صامت الجمعة");
+            tapSelectedSettingsTab(activity);
             tapText(activity, "الإشعارات");
-            assertUnavailableSetting(activity, "صلاة الجمعة");
+            assertNull(findText(content(activity), "صلاة الجمعة"));
             assertPrayerNumberDisabled(activity, "مدة صامت التراويح");
             tapSelectedSettingsTab(activity);
             tapText(activity, "الموقع والحساب");
@@ -1261,7 +1288,41 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void quietAccessOpensWhenFridayAndTarawihAreEnabledAndStaysClosedOtherwise() {
+    @Test public void fridayUsesIndependentQuietControlsBelowDhuhr() {
+        LocalDate friday = LocalDate.of(2026, 12, 11);
+        assertEquals("صلاة الجمعة", DHUHR.label(friday));
+        assertEquals("الظهر", DHUHR.label(friday.plusDays(1)));
+        assertEquals("العصر", ASR.label(friday));
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, DHUHR.label(activity.today()));
+            assertNotNull(findText(content(activity), "يوم الجمعة"));
+            View mode = findView(content(activity), v -> v.isClickable() && v.getContentDescription() != null
+                    && v.getContentDescription().toString().startsWith("صلاة الجمعة ·"));
+            assertNotNull(mode);
+            NumberControl duration = prayerNumber(content(activity), "مدة صامت الجمعة");
+            assertFalse(duration.field().isEnabled());
+            assertTrue(mode.performClick());
+            assertEquals(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+                    Shadows.shadowOf(activity).getNextStartedActivity().getAction());
+            assertEquals(AppSettings.MuteMode.VIBRATE, activity.settings.fridayQuietMode());
+            assertTrue(duration.field().isEnabled());
+            duration.field().setText("٤١");
+            assertEquals(41, activity.settings.fridayQuietDuration());
+            assertTrue(mode.performClick());
+            assertEquals(AppSettings.MuteMode.SILENT, activity.settings.fridayQuietMode());
+            assertTrue(mode.performClick());
+            assertEquals(AppSettings.MuteMode.DND, activity.settings.fridayQuietMode());
+            assertEquals(AppSettings.MuteMode.OFF, activity.settings.effectiveQuietMode(DHUHR));
+            assertTrue(mode.performClick());
+            assertFalse(duration.field().isEnabled());
+            assertEquals(AppSettings.MuteMode.OFF, activity.settings.fridayQuietMode());
+        }
+    }
+
+    @Test public void quietAccessOpensWhenTarawihIsEnabledAndStaysClosedOtherwise() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             assertFalse(activity.settings.quietFor(FAJR));
@@ -1271,7 +1332,8 @@ public class PrayerSettingsTest {
             tapText(activity, "الإشعارات");
             assertNull(findText(content(activity), "إذن تغيير وضع الرنين"));
             assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-            for (String label : new String[]{"صلاة الجمعة", "التراويح في رمضان"}) {
+            {
+                String label = "التراويح في رمضان";
                 ((Switch) findText(content(activity), label)).setChecked(true);
                 assertEquals(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
                         Shadows.shadowOf(activity).getNextStartedActivity().getAction());

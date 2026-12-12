@@ -75,6 +75,22 @@ public class PrayerWidget extends AppWidgetProvider {
         manager.updateAppWidget(id, widgetViews(context, getClass(), new AppSettings(context), Instant.now(), id, options));
     }
 
+    @Override public void onRestored(Context context, int[] oldIds, int[] newIds) {
+        if (oldIds == null || newIds == null || oldIds.length != newIds.length) return;
+        // Read the entire batch first. A launcher can reuse an old ID for another widget.
+        if (this instanceof PrayerDayWidget) {
+            PrayerDayWidgetOptions[] options = new PrayerDayWidgetOptions[oldIds.length];
+            for (int i = 0; i < oldIds.length; i++) options[i] = PrayerDayWidgetOptions.load(context, oldIds[i]);
+            for (int id : oldIds) PrayerDayWidgetOptions.delete(context, id);
+            for (int i = 0; i < newIds.length; i++) options[i].save(context, newIds[i]);
+        } else {
+            PrayerWidgetOptions[] options = new PrayerWidgetOptions[oldIds.length];
+            for (int i = 0; i < oldIds.length; i++) options[i] = PrayerWidgetOptions.load(context, oldIds[i]);
+            for (int id : oldIds) PrayerWidgetOptions.delete(context, id);
+            for (int i = 0; i < newIds.length; i++) options[i].save(context, newIds[i]);
+        }
+    }
+
     @Override public void onDeleted(Context context, int[] ids) {
         for (int id : ids) {
             PrayerWidgetOptions.delete(context, id);
@@ -393,7 +409,7 @@ public class PrayerWidget extends AppWidgetProvider {
         Map<PrayerEngine.Prayer, ZonedDateTime> today = settings.prayerTimes(date);
         for (int index = 0; index < DAILY_PRAYERS.length; index++) {
             PrayerEngine.Prayer prayer = DAILY_PRAYERS[index];
-            String label = tr(prayer.label);
+            String label = tr(prayer.label(date));
             ZonedDateTime time = today.get(prayer);
             String clock = time == null ? "—" : ClockFormat.time(settings, time);
             views.setTextViewText(LABELS[index], label);
@@ -424,7 +440,7 @@ public class PrayerWidget extends AppWidgetProvider {
         String label = iqama ? tr("الإقامة القادمة") : tr("الصلاة القادمة");
         views.setTextViewText(R.id.widget_focus_title, style == Style.CLOCK ? tr("ساعة الهاتف") : label);
         views.setViewVisibility(R.id.widget_focus_title, showTitle ? View.VISIBLE : View.GONE);
-        String detail = next == null ? "—" : tr(next.prayer.label) + "  ·  " + ClockFormat.time(settings, next.at);
+        String detail = next == null ? "—" : tr(next.prayer.label(next.date)) + "  ·  " + ClockFormat.time(settings, next.at);
         views.setTextViewText(R.id.widget_focus_detail, detail);
         views.setContentDescription(R.id.widget_focus_detail, label + "  " + detail);
         boolean showCountdown = (style == Style.COUNTDOWN || style == Style.IQAMA) && next != null;

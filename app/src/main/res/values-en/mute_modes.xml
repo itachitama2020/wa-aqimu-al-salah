@@ -3,4 +3,7 @@
     <string name="prayer_quiet_mode_off">Silent mode off</string>
     <string name="prayer_quiet_mode_vibrate">Silent with vibration</string>
     <string name="prayer_quiet_mode_silent">Silent without vibration</string>
+    <string name="prayer_quiet_mode_dnd">Do Not Disturb</string>
+    <string name="prayer_friday_heading">Fridays</string>
+    <string name="prayer_dhuhr_heading">Dhuhr on other days</string>
 </resources>

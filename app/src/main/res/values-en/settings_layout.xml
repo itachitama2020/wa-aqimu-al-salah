@@ -12,7 +12,7 @@
     <string name="settings_entry_location">City and prayer time calculation</string>
     <string name="settings_entry_calendar">Choose a calendar or adjust the date</string>
     <string name="settings_entry_appearance">Dark mode, language and numbers</string>
-    <string name="settings_entry_backup">Save and restore with Google Drive</string>
+    <string name="settings_entry_backup">Save and restore app settings</string>
     <string name="settings_entry_about">Updates and sharing</string>
     <string name="settings_group_place">Location</string>
     <string name="settings_group_calculation">Prayer time calculation</string>

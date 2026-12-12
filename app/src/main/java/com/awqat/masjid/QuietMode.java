@@ -15,6 +15,7 @@ import android.util.Log;
 
 final class QuietMode {
     private static final String STORE = "prayer_quiet_state";
+    private static final String FRIDAY_DND = "fridayDndActive";
     private static final String WINDOW_ACTIVE = "ringerWindowActive";
     private static final String OLD_RULE_REMOVED = "oldPrayerRuleRemoved";
 
@@ -32,7 +33,16 @@ final class QuietMode {
         }
         try {
             boolean wasActive = state.getBoolean(WINDOW_ACTIVE, false) || state.contains("ringerApplied");
-            if (mode == AppSettings.MuteMode.OFF && !wasActive) return false;
+            if (mode == AppSettings.MuteMode.DND) {
+                // A Friday window can start during a different prayer's ringer window.
+                if (wasActive && notifications.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_ALL
+                        && changeRingerMode(audio, notifications, AudioManager.RINGER_MODE_NORMAL)) {
+                    clearRingerWindow(state);
+                }
+                return enterFridayDnd(notifications, state);
+            }
+            boolean leftDnd = leaveFridayDnd(notifications, state);
+            if (mode == AppSettings.MuteMode.OFF && !wasActive) return leftDnd;
             if (audio.isVolumeFixed()) return false;
             if (notifications.getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL) {
                 if (mode == AppSettings.MuteMode.OFF) clearRingerWindow(state);
@@ -43,6 +53,7 @@ final class QuietMode {
             if (mode == AppSettings.MuteMode.VIBRATE && (vibrator == null || !vibrator.hasVibrator())) return false;
             int target = switch (mode) {
                 case OFF -> AudioManager.RINGER_MODE_NORMAL;
+                case DND -> throw new IllegalStateException("DND is not a ringer mode");
                 case SILENT -> AudioManager.RINGER_MODE_SILENT;
                 case VIBRATE -> AudioManager.RINGER_MODE_VIBRATE;
             };
@@ -55,6 +66,35 @@ final class QuietMode {
             Log.w("PrayerQuiet", "Could not change the phone sound mode", rejected);
             return false;
         }
+    }
+
+    private static boolean enterFridayDnd(NotificationManager manager, SharedPreferences state) {
+        if (!manager.isNotificationPolicyAccessGranted()) return false;
+        int filter = manager.getCurrentInterruptionFilter();
+        // Never take ownership of a mode started by the user or another app.
+        if (filter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+            return filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
+        }
+        if (state.getBoolean(FRIDAY_DND, false)) return false; // User turned it off mid-window.
+        if (!state.edit().putBoolean(FRIDAY_DND, true).commit()) return false;
+        try {
+            manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+            return true;
+        } catch (RuntimeException rejected) {
+            state.edit().remove(FRIDAY_DND).apply();
+            throw rejected;
+        }
+    }
+
+    private static boolean leaveFridayDnd(NotificationManager manager, SharedPreferences state) {
+        if (!state.getBoolean(FRIDAY_DND, false) || !manager.isNotificationPolicyAccessGranted()) return false;
+        // Android 15+ releases only this app's implicit rule. On older devices avoid
+        // undoing an intervening change to the global filter.
+        boolean owned = Build.VERSION.SDK_INT >= 35
+                || manager.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_PRIORITY;
+        if (owned) manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
+        state.edit().remove(FRIDAY_DND).apply();
+        return owned;
     }
 
     private static void clearRingerWindow(SharedPreferences state) {

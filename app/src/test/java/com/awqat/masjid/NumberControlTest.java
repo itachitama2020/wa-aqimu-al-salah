@@ -58,8 +58,8 @@ public class NumberControlTest {
         layout(control, ui.dp(320));
         assertEquals(target, minus.getLayoutParams().width);
         assertEquals(target, plus.getLayoutParams().width);
-        assertTrue(minus.getMeasuredHeight() >= target);
-        assertTrue(plus.getMeasuredHeight() >= target);
+        assertEquals(ui.dp(Ui.STEP_HEIGHT_DP), minus.getMeasuredHeight());
+        assertEquals(minus.getMeasuredHeight(), plus.getMeasuredHeight());
         assertEquals(control.field(), button(control, 1));
         assertEquals(minus.getRight(), control.field().getLeft());
         assertEquals(control.field().getRight(), plus.getLeft());

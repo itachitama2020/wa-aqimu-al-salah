@@ -199,13 +199,14 @@ public final class PrayerDayWidget extends PrayerWidget {
                 } else spoken = labels.getString(R.string.status_next_prayer) + ": " + spoken;
             }
             if (row.quietIcon != 0) {
-                AppSettings.MuteMode mode = settings.quickQuietModeFor(row.prayer);
+                AppSettings.MuteMode mode = settings.quickQuietModeFor(row.prayer, date);
                 views.setImageViewBitmap(row.quietIcon,
                         silenceIcon(context, ui, mode, light, palette.background(), activeBackground));
                 int state = switch (mode) {
                     case OFF -> R.string.prayer_quiet_mode_off;
                     case VIBRATE -> R.string.prayer_quiet_mode_vibrate;
                     case SILENT -> R.string.prayer_quiet_mode_silent;
+                    case DND -> R.string.prayer_quiet_mode_dnd;
                 };
                 spoken += ". " + (mode == AppSettings.MuteMode.OFF ? quietOff : quietOn)
                         + ". " + labels.getString(state);
@@ -233,7 +234,7 @@ public final class PrayerDayWidget extends PrayerWidget {
         for (int index = 0; index < ROWS.length; index++) {
             PrayerEngine.Prayer prayer = ROWS[index].prayer;
             ZonedDateTime at = times.get(prayer);
-            names[index] = tr(prayer.label);
+            names[index] = tr(prayer.label(date));
             clocks[index] = at == null ? "—" : ClockFormat.time(settings, at);
         }
         return new Hours(names, clocks);
@@ -390,6 +391,7 @@ public final class PrayerDayWidget extends PrayerWidget {
     private static Bitmap silenceIcon(Context context, Ui ui, AppSettings.MuteMode mode, boolean light,
                                       int background, int activeBackground) {
         int color = switch (mode) {
+            case DND -> context.getColor(light ? R.color.prayer_quiet_icon_light : R.color.prayer_quiet_icon_dark);
             case OFF -> context.getColor(light ? R.color.accent_light : R.color.accent_dark);
             case VIBRATE -> context.getColor(light ? R.color.prayer_vibration_light : R.color.prayer_vibration_dark);
             case SILENT -> context.getColor(light ? R.color.text_secondary_light : R.color.text_secondary_dark);

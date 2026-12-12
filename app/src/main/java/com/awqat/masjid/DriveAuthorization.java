@@ -11,7 +11,12 @@ interface DriveAuthorization {
     String APP_DATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 
     static boolean grantsAppData(Collection<String> scopes) {
-        return scopes.contains(APP_DATA_SCOPE) || scopes.contains("https://www.googleapis.com/auth/drive.appfolder");
+        return scopes != null && (scopes.contains(APP_DATA_SCOPE) || scopes.contains("https://www.googleapis.com/auth/drive.appfolder"));
+    }
+
+    static boolean registrationRejected(String message) {
+        return message != null && (message.contains("UNREGISTERED_ON_API_CONSOLE")
+                || message.contains("application is not registered to use OAuth"));
     }
 
     void request(Consumer<Result> callback);

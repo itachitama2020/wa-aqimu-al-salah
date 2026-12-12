@@ -198,6 +198,10 @@ public final class MainActivity extends LocalizedActivity {
         });
     }
 
+    @Override public Object onRetainNonConfigurationInstance() {
+        return backupPage == null ? null : backupPage.retainDraft();
+    }
+
     @Override protected void onPause() {
         backupPage.setResumed(false);
         preferences.pauseUpdates();
@@ -544,7 +548,7 @@ public final class MainActivity extends LocalizedActivity {
         LinearLayout slot = backupAccountSlot;
         if (slot == null || headerPlace == null || backups == null) return;
         slot.removeAllViews();
-        boolean linked = backups.cloudLinked();
+        boolean linked = backups.cloudLinked() && !backups.scriptLinked();
         slot.setVisibility(linked ? View.VISIBLE : View.GONE);
         headerPlace.setMaxWidth(ui.dp(linked ? 68 : 98));
         if (!linked) return;
@@ -735,7 +739,7 @@ public final class MainActivity extends LocalizedActivity {
         TextView caption = ui.text(tr("الصلاة القادمة"), 13, GOLD, true);
         caption.setIncludeFontPadding(false);
         words.addView(caption);
-        TextView prayer = ui.text(next == null ? "—" : tr(next.prayer.label), 26, Color.WHITE, true);
+        TextView prayer = ui.text(next == null ? "—" : tr(next.prayer.label(next.date)), 26, Color.WHITE, true);
         prayer.setIncludeFontPadding(false);
         countdown = ui.number("—", 32, Color.WHITE);
         countdown.setTypeface(android.graphics.Typeface.create("sans-serif-light", 0));
@@ -781,8 +785,8 @@ public final class MainActivity extends LocalizedActivity {
                 row.addView(prayer == PrayerEngine.Prayer.SUNRISE ? new View(this) : quickQuietControl(prayer),
                         new LinearLayout.LayoutParams(ui.dp(TOUCH_TARGET_DP), ui.dp(TOUCH_TARGET_DP)));
             }
-            boolean alertsOff = PrayerSymbols.alertsOff(settings, prayer);
-            boolean adhanOff = PrayerSymbols.adhanOff(settings, prayer);
+            boolean alertsOff = todayView && PrayerSymbols.alertsOff(settings, prayer);
+            boolean adhanOff = todayView && PrayerSymbols.adhanOff(settings, prayer);
             View icon = ui.icon(PrayerSymbols.glyph(prayer, alertsOff),
                     adhanOff ? Ui.RED : prayer == highlight ? ACCENT : SUB, 18);
             if (adhanOff) {
@@ -793,7 +797,7 @@ public final class MainActivity extends LocalizedActivity {
             iconSize.setMarginEnd(ui.dp(6));
             icon.setBackground(ui.shape(prayer == highlight ? LINE : BG, 9));
             row.addView(icon, iconSize);
-            TextView label = ui.text(tr(prayer.label), 15, tint, true);
+            TextView label = ui.text(tr(prayer.label(todayView ? homeDate : calendarDate)), 15, tint, true);
             TextView active = prayer == highlight ? ui.text(tr("القادمة"), 10, ACCENT, true) : null;
             ZonedDateTime at = times.get(prayer);
             TextView timeLabel = ui.number(at == null ? "—" : time(at), 18, tint);
@@ -812,31 +816,34 @@ public final class MainActivity extends LocalizedActivity {
                 timeSize.setMarginEnd(ui.dp(6));
                 row.addView(timeLabel, timeSize);
             }
-            boolean opensSettings = prayer != PrayerEngine.Prayer.SUNRISE;
+            boolean opensSettings = todayView && prayer != PrayerEngine.Prayer.SUNRISE;
             if (opensSettings) {
                 ui.action(row, prayer == highlight ? SOFT : Color.TRANSPARENT, 8,
                         () -> openSchedulePrayer(prayer, calendarDate));
             }
-            View detailsIcon = ui.icon("back", SUB, 16);
-            detailsIcon.setVisibility(opensSettings ? View.VISIBLE : View.INVISIBLE);
-            row.addView(detailsIcon);
+            if (todayView) {
+                View detailsIcon = ui.icon("back", SUB, 16);
+                detailsIcon.setVisibility(opensSettings ? View.VISIBLE : View.INVISIBLE);
+                row.addView(detailsIcon);
+            }
             card.addView(row);
         }
     }
 
     private View quickQuietControl(PrayerEngine.Prayer prayer) {
-        AppSettings.MuteMode mode = settings.quickQuietModeFor(prayer);
+        AppSettings.MuteMode mode = settings.quickQuietModeFor(prayer, homeDate);
         boolean on = mode != AppSettings.MuteMode.OFF;
         boolean locked = settings.prayersLocked();
         LinearLayout control = ui.row();
         control.setGravity(Gravity.CENTER);
         View icon = ui.quietModeIcon(mode, Ui.quietModeColor(mode), 28);
         control.addView(icon, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(32)));
-        String title = getString(R.string.prayer_quiet_shortcut, tr(prayer.label));
+        String title = getString(R.string.prayer_quiet_shortcut, tr(prayer.label(homeDate)));
         int stateLabel = switch (mode) {
             case OFF -> R.string.prayer_quiet_mode_off;
             case VIBRATE -> R.string.prayer_quiet_mode_vibrate;
             case SILENT -> R.string.prayer_quiet_mode_silent;
+            case DND -> R.string.prayer_quiet_mode_dnd;
         };
         String state = getString(stateLabel);
         String status = locked ? state + " · " + getString(R.string.prayer_state_locked) : state;
@@ -846,10 +853,12 @@ public final class MainActivity extends LocalizedActivity {
         control.setSelected(on);
         if (Build.VERSION.SDK_INT >= 30) control.setStateDescription(status);
         if (!locked) ui.action(control, Color.TRANSPARENT, 9, () -> {
-            boolean wasOff = !settings.quietFor(prayer);
-            if (!settings.toggleQuickQuiet(prayer)) return;
+            if (!settings.toggleQuickQuiet(prayer, homeDate)) return;
+            AppSettings.MuteMode updated = settings.quickQuietModeFor(prayer, homeDate);
             changed();
-            if (wasOff && settings.quietFor(prayer)) preferences.requestQuietAccess();
+            if ((!on && updated != AppSettings.MuteMode.OFF) || updated == AppSettings.MuteMode.DND) {
+                preferences.requestQuietAccess();
+            }
         });
         return control;
     }

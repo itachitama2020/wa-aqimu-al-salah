@@ -29,6 +29,7 @@ import android.widget.TextView;
 final class Ui {
     static int BG, PAPER, INK, SUB, ACCENT, SOFT, LINE, RED, GOLD, VIBRATION;
     static final int TOUCH_TARGET_DP = 48;
+    static final int STEP_HEIGHT_DP = 54;
     static final int CARD_RADIUS_DP = 20;
     static final int CONTROL_RADIUS_DP = 12;
     private static final int CONTROL_LABEL_SP = 14;
@@ -208,21 +209,22 @@ final class Ui {
 
     TextView stepButton(String label, int description, Runnable run, Runnable finish,
                         java.util.function.BooleanSupplier canContinue) {
-        TextView button = button(label, false, null);
-        button.setTextSize(readableSize(18));
-        button.setPadding(0, 0, 0, 0);
-        button.setBackground(new InsetDrawable(controlBackground(false, false), dp(4), dp(6), dp(4), dp(6)));
+        TextView button = stepFace(label);
         button.setContentDescription(context.getString(description));
         new StepRepeat(button, run, finish, canContinue);
         return button;
     }
 
-    void goldStep(TextView button) {
-        ColorStateList ink = new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
-                new int[]{SUB, context.getColor(R.color.metal_gold_ink)});
-        button.setTextColor(ink);
+    LinearLayout.LayoutParams stepSize() {
+        return new LinearLayout.LayoutParams(dp(TOUCH_TARGET_DP), dp(STEP_HEIGHT_DP));
+    }
+
+    TextView stepFace(String label) {
+        TextView button = button(label, false, null);
         button.setTextSize(readableSize(21));
-        button.setBackground(new InsetDrawable(controlBackground(true, false), dp(1), 0, dp(1), 0));
+        button.setPadding(0, 0, 0, 0);
+        button.setBackground(new InsetDrawable(controlBackground(false, false), dp(1), 0, dp(1), 0));
+        return button;
     }
 
     TextView selector(String label, Runnable run) {
@@ -393,6 +395,7 @@ final class Ui {
             case OFF -> ACCENT;
             case VIBRATE -> VIBRATION;
             case SILENT -> SUB;
+            case DND -> RED;
         };
     }
 
@@ -402,6 +405,7 @@ final class Ui {
             case OFF -> "speaker";
             case VIBRATE -> "speaker-muted-vibrate";
             case SILENT -> "speaker-muted";
+            case DND -> "dnd";
         };
     }
 
@@ -446,6 +450,10 @@ final class Ui {
                 case "bell":
                     path(c, 4, 17, 6, 14, 6, 9, 8, 5, 12, 4, 16, 5, 18, 9, 18, 14, 20, 17, 4, 17);
                     c.drawArc(9, 16, 15, 22, 20, 140, false, paint);
+                    break;
+                case "dnd":
+                    c.drawCircle(12, 12, 9, paint);
+                    path(c, 7, 12, 17, 12);
                     break;
                 case "alerts-blocked": {
                     float width = paint.getStrokeWidth();

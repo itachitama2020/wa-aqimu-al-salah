@@ -12,7 +12,7 @@
     <string name="settings_entry_location">المدينة وطريقة حساب المواقيت</string>
     <string name="settings_entry_calendar">اختيار التقويم وضبط التاريخ</string>
     <string name="settings_entry_appearance">الوضع الداكن واللغة والأرقام</string>
-    <string name="settings_entry_backup">الحفظ والاستعادة من Google Drive</string>
+    <string name="settings_entry_backup">حفظ إعدادات التطبيق واستعادتها</string>
     <string name="settings_entry_about">التحديث والمشاركة</string>
     <string name="settings_group_place">الموقع</string>
     <string name="settings_group_calculation">حساب المواقيت</string>

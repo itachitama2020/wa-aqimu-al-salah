@@ -10,8 +10,8 @@ android {
         applicationId 'com.awqat.masjid'
         minSdk 26
         targetSdk 36
-        versionCode 49
-        versionName '1.0.41'
+        versionCode 51
+        versionName '1.0.43'
     }
 
     compileOptions {
@@ -31,6 +31,8 @@ android {
 }
 
 dependencies {
+    // Google Play services uses PendingIntentCompat for recoverable authorization errors.
+    implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.android.gms:play-services-auth:22.0.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.16.1'

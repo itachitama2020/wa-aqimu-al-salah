@@ -3,7 +3,6 @@ package com.awqat.masjid;
 import static com.awqat.masjid.Ui.INK;
 import static com.awqat.masjid.Ui.MATCH;
 import static com.awqat.masjid.Ui.SUB;
-import static com.awqat.masjid.Ui.TOUCH_TARGET_DP;
 import static com.awqat.masjid.Ui.WRAP;
 
 import android.app.AlertDialog;
@@ -45,15 +44,14 @@ final class PrayerOffsetControl extends LinearLayout {
 
         LinearLayout buttons = ui.row();
         buttons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        int touchTarget = ui.dp(TOUCH_TARGET_DP);
         earlier = ui.stepButton("+", R.string.prayer_offset_move_earlier, () -> change(value - 1));
         later = ui.stepButton("−", R.string.prayer_offset_move_later, () -> change(value + 1));
         duration = ui.button("", false, () -> restoreEditor(null));
         duration.setTextSize(Ui.readableSize(16));
         duration.setFontFeatureSettings("tnum");
-        buttons.addView(later, new LayoutParams(touchTarget, WRAP));
+        buttons.addView(later, ui.stepSize());
         buttons.addView(duration, new LayoutParams(0, WRAP, 1));
-        buttons.addView(earlier, new LayoutParams(touchTarget, WRAP));
+        buttons.addView(earlier, ui.stepSize());
         addView(buttons, new LayoutParams(MATCH, WRAP));
 
         refreshValue(initial);

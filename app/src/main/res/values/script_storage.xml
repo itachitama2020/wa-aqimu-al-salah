@@ -1,0 +1,5 @@
+<resources>
+    <string name="script_storage_auth">تعذّر التحقق من مفتاح النسخ. راجع المفتاح وساعة الجهاز وصلاحية الرابط.</string>
+    <string name="script_storage_invalid">تعذّر التحقق من محتوى النسخة. راجع رابط السكربت ومفتاح الاستعادة.</string>
+    <string name="script_storage_limit">تتجاوز النسخة المضغوطة ٤ ميغابايت، وهو الحد المسموح في مسار السكربت.</string>
+</resources>

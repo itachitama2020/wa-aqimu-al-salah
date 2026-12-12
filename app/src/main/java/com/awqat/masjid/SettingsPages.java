@@ -466,22 +466,6 @@ final class SettingsPages {
         navigation(quiet, tr("صامت الصلوات اليومية"), activity.getString(R.string.settings_quiet_prayers_summary),
             this::openPrayerDirectoryFromNotifications);
         ui.gap(page, 8);
-        LinearLayout friday = ui.card(page);
-        quietToggle(friday, tr("صلاة الجمعة"), settings.quietFriday, !locked, true, flag -> settings.quietFriday = flag);
-        quietToggle(friday, tr("مع وقت صلاة الظهر"), settings.fridayHour < 0, !locked && settings.quietFriday, false, sameTime -> {
-            settings.fridayHour = sameTime ? -1 : 12;
-            if (!sameTime) settings.fridayMinute = 0;
-        });
-        prayerOptionRow(friday, tr("موعد صامت الجمعة"),
-                settings.fridayHour < 0 ? tr(Prayer.DHUHR.label) : activity.clockTime(settings.fridayHour, settings.fridayMinute),
-                !locked && settings.quietFriday && settings.fridayHour >= 0 ? this::fixedFridayTime : null);
-        relativeNumberSetting(friday, R.string.timing_friday_quiet_start, -settings.fridayQuietLead(),
-                AppSettings.MAX_QUIET_OFFSET, !locked && settings.quietFriday, R.string.relative_before_friday,
-                R.string.relative_at_friday, R.string.relative_after_friday, value -> settings.setFridayQuietLead(-value));
-        durationSetting(friday, R.string.compact_friday_duration, settings.fridayQuietDuration(),
-                !locked && settings.quietFriday, settings::setFridayQuietDuration);
-
-        ui.gap(page, 8);
         LinearLayout tarawih = ui.card(page);
         quietToggle(tarawih, tr("التراويح في رمضان"), settings.quietTarawih, !locked, true, flag -> settings.quietTarawih = flag);
         relativeNumberSetting(tarawih, R.string.timing_tarawih_start, settings.tarawihStartOffset(),
@@ -730,6 +714,7 @@ final class SettingsPages {
 
     boolean goBack() {
         if (section == null) return false;
+        if (section == Section.BACKUP && activity.backupPage.backToOverview()) return true;
         resolveDraft(() -> {
             if (prayerPage != null) {
                 prayerPage = null;
@@ -757,7 +742,7 @@ final class SettingsPages {
         java.util.Map<Prayer, ZonedDateTime> times = settings.prayerTimes(activity.today());
         for (Prayer prayer : Prayer.values()) {
             String status = "";
-            if (settings.hasQuickQuietOverride(prayer)) {
+            if (!prayer.isFridayPrayer(activity.today()) && settings.hasQuickQuietOverride(prayer)) {
                 status = activity.getString(settings.quietFor(prayer)
                         ? R.string.prayer_quiet_shortcut_on : R.string.prayer_quiet_shortcut_off);
             }
@@ -811,13 +796,13 @@ final class SettingsPages {
         ui.pad(row, 13, 6, 6);
         row.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
         LinearLayout label = ui.column();
-        label.addView(ui.text(tr(prayer.label), 15, INK, true));
+        label.addView(ui.text(tr(prayer.label(activity.today())), 15, INK, true));
         if (!status.isEmpty()) label.addView(ui.text(status, 12, SUB, false));
         ui.weighted(row, label);
         TextView clock = ui.number(time, 15, SUB);
         clock.setPaddingRelative(ui.dp(6), 0, ui.dp(7), 0);
         row.addView(clock);
-        row.setContentDescription(tr(prayer.label) + " · " + time + (status.isEmpty() ? "" : " · " + status));
+        row.setContentDescription(tr(prayer.label(activity.today())) + " · " + time + (status.isEmpty() ? "" : " · " + status));
         label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         clock.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         ui.action(row, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> openPrayerSettings(prayer));
@@ -873,7 +858,7 @@ final class SettingsPages {
         Switch master = prayer == Prayer.SUNRISE ? null : rowSwitch(tr("تنبيهات هذه الصلاة"),
                 settings.prayerAlertsEnabledFor(prayer), edit,
                 value -> changePrayerOption(prayer, PrayerOption.ALERTS_ENABLED, value ? 1 : 0, changed));
-        prayerPageHeading(page, tr(prayer.label), backLabel, back, master);
+        prayerPageHeading(page, tr(prayer.label(date)), backLabel, back, master);
         if (settings.prayersLocked()) activity.note(page, activity.getString(R.string.prayer_lock_read_only));
         if (!date.equals(activity.today())) activity.note(page, activity.getString(R.string.prayer_offset_all_days));
 
@@ -905,7 +890,14 @@ final class SettingsPages {
 
         BooleanSupplier alerts = () -> edit && settings.prayerAlertsEnabledFor(prayer);
         ui.gap(page, 10);
-        renderPrayerQuiet(ui.card(page), prayer, edit, inlineTiming, changed, refreshOptions);
+        if (prayer == Prayer.DHUHR) quietHeading(page, activity.getString(R.string.prayer_dhuhr_heading));
+        renderPrayerQuiet(ui.card(page), prayer, false, edit, inlineTiming, changed, refreshOptions);
+        if (prayer == Prayer.DHUHR) {
+            quietHeading(page, activity.getString(R.string.prayer_friday_heading));
+            LinearLayout friday = ui.card(page);
+            renderPrayerQuiet(friday, prayer, true, edit, inlineTiming, changed, refreshOptions);
+            fridayTimeOptions(friday, edit, changed, refreshOptions);
+        }
         ui.gap(page, 8);
         renderPrayerAdhan(ui.card(page), prayer, edit, alerts, inlineTiming, changed, refreshOptions);
         ui.gap(page, 8);
@@ -932,7 +924,46 @@ final class SettingsPages {
         ui.gap(page, 6);
     }
 
-    private void renderPrayerQuiet(LinearLayout card, Prayer prayer, boolean edit, boolean inlineTiming,
+    private void quietHeading(LinearLayout page, String title) {
+        TextView heading = ui.text(title, 16, INK, true);
+        ui.pad(heading, 3, 5, 4);
+        if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        page.addView(heading);
+    }
+
+    private void fridayTimeOptions(LinearLayout card, boolean edit, Runnable changed, List<Runnable> refreshOptions) {
+        Switch sameTime = settingsSwitch(tr("مع وقت صلاة الظهر"), settings.fridayHour < 0);
+        LinearLayout timeRow = ui.row();
+        TextView custom = ui.number("", 15, ACCENT);
+        custom.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
+        custom.setGravity(Gravity.CENTER);
+        if (edit) {
+            sameTime.setOnCheckedChangeListener((button, same) -> {
+                if (settings.prayersLocked() || !button.isEnabled()) return;
+                settings.fridayHour = same ? -1 : 12;
+                if (!same) settings.fridayMinute = 0;
+                changed.run();
+            });
+            ui.action(custom, Color.TRANSPARENT, CONTROL_RADIUS_DP, this::fixedFridayTime);
+        }
+        timeRow.addView(custom, new LinearLayout.LayoutParams(0, WRAP, 1));
+        timeRow.addView(sameTime, new LinearLayout.LayoutParams(0, WRAP, 2));
+        addRow(card, timeRow);
+        refreshOptions.add(() -> {
+            boolean enabled = edit && settings.quietFriday;
+            styleEnabled(sameTime, enabled);
+            boolean fixed = settings.fridayHour >= 0;
+            custom.setVisibility(fixed ? View.VISIBLE : View.INVISIBLE);
+            styleEnabled(custom, enabled && fixed);
+            if (fixed) {
+                String time = activity.clockTime(settings.fridayHour, settings.fridayMinute);
+                custom.setText(time);
+                custom.setContentDescription(tr("موعد صامت الجمعة") + " · " + time);
+            }
+        });
+    }
+
+    private void renderPrayerQuiet(LinearLayout card, Prayer prayer, boolean friday, boolean edit, boolean inlineTiming,
                                    Runnable changed, List<Runnable> refreshOptions) {
         int target = ui.dp(TOUCH_TARGET_DP);
         LinearLayout row = ui.row();
@@ -947,34 +978,36 @@ final class SettingsPages {
         modeControl.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
         if (edit) ui.action(modeControl, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> {
             if (!canEditPrayerOptions(prayer)) return;
-            AppSettings.MuteMode previous = settings.effectiveQuietMode(prayer);
-            AppSettings.MuteMode next = switch (previous) {
-                case OFF -> AppSettings.MuteMode.VIBRATE;
-                case VIBRATE -> AppSettings.MuteMode.SILENT;
-                case SILENT -> AppSettings.MuteMode.OFF;
-            };
-            settings.setPrayerQuietMode(prayer, next);
+            AppSettings.MuteMode previous = friday ? settings.fridayQuietMode() : settings.effectiveQuietMode(prayer);
+            AppSettings.MuteMode next = previous.next(friday);
+            if (friday) settings.setFridayQuietMode(next);
+            else settings.setPrayerQuietMode(prayer, next);
             changed.run();
-            if (previous == AppSettings.MuteMode.OFF) requestQuietAccess();
+            if (previous == AppSettings.MuteMode.OFF || next == AppSettings.MuteMode.DND) requestQuietAccess();
         });
 
-        String startLabel = activity.getString(R.string.timing_quiet_start);
-        String durationLabel = activity.getString(R.string.compact_quiet_duration);
-        NumberControl start = prayerValue(prayer, "quietLead", startLabel, settings.quietLeadFor(prayer),
+        String startLabel = activity.getString(friday ? R.string.timing_friday_quiet_start : R.string.timing_quiet_start);
+        String durationLabel = activity.getString(friday ? R.string.compact_friday_duration : R.string.compact_quiet_duration);
+        NumberControl start = prayerValue(prayer, friday ? "fridayLead" : "quietLead", startLabel,
+                friday ? settings.fridayQuietLead() : settings.quietLeadFor(prayer),
                 -AppSettings.MAX_QUIET_OFFSET, AppSettings.MAX_QUIET_OFFSET, true, edit,
-                inlineTiming, value -> settings.setQuietLead(prayer, value));
-        start.useGoldSteps(ui, 38);
-        configureAdhanRelative(start);
-        NumberControl duration = prayerValue(prayer, "quietDuration", durationLabel, settings.quietDurationFor(prayer),
+                inlineTiming, friday ? settings::setFridayQuietLead : value -> settings.setQuietLead(prayer, value));
+        if (friday) {
+            start.usePositiveBefore();
+            start.setRelativeAccessibility(R.string.relative_before_friday, R.string.relative_at_friday,
+                    R.string.relative_after_friday);
+        } else configureAdhanRelative(start);
+        NumberControl duration = prayerValue(prayer, friday ? "fridayDuration" : "quietDuration", durationLabel,
+                friday ? settings.fridayQuietDuration() : settings.quietDurationFor(prayer),
                 0, AppSettings.MAX_QUIET_DURATION, false, edit,
-                inlineTiming, value -> settings.setQuietDuration(prayer, value));
-        duration.useGoldSteps(ui, 38);
+                inlineTiming, friday ? settings::setFridayQuietDuration : value -> settings.setQuietDuration(prayer, value));
         TextView startTitle = numericCaption(startLabel);
         TextView durationTitle = numericCaption(durationLabel);
         int startWidth = start.minimumInlineWidth();
         int durationWidth = duration.minimumInlineWidth();
         int modeWidth = target;
         for (AppSettings.MuteMode mode : AppSettings.MuteMode.values()) {
+            if (!friday && mode == AppSettings.MuteMode.DND) continue;
             modeWidth = Math.max(modeWidth, (int) Math.ceil(label.getPaint().measureText(quietModeLabel(mode))) + ui.dp(8));
         }
         boolean oneRow = settingsWidth() >= modeWidth + startWidth + durationWidth;
@@ -992,7 +1025,7 @@ final class SettingsPages {
         }
         addRow(card, row);
         refreshOptions.add(() -> {
-            AppSettings.MuteMode mode = settings.effectiveQuietMode(prayer);
+            AppSettings.MuteMode mode = friday ? settings.fridayQuietMode() : settings.effectiveQuietMode(prayer);
             String state = quietModeLabel(mode);
             if (iconSlot.getTag() != mode) {
                 iconSlot.removeAllViews();
@@ -1002,7 +1035,7 @@ final class SettingsPages {
             }
             label.setText(state);
             label.setTextColor(edit && mode == AppSettings.MuteMode.VIBRATE ? Ui.quietModeColor(mode) : edit ? INK : SUB);
-            modeControl.setContentDescription(tr("الصامت التلقائي") + " · " + state);
+            modeControl.setContentDescription((friday ? tr("صلاة الجمعة") : tr("الصامت التلقائي")) + " · " + state);
             if (Build.VERSION.SDK_INT >= 30) modeControl.setStateDescription(state);
             styleEnabled(modeControl, edit);
             boolean timingEnabled = edit && mode != AppSettings.MuteMode.OFF;
@@ -1018,6 +1051,7 @@ final class SettingsPages {
             case OFF -> activity.getString(R.string.compact_normal);
             case VIBRATE -> tr("اهتزاز");
             case SILENT -> tr("صامت");
+            case DND -> activity.getString(R.string.prayer_quiet_mode_dnd);
         };
     }
 
@@ -1063,7 +1097,6 @@ final class SettingsPages {
         NumberControl fadeTime = prayerValue(prayer, "fadeDuration", seconds, settings.fadeDurationFor(prayer),
                 AppSettings.MIN_FADE_SECONDS, AppSettings.MAX_FADE_SECONDS, false, edit, inlineTiming,
                 value -> settings.setFadeDuration(prayer, value));
-        fadeTime.useGoldSteps(ui, 48);
         fadeRow.addView(fadeTime, new LinearLayout.LayoutParams(fadeTime.minimumInlineWidth(), WRAP));
         Switch fadeToggle = rowSwitch(fadeTitle, settings.fadeEnabledFor(prayer), edit, value -> {
             settings.setFadeEnabled(prayer, value);
@@ -1076,7 +1109,6 @@ final class SettingsPages {
         NumberControl level = prayerValue(prayer, "volume", volume, settings.volumeFor(prayer), 1, 100,
                 false, edit, inlineTiming,
                 value -> settings.profile(prayer).overrides.put(PrayerOption.VOLUME, value));
-        level.useGoldSteps(ui, 48);
         View levelRow = level.withLabel(ui, volume);
         addRow(card, levelRow);
         refreshOptions.add(() -> {
@@ -1140,7 +1172,6 @@ final class SettingsPages {
                             AppSettings.storedPrayerValue(timeOption, early ? -value : value));
                     cueTime.accept(prayerTime.get());
                 });
-        number.useGoldSteps(ui, 48);
         if (early) number.usePositiveBefore();
         number.setRelativeAccessibility(R.string.relative_before_adhan,
                 early ? R.string.relative_early_off_at_zero : R.string.relative_at_adhan,
@@ -1316,7 +1347,6 @@ final class SettingsPages {
             });
         }
         prayerNumberControls.put(key, control);
-        control.useGoldSteps(ui, 48);
         TextView caption = ui.text(activity.getString(R.string.prayer_adhan_time), 15, INK, true);
         time.setId(View.generateViewId());
         caption.setLabelFor(time.getId());
