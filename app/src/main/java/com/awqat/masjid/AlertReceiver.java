@@ -11,6 +11,7 @@ import java.time.Instant;
 public final class AlertReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (TimedAlerts.receive(context, intent)) return;
         if (AlertScheduler.ACTION_ALARM.equals(intent.getAction())) {
             AlertScheduler.deliver(context, intent);
         } else if (PrayerNotifications.ACTION_DISMISS_STATUS.equals(intent.getAction())) {

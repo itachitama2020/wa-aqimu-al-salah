@@ -14,6 +14,7 @@ final class CueSounds {
     static final String IQAMA_DEFAULT = "builtin:IQAMA";
     static final String RETIRED_HIJAZI_ADHAN = "builtin:adhan_hijazi";
     private static final String DEVICE = "builtin:PHONE_NOTIFICATION";
+    static final String TAKBIR = "builtin:TAKBIR";
 
     record Sound(int label, AppSettings.ReminderSound reminderSound, String raw) {
         Sound(int label, AppSettings.ReminderSound reminderSound) {
@@ -42,11 +43,13 @@ final class CueSounds {
         addRecording(sounds, "hayya_hijazi", R.string.sound_recording_hayya_hijazi);
         addRecording(sounds, "qamat_makkah", R.string.sound_recording_qamat_makkah);
         addRecording(sounds, "qamat_madinah", R.string.sound_recording_qamat_madinah);
+        sounds.put(TAKBIR, new Sound(R.string.sound_recording_takbir_madani, null, "takbir"));
+        sounds.put("builtin:TAKBIR_QATAMI", new Sound(R.string.sound_recording_takbir_qatami, null, "takbir_qatami"));
         for (AppSettings.ReminderSound sound : AppSettings.ReminderSound.values()) {
             if (sound == AppSettings.ReminderSound.CUSTOM || sound == AppSettings.ReminderSound.ADHAN) continue;
             String key = sound == AppSettings.ReminderSound.SILENT ? AppSettings.IQAMA_NO_SOUND
                     : "builtin:" + sound.name();
-            sounds.put(key, new Sound(ReminderAudio.label(sound), sound));
+            sounds.putIfAbsent(key, new Sound(ReminderAudio.label(sound), sound));
         }
         sounds.put(DEVICE, new Sound(R.string.preset_sound_device, null));
         return Collections.unmodifiableMap(sounds);
@@ -58,6 +61,10 @@ final class CueSounds {
 
     static String availableSelection(String value) {
         return RETIRED_HIJAZI_ADHAN.equals(value) ? "" : value;
+    }
+
+    static boolean offered(String key) {
+        return !DEVICE.equals(key);
     }
 
     static String playbackPath(Context context, String value) {

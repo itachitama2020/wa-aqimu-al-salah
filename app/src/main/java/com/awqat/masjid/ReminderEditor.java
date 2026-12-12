@@ -18,6 +18,9 @@ import android.text.TextWatcher;
 import android.text.method.DigitsKeyListener;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.CheckedTextView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -38,7 +41,7 @@ import java.util.function.IntConsumer;
 
 final class ReminderEditor {
     private static final String UNLIMITED = "unlimited";
-    private enum Choice { CALENDAR, DAY, MONTH, REPEAT, TIME, PRAYER, WEEKDAYS, SOUND }
+    private enum Choice { CALENDAR, DAY, MONTH, REPEAT, TIME, PRAYER, WEEKDAYS, SOUND, COLOR }
     private static final String[] VALUES = {"title", "day", "month", "gregorian", "calendar",
             "hour", "minute", "repeat", "prayer", "offset", "weekdays", "count", "sound", "customSound"};
 
@@ -72,6 +75,8 @@ final class ReminderEditor {
     private TextView weekdays;
     private View calendarPattern;
     private TextView sound;
+    private TextView color;
+    private TextView selectedDate;
     private TextView save;
     private View countSection;
 
@@ -102,6 +107,8 @@ final class ReminderEditor {
                 : reminder.repeatCount == 0 ? UNLIMITED : digits(reminder.repeatCount));
         draft.putString("sound", reminder == null ? AppSettings.ReminderSound.DEFAULT.name() : reminder.sound.name());
         draft.putString("customSound", reminder == null ? "" : reminder.customSound);
+        draft.putString("alert", (reminder == null ? AlertOptions.LEGACY : reminder.alertOptions).encode());
+        draft.putInt("color", reminder == null ? ReminderColors.DEFAULT_ACCENT : reminder.color);
         if (reminder == null) {
             ZonedDateTime now = ZonedDateTime.now(activity.settings.zone());
             ZonedDateTime proposed = start == null || start.equals(now.toLocalDate())
@@ -118,7 +125,7 @@ final class ReminderEditor {
             draft.putInt("year", lunar == null ? reference.getYear() : lunar.year);
             draft.putInt("hour", proposed.getHour());
             draft.putInt("minute", proposed.getMinute());
-            draft.putInt("repeat", AppSettings.Repeat.ONCE.ordinal());
+            draft.putInt("repeat", (start == null ? AppSettings.Repeat.ONCE : AppSettings.Repeat.MONTHLY).ordinal());
             draft.putInt("prayer", -1);
         } else {
             LocalDate existing = reminder.start(activity.settings);
@@ -139,6 +146,8 @@ final class ReminderEditor {
         return draft;
     }
 
+    String editingId() { return draft.getString("id"); }
+
     void render(LinearLayout page) {
         TextView retreat = ui.quietButton(activity.getString(R.string.reminder_editor_back), back);
         LinearLayout.LayoutParams retreatSize = new LinearLayout.LayoutParams(WRAP, WRAP);
@@ -146,8 +155,15 @@ final class ReminderEditor {
         page.addView(retreat, retreatSize);
         ui.gap(page, 8);
         ui.title(page, tr(draft.getString("id") == null ? "إضافة تذكير" : "تعديل التذكير"));
+        if (draft.containsKey("calendarDay")) {
+            selectedDate = ui.text("", 13, SUB, false);
+            page.addView(selectedDate);
+        }
         ui.gap(page, 9);
         title = titleInput();
+        TextView titleLabel = ui.text(tr("عنوان التذكير"), 14, INK, true);
+        titleLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        page.addView(titleLabel);
         page.addView(title);
 
         LinearLayout timing = section(page, R.string.reminder_time_basis);
@@ -191,6 +207,13 @@ final class ReminderEditor {
 
         ui.gap(page, 10);
         sound = selector(page, Choice.SOUND);
+        color = selector(page, Choice.COLOR);
+        ui.gap(page, 9);
+        LinearLayout playback = ui.card(page);
+        new AlertOptionControls(activity, playback, AlertOptions.decode(draft.getString("alert")), true, options -> {
+            draft.putString("alert", options.encode());
+            applySaveVisibility();
+        });
         ui.gap(page, 13);
         save = ui.button(activity.getString(R.string.settings_save), true, this::save);
         page.addView(save);
@@ -349,6 +372,8 @@ final class ReminderEditor {
     }
 
     boolean dirty() {
+        if (color(draft) != color(initial)) return true;
+        if (!AlertOptions.decode(draft.getString("alert")).equals(AlertOptions.decode(initial.getString("alert")))) return true;
         for (String key : VALUES) {
             if (activeValue(key) && !Objects.equals(draft.get(key), initial.get(key))) return true;
         }
@@ -432,6 +457,12 @@ final class ReminderEditor {
     }
 
     private void refreshChoices() {
+        if (selectedDate != null) {
+            LocalDate selected = LocalDate.ofEpochDay(draft.getLong("calendarDay"));
+            HijriEngine.Calendar chosen = calendar();
+            selectedDate.setText(solar() ? gregorianLabel(selected, settings) : hijriLabel(HijriEngine.date(selected,
+                    chosen == null ? settings.calendar : chosen, chosen == null ? settings.hijriAdjustment : 0)));
+        }
         ui.styleSegment(hijri, !solar(), () -> switchCalendar(false));
         ui.styleSegment(gregorian, solar(), () -> switchCalendar(true));
         AppSettings.Repeat mode = repeat();
@@ -459,7 +490,23 @@ final class ReminderEditor {
         countSection.setVisibility(mode == AppSettings.Repeat.ONCE ? View.GONE : View.VISIBLE);
         namedValue(sound, activity.getString(R.string.reminder_sound),
                 ReminderSoundPicker.label(activity, sound(), draft.getString("customSound", "")));
+        int currentColor = color(draft);
+        int swatchIndex = ReminderColors.indexOf(currentColor);
+        String colorLabel = swatchIndex < 0 ? String.format(java.util.Locale.ROOT, "#%06X", currentColor & 0xffffff)
+                : activity.getString(ReminderColors.NAMES[swatchIndex]);
+        namedValue(color, activity.getString(R.string.reminder_color), colorLabel);
+        color.setCompoundDrawablesRelative(swatch(currentColor), null, null, null);
+        color.setCompoundDrawablePadding(ui.dp(8));
         applySaveVisibility();
+    }
+
+    private static int color(Bundle value) { return value.getInt("color", ReminderColors.DEFAULT_ACCENT); }
+
+    private android.graphics.drawable.Drawable swatch(int value) {
+        var circle = ui.shape(value, 8);
+        circle.setStroke(ui.dp(1), SUB);
+        circle.setBounds(0, 0, ui.dp(16), ui.dp(16));
+        return circle;
     }
 
     private static void label(TextView button, String name, String value) {
@@ -606,6 +653,7 @@ final class ReminderEditor {
             }
             case WEEKDAYS -> chooseWeekdays(restored);
             case SOUND -> chooseSound();
+            case COLOR -> chooseColor();
         };
         chooser.setOnDismissListener(dialog -> {
             chooser = null;
@@ -699,6 +747,25 @@ final class ReminderEditor {
         if (sound != null) refreshChoices();
     }
 
+    private AlertDialog chooseColor() {
+        String[] names = new String[ReminderColors.NAMES.length];
+        for (int i = 0; i < names.length; i++) names[i] = activity.getString(ReminderColors.NAMES[i]);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_single_choice, names) {
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                CheckedTextView row = (CheckedTextView) super.getView(position, recycled, parent);
+                row.setCompoundDrawablesRelative(swatch(ReminderColors.SWATCHES[position]), null, null, null);
+                row.setCompoundDrawablePadding(ui.dp(10));
+                return row;
+            }
+        };
+        return new AlertDialog.Builder(activity).setTitle(R.string.reminder_color)
+                .setSingleChoiceItems(adapter, ReminderColors.indexOf(color(draft)), (dialog, index) -> {
+                    draft.putInt("color", ReminderColors.SWATCHES[index]);
+                    dialog.dismiss();
+                    refreshChoices();
+                }).setNegativeButton(android.R.string.cancel, null).create();
+    }
+
     private void applySound(AppSettings.ReminderSound value, String custom) {
         draft.putString("sound", value.name());
         draft.putString("customSound", custom);
@@ -730,7 +797,8 @@ final class ReminderEditor {
         AppSettings.Reminder entry = new AppSettings.Reminder(id == null ? UUID.randomUUID().toString() : id,
                 name, draft.getInt("year"), draft.getInt("month"), calendarRepeat() ? selectedMonthDay() : draft.getInt("day"),
                 draft.getInt("hour"), draft.getInt("minute"), cadence, calendar(), solar(), enabled, week,
-                relative, draft.getInt("offset"), total, sound(), draft.getString("customSound", ""));
+                relative, draft.getInt("offset"), total, sound(), draft.getString("customSound", ""),
+                AlertOptions.decode(draft.getString("alert")), color(draft));
         Instant now = Instant.now();
         if (newStart) {
             LocalDate pickedDate = draft.containsKey("calendarDay")

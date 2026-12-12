@@ -901,6 +901,17 @@ final class SettingsPages {
         LinearLayout reminders = ui.card(page);
         renderPrayerCue(reminders, prayer, true, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
         renderPrayerCue(reminders, prayer, false, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
+        if (!inlineTiming) {
+            ui.gap(page, 8);
+            quietHeading(page, activity.getString(R.string.alert_before_prayer));
+            AlertOptionControls playback = new AlertOptionControls(activity, ui.card(page),
+                    settings.earlyAlertOptions(prayer), alerts.getAsBoolean() && settings.earlyEnabledFor(prayer),
+                    options -> {
+                        settings.profile(prayer).earlyAlertOptions = options;
+                        changed.run();
+                    });
+            refreshOptions.add(() -> playback.setAllowed(alerts.getAsBoolean() && settings.earlyEnabledFor(prayer)));
+        }
         if (prayer == Prayer.DHUHR) {
             ui.gap(page, 8);
             quietHeading(page, activity.getString(R.string.prayer_friday_heading));
@@ -1267,7 +1278,7 @@ final class SettingsPages {
         ArrayList<String> sounds = new ArrayList<>();
         sounds.add("");
         for (String key : CueSounds.BUILT_IN.keySet()) {
-            if (!defaultKey.equals(key)) sounds.add(key);
+            if (!defaultKey.equals(key) && CueSounds.offered(key)) sounds.add(key);
         }
         sounds.addAll(settings.voices.keySet());
         String current = early ? settings.earlySoundFor(prayer) : settings.iqamaSoundFor(prayer);
@@ -1923,6 +1934,7 @@ final class SettingsPages {
 
     private String adhanSoundLabel(Prayer prayer) {
         AppSettings.Tone tone = settings.selectedToneFor(prayer);
+        if (tone == AppSettings.Tone.TAKBIR) return recordingLabel(CueSounds.TAKBIR);
         if (tone != AppSettings.Tone.ADHAN) return tr(tone.label);
         return recordingLabel(settings.adhanUriFor(prayer));
     }
@@ -1943,9 +1955,10 @@ final class SettingsPages {
         String currentPath = settings.adhanUriFor(prayer);
         choices.add(new AdhanChoice(AppSettings.Tone.ADHAN, "", recordingLabel("")));
         for (var entry : CueSounds.BUILT_IN.entrySet()) {
+            if (!CueSounds.offered(entry.getKey()) && !currentPath.equals(entry.getKey())) continue;
             switch (entry.getKey()) {
                 case "builtin:ADHAN" -> { }
-                case "builtin:TAKBIR" -> choices.add(new AdhanChoice(AppSettings.Tone.TAKBIR, "",
+                case CueSounds.TAKBIR -> choices.add(new AdhanChoice(AppSettings.Tone.TAKBIR, "",
                         activity.getString(entry.getValue().label())));
                 case AppSettings.IQAMA_NO_SOUND -> choices.add(new AdhanChoice(AppSettings.Tone.SILENT, "",
                         activity.getString(entry.getValue().label())));
@@ -1953,7 +1966,9 @@ final class SettingsPages {
                         activity.getString(entry.getValue().label())));
             }
         }
-        choices.add(new AdhanChoice(AppSettings.Tone.SYSTEM, "", tr(AppSettings.Tone.SYSTEM.label)));
+        if (currentTone == AppSettings.Tone.SYSTEM) {
+            choices.add(new AdhanChoice(currentTone, "", tr(currentTone.label)));
+        }
         for (String path : settings.voices.keySet()) {
             choices.add(new AdhanChoice(AppSettings.Tone.ADHAN, path, recordingLabel(path)));
         }

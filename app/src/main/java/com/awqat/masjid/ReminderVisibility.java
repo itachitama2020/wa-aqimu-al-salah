@@ -10,12 +10,13 @@ import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** Presentation-only preferences for reminder cards. The scheduler uses all reminder definitions. */
+/** Card preferences. Hidden reminders continue to follow their stored schedule. */
 final class ReminderVisibility {
     enum Preset { FASTING, DAILY }
 
     private final Set<String> personal = new LinkedHashSet<>();
     private final Set<Preset> presets = EnumSet.noneOf(Preset.class);
+    private final EnumSet<PresetReminders.Kind> pausedDailyRules = EnumSet.noneOf(PresetReminders.Kind.class);
 
     boolean isHidden(String id) { return personal.contains(id); }
     boolean isHidden(Preset preset) { return presets.contains(preset); }
@@ -31,12 +32,21 @@ final class ReminderVisibility {
         else presets.remove(preset);
     }
 
+    void rememberDailyRules(Set<PresetReminders.Kind> rules) {
+        pausedDailyRules.clear();
+        pausedDailyRules.addAll(rules);
+    }
+
+    Set<PresetReminders.Kind> rememberedDailyRules() { return pausedDailyRules.clone(); }
+
     String encode() {
         try {
             JSONObject value = new JSONObject().put("personal", new JSONArray(personal));
             JSONArray presetNames = new JSONArray();
             for (Preset preset : presets) presetNames.put(preset.name());
-            return value.put("presets", presetNames).toString();
+            JSONArray dailyNames = new JSONArray();
+            for (PresetReminders.Kind kind : pausedDailyRules) dailyNames.put(kind.name());
+            return value.put("presets", presetNames).put("pausedDaily", dailyNames).toString();
         } catch (JSONException invalid) {
             throw new IllegalStateException("Could not save reminder visibility", invalid);
         }
@@ -54,6 +64,11 @@ final class ReminderVisibility {
             if (names != null) for (int index = 0; index < names.length(); index++) {
                 var preset = AppSettings.readEnum(Preset.class, names.optString(index), null);
                 if (preset != null) result.presets.add(preset);
+            }
+            JSONArray daily = value.optJSONArray("pausedDaily");
+            if (daily != null) for (int index = 0; index < daily.length(); index++) {
+                var kind = AppSettings.readEnum(PresetReminders.Kind.class, daily.optString(index), null);
+                if (kind != null) result.pausedDailyRules.add(kind);
             }
         } catch (JSONException malformed) {
             Log.w("AwqatSettings", "Could not read reminder visibility preferences");

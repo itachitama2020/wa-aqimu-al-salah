@@ -264,6 +264,7 @@ final class BackupData {
             String prefix = "profile_" + prayer.name() + "_";
             if (!key.startsWith(prefix)) continue;
             String field = key.substring(prefix.length());
+            if (field.equals("earlyAlert")) return AlertOptions.validStored(value);
             if (field.equals("tone") || field.equals("recording") || field.equals("iqamaSound") || field.equals("earlySound")) {
                 return value instanceof String;
             }

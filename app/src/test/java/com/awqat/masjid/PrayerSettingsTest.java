@@ -295,7 +295,9 @@ public class PrayerSettingsTest {
     private static void assertChoices(MainActivity activity, String personal) {
         ListView choices = ShadowAlertDialog.getLatestAlertDialog().getListView();
         var expected = new java.util.HashSet<String>();
-        CueSounds.BUILT_IN.values().forEach(sound -> expected.add(activity.getString(sound.label())));
+        CueSounds.BUILT_IN.forEach((key, sound) -> {
+            if (CueSounds.offered(key)) expected.add(activity.getString(sound.label()));
+        });
         expected.add(personal);
         assertEquals(expected.size(), choices.getCount());
         for (int index = 0; index < choices.getCount(); index++) {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminder_add_card">إضافة تذكير</string>
+    <string name="reminder_options">خيارات التذكير</string>
+    <string name="reminder_color">لون التذكير</string>
+    <string name="reminder_color_gold">ذهبي</string>
+    <string name="reminder_color_red">أحمر</string>
+    <string name="reminder_color_pink">وردي</string>
+    <string name="reminder_color_purple">بنفسجي</string>
+    <string name="reminder_color_blue">أزرق</string>
+    <string name="reminder_color_turquoise">فيروزي</string>
+    <string name="reminder_color_green">أخضر</string>
+    <string name="reminder_color_orange">برتقالي</string>
+    <plurals name="reminder_calendar_count">
+        <item quantity="one">تذكير واحد</item>
+        <item quantity="two">تذكيران</item>
+        <item quantity="few">%1$s تذكيرات</item>
+        <item quantity="many">%1$s تذكيرًا</item>
+        <item quantity="other">%1$s تذكير</item>
+    </plurals>
+</resources>

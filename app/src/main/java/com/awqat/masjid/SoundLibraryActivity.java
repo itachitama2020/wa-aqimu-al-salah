@@ -148,7 +148,7 @@ public final class SoundLibraryActivity extends LocalizedActivity {
 
         section(R.string.sound_library_builtin_heading);
         CueSounds.BUILT_IN.forEach((key, sound) -> {
-            if (sound.raw() == null) addSound(key, getString(sound.label()), sound.uri(this, key),
+            if (sound.raw() == null && CueSounds.offered(key)) addSound(key, getString(sound.label()), sound.uri(this, key),
                     AppSettings.IQAMA_NO_SOUND.equals(key), false);
         });
 

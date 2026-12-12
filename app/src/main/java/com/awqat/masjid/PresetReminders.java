@@ -100,26 +100,33 @@ final class PresetReminders {
         }
     }
 
-    record Fasting(boolean enabled, int days, int clock, Sound sound, FastingAnchor anchor, int offset) {
+    record Fasting(boolean enabled, int days, int clock, Sound sound, FastingAnchor anchor, int offset,
+                   AlertOptions alertOptions) {
         Fasting(boolean enabled, int days, int clock, Sound sound) {
             this(enabled, days, clock, sound, FastingAnchor.CLOCK, 0);
         }
 
-        boolean included(Fast type) { return (days & type.bit()) != 0; }
-
-        Fasting withEnabled(boolean enabled) { return new Fasting(enabled, days, clock, sound, anchor, offset); }
-
-        Fasting withDays(int days) { return new Fasting(enabled, days, clock, sound, anchor, offset); }
-
-        Fasting withClock(int clock) { return new Fasting(enabled, days, clock, sound, anchor, offset); }
-
-        Fasting withSound(Sound sound) { return new Fasting(enabled, days, clock, sound, anchor, offset); }
-
-        Fasting withAnchor(FastingAnchor anchor) {
-            return new Fasting(enabled, days, clock, sound, anchor, Math.min(offset, anchor.maxOffset()));
+        Fasting(boolean enabled, int days, int clock, Sound sound, FastingAnchor anchor, int offset) {
+            this(enabled, days, clock, sound, anchor, offset, AlertOptions.LEGACY);
         }
 
-        Fasting withOffset(int offset) { return new Fasting(enabled, days, clock, sound, anchor, offset); }
+        boolean included(Fast type) { return (days & type.bit()) != 0; }
+
+        Fasting withEnabled(boolean enabled) { return new Fasting(enabled, days, clock, sound, anchor, offset, alertOptions); }
+
+        Fasting withDays(int days) { return new Fasting(enabled, days, clock, sound, anchor, offset, alertOptions); }
+
+        Fasting withClock(int clock) { return new Fasting(enabled, days, clock, sound, anchor, offset, alertOptions); }
+
+        Fasting withSound(Sound sound) { return new Fasting(enabled, days, clock, sound, anchor, offset, alertOptions); }
+
+        Fasting withAnchor(FastingAnchor anchor) {
+            return new Fasting(enabled, days, clock, sound, anchor, Math.min(offset, anchor.maxOffset()), alertOptions);
+        }
+
+        Fasting withOffset(int offset) { return new Fasting(enabled, days, clock, sound, anchor, offset, alertOptions); }
+
+        Fasting withAlertOptions(AlertOptions options) { return new Fasting(enabled, days, clock, sound, anchor, offset, options); }
 
         String reason(LocalDate day, HijriEngine.Date lunar) {
             if (lunar.month == 9 || lunar.month == 10 && lunar.day == 1
@@ -140,7 +147,16 @@ final class PresetReminders {
         }
     }
 
-    record Daily(boolean enabled, Anchor anchor, int offset, int clock, int days, Sound sound) {
+    record Daily(boolean enabled, Anchor anchor, int offset, int clock, int days, Sound sound,
+                 AlertOptions alertOptions) {
+        Daily(boolean enabled, Anchor anchor, int offset, int clock, int days, Sound sound) {
+            this(enabled, anchor, offset, clock, days, sound, AlertOptions.LEGACY);
+        }
+
+        Daily withEnabled(boolean value) { return new Daily(value, anchor, offset, clock, days, sound, alertOptions); }
+
+        Daily withAlertOptions(AlertOptions options) { return new Daily(enabled, anchor, offset, clock, days, sound, options); }
+
         boolean included(DayOfWeek day) { return (days & dayBit(day)) != 0; }
 
         ZonedDateTime time(LocalDate day, AppSettings settings, Map<PrayerEngine.Prayer, ZonedDateTime> prayers) {
@@ -202,11 +218,13 @@ final class PresetReminders {
         try {
             JSONObject entry = encode(fasting.enabled, fasting.days, fasting.clock, fasting.sound);
             entry.put("anchor", fasting.anchor.name()).put("offset", fasting.offset);
+            entry.put("alert", fasting.alertOptions.json());
             values.putString(FASTING_KEY, entry.toString());
             for (Kind kind : DAILY) {
                 Daily daily = settings.presetDaily.get(kind);
                 JSONObject data = encode(daily.enabled, daily.days, daily.clock, daily.sound);
                 data.put("anchor", daily.anchor.name()).put("offset", daily.offset);
+                data.put("alert", daily.alertOptions.json());
                 values.putString(kind.key, data.toString());
             }
         } catch (JSONException invalid) {
@@ -239,7 +257,8 @@ final class PresetReminders {
             FastingAnchor anchor = entry.has("anchor")
                     ? FastingAnchor.valueOf(entry.getString("anchor")) : FastingAnchor.CLOCK;
             int offset = entry.has("offset") ? bounded(entry, "offset", -MAX_OFFSET, anchor.maxOffset()) : 0;
-            return new Fasting(enabled(entry), days, clock, sound(entry), anchor, offset);
+            return new Fasting(enabled(entry), days, clock, sound(entry), anchor, offset,
+                    AlertOptions.fromJson(entry.optJSONObject("alert")));
         } catch (JSONException | IllegalArgumentException malformed) {
             return null;
         }
@@ -252,7 +271,8 @@ final class PresetReminders {
             int days = bounded(entry, "days", 0, ALL_WEEKDAYS);
             int clock = bounded(entry, "clock", 0, MINUTES_IN_DAY - 1);
             int offset = bounded(entry, "offset", -MAX_OFFSET, MAX_OFFSET);
-            return new Daily(enabled(entry), Anchor.valueOf(entry.getString("anchor")), offset, clock, days, sound(entry));
+            return new Daily(enabled(entry), Anchor.valueOf(entry.getString("anchor")), offset, clock, days, sound(entry),
+                    AlertOptions.fromJson(entry.optJSONObject("alert")));
         } catch (JSONException | IllegalArgumentException malformed) {
             return null;
         }

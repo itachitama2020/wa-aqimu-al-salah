@@ -70,7 +70,8 @@ final class SettingsCollections {
                     AppSettings.readEnum(PrayerEngine.Prayer.class, item.optString("prayer"), null),
                     item.optInt("prayerOffset"), item.optInt("repeatCount"),
                     AppSettings.readEnum(AppSettings.ReminderSound.DEFAULT, item.optString("sound")),
-                    item.optString("customSound")));
+                    item.optString("customSound"), AlertOptions.fromJson(item.optJSONObject("alert")),
+                    item.optInt("color", ReminderColors.DEFAULT_ACCENT)));
         }
     }
 
@@ -98,7 +99,8 @@ final class SettingsCollections {
                         .put("gregorian", reminder.gregorian).put("enabled", reminder.enabled)
                         .put("weekdays", reminder.weekdays).put("prayer", reminder.prayer == null ? "" : reminder.prayer.name())
                         .put("prayerOffset", reminder.prayerOffset).put("repeatCount", reminder.repeatCount)
-                        .put("sound", reminder.sound.name()).put("customSound", reminder.customSound));
+                        .put("sound", reminder.sound.name()).put("customSound", reminder.customSound)
+                        .put("alert", reminder.alertOptions.json()).put("color", reminder.color));
             }
         } catch (JSONException invalidReminder) {
             throw new IllegalStateException("Cannot save reminder", invalidReminder);

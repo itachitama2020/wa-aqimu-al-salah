@@ -67,6 +67,7 @@ final class ReminderAudio {
             case BIRDS_WATER -> "birds_water";
             case ADHAN -> "adhan";
             case TAKBIR -> "takbir";
+            case TAKBIR_QATAMI -> "takbir_qatami";
             case CUSTOM, SILENT -> null;
         };
         if (sound == AppSettings.ReminderSound.CUSTOM && validCustomSound(customSound)) return Uri.parse(customSound);
@@ -85,7 +86,8 @@ final class ReminderAudio {
             case BIRDS_WATER -> R.string.preset_sound_birds_water;
             case SILENT -> R.string.preset_sound_silent;
             case ADHAN -> R.string.preset_sound_adhan;
-            case TAKBIR -> R.string.preset_sound_takbir;
+            case TAKBIR -> R.string.sound_recording_takbir_madani;
+            case TAKBIR_QATAMI -> R.string.sound_recording_takbir_qatami;
             case CUSTOM -> R.string.preset_sound_device;
         };
     }

@@ -139,8 +139,22 @@ final class PresetReminderPages {
             ui.gap(page, 12);
             save = ui.button(activity.getString(R.string.settings_save), true, this::save);
             page.addView(save, new LinearLayout.LayoutParams(MATCH, WRAP));
+            page.addView(ui.quietButton(activity.getString(R.string.reminder_options), this::showCardOptions));
             render();
             if (restoredEditor != null) page.post(this::reopenTimingEditor);
+        }
+
+        private void showCardOptions() {
+            ReminderVisibility.Preset kind = fasting ? ReminderVisibility.Preset.FASTING : ReminderVisibility.Preset.DAILY;
+            AppSettings settings = activity.settings;
+            boolean hidden = settings.reminderVisibility.isHidden(kind);
+            String action = activity.getString(hidden ? R.string.reminder_unhide : R.string.reminder_hide);
+            show(new AlertDialog.Builder(activity)
+                    .setTitle(fasting ? R.string.reminder_fasting : R.string.reminder_dhikr_sunrise)
+                    .setItems(new String[]{action}, (dialog, selected) -> {
+                        settings.reminderVisibility.setHidden(kind, !hidden);
+                        settings.saveReminderVisibility();
+                    }).setNegativeButton(android.R.string.cancel, null).create());
         }
 
         void leave(Runnable after) {
@@ -252,6 +266,10 @@ final class PresetReminderPages {
                 }
             }
             action(R.string.preset_sound, soundLabel(value.sound()), () -> chooseSound(null, value.sound()));
+            new AlertOptionControls(activity, body, value.alertOptions(), true, next -> {
+                draft.presetFasting = draft.presetFasting.withAlertOptions(next);
+                updateSaveVisibility();
+            });
             ui.line(body);
             heading(R.string.preset_fasting_days);
             for (PresetReminders.Fast day : PresetReminders.Fast.values()) {
@@ -296,9 +314,7 @@ final class PresetReminderPages {
         private void renderDaily(PresetReminders.Kind kind) {
             PresetReminders.Daily value = draft.presetDaily.get(kind);
             if (kind != PresetReminders.Kind.MORNING) ui.line(body);
-            check(kind.label, value.enabled(), enabled ->
-                    replaceDaily(kind, new PresetReminders.Daily(enabled, value.anchor(), value.offset(),
-                            value.clock(), value.days(), value.sound())));
+            check(kind.label, value.enabled(), enabled -> replaceDaily(kind, value.withEnabled(enabled)));
             if (!value.enabled()) return;
             action(R.string.preset_anchor, anchorLabel(value.anchor()), () -> chooseAnchor(kind, value));
             if (value.anchor() == PresetReminders.Anchor.CLOCK) {
@@ -309,12 +325,17 @@ final class PresetReminderPages {
                         value.offset(), minutes -> {
                             PresetReminders.Daily current = draft.presetDaily.get(kind);
                             draft.presetDaily.put(kind, new PresetReminders.Daily(current.enabled(),
-                                    current.anchor(), minutes, current.clock(), current.days(), current.sound()));
+                                    current.anchor(), minutes, current.clock(), current.days(), current.sound(),
+                                    current.alertOptions()));
                             updateSaveVisibility();
                         }));
             }
             action(R.string.preset_weekdays, daysLabel(value.days()), () -> chooseDays(kind, value));
             action(R.string.preset_sound, soundLabel(value.sound()), () -> chooseSound(kind, value.sound()));
+            new AlertOptionControls(activity, body, value.alertOptions(), true, next -> {
+                draft.presetDaily.put(kind, draft.presetDaily.get(kind).withAlertOptions(next));
+                updateSaveVisibility();
+            });
         }
 
         private void replaceDaily(PresetReminders.Kind kind, PresetReminders.Daily value) {
@@ -377,7 +398,7 @@ final class PresetReminderPages {
                         } else {
                             PresetReminders.Daily current = draft.presetDaily.get(kind);
                             replaceDaily(kind, new PresetReminders.Daily(current.enabled(), current.anchor(), current.offset(),
-                                    at, current.days(), current.sound()));
+                                    at, current.days(), current.sound(), current.alertOptions()));
                         }
                     }).setNegativeButton(android.R.string.cancel, null).create();
             timingKind = kind;
@@ -399,7 +420,7 @@ final class PresetReminderPages {
                     .setSingleChoiceItems(names, value.anchor().ordinal(), (choice, index) -> {
                         choice.dismiss();
                         replaceDaily(kind, new PresetReminders.Daily(true, anchors[index], value.offset(),
-                                value.clock(), value.days(), value.sound()));
+                                value.clock(), value.days(), value.sound(), value.alertOptions()));
                     }).setNegativeButton(android.R.string.cancel, null).create());
         }
 
@@ -445,7 +466,7 @@ final class PresetReminderPages {
                         int mask = 0;
                         for (int index = 0; index < days.length; index++) if (checked[index]) mask |= PresetReminders.dayBit(days[index]);
                         replaceDaily(kind, new PresetReminders.Daily(true, value.anchor(), value.offset(), value.clock(),
-                                mask, value.sound()));
+                                mask, value.sound(), value.alertOptions()));
                     }).setNegativeButton(android.R.string.cancel, null).create());
         }
 
@@ -494,7 +515,7 @@ final class PresetReminderPages {
             } else {
                 PresetReminders.Daily value = draft.presetDaily.get(kind);
                 replaceDaily(kind, new PresetReminders.Daily(value.enabled(), value.anchor(), value.offset(), value.clock(),
-                        value.days(), sound));
+                        value.days(), sound, value.alertOptions()));
             }
         }
 

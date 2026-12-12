@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminder_add_card">Add reminder</string>
+    <string name="reminder_options">Reminder options</string>
+    <string name="reminder_color">Reminder color</string>
+    <string name="reminder_color_gold">Gold</string>
+    <string name="reminder_color_red">Red</string>
+    <string name="reminder_color_pink">Pink</string>
+    <string name="reminder_color_purple">Purple</string>
+    <string name="reminder_color_blue">Blue</string>
+    <string name="reminder_color_turquoise">Turquoise</string>
+    <string name="reminder_color_green">Green</string>
+    <string name="reminder_color_orange">Orange</string>
+    <plurals name="reminder_calendar_count">
+        <item quantity="one">One reminder</item>
+        <item quantity="other">%1$s reminders</item>
+    </plurals>
+</resources>

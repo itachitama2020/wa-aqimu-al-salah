@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timed_alert_channel">Alerts with snooze</string>
+    <string name="timed_alert_dismiss">Stop</string>
+    <string name="timed_alert_snooze">Snooze</string>
+</resources>

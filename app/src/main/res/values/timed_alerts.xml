@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timed_alert_channel">تنبيهات مع غفوة</string>
+    <string name="timed_alert_dismiss">إيقاف</string>
+    <string name="timed_alert_snooze">غفوة</string>
+</resources>

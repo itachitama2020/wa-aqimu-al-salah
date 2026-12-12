@@ -62,6 +62,23 @@ public final class ReminderScheduleTest {
         assertNull(ReminderSchedule.nextOccurrence(settings, disabled, before));
     }
 
+    @Test public void calendarUsesSavedColorsAndOnlyMarksActiveFiniteOccurrences() {
+        LocalDate day = LocalDate.of(2027, 3, 1);
+        int blue = 0xff6099e4;
+        settings.reminders.add(new AppSettings.Reminder("enabled-color", "Blue", 2027, 3, 1, 9, 0,
+                AppSettings.Repeat.DAILY, null, true, true, 0, null, 0, 2,
+                AppSettings.ReminderSound.DEFAULT, "", AlertOptions.DEFAULT, blue));
+        settings.reminders.add(new AppSettings.Reminder("off-color", "Off", 2027, 3, 1, 10, 0,
+                AppSettings.Repeat.DAILY, null, true, false, 0, null, 0, 0,
+                AppSettings.ReminderSound.DEFAULT, "", AlertOptions.DEFAULT, 0xffe27172));
+        settings.reminderVisibility.setHidden("enabled-color", true);
+
+        var cells = ReminderSchedule.calendarColors(settings, day, day.plusDays(4));
+        assertEquals(List.of(blue), cells.get(day));
+        assertEquals(List.of(blue), cells.get(day.plusDays(1)));
+        assertEquals(2, cells.size());
+    }
+
     @Test public void aNewReminderWithoutADateStartsAtTheNextFutureTime() {
         LocalDate monday = LocalDate.of(2027, 3, 1);
         Instant after = monday.atTime(11, 0).atZone(settings.zone()).toInstant();

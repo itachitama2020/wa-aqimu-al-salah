@@ -46,6 +46,8 @@ public class SoundLibraryActivityTest {
             View content = screen.findViewById(android.R.id.content);
             assertNotNull(findText(content, controller.get().getString(R.string.sound_library_builtin_heading)));
             assertNotNull(findText(content, controller.get().getString(R.string.preset_sound_click)));
+            assertNull(findText(content, screen.getString(R.string.preset_sound_takbir)));
+            assertNull(findText(content, screen.getString(R.string.preset_sound_device)));
             assertNotNull(findText(content, controller.get().getString(R.string.iqama_sound_bundled)));
             assertNotNull(findText(content, screen.getString(R.string.sound_library_prayer_recordings)));
             assertNull(findText(content, "أذان Aishatu98"));
@@ -60,7 +62,7 @@ public class SoundLibraryActivityTest {
                 assertEquals("android.resource", uri.getScheme());
                 assertEquals("/raw/" + sound.raw(), uri.getPath());
             }
-            assertEquals(9, recordings);
+            assertEquals(11, recordings);
             assertEquals("", CueSounds.playbackPath(screen, CueSounds.RETIRED_HIJAZI_ADHAN));
             assertNotNull(findText(content, screen.getString(R.string.sound_recording_hayya_hijazi)));
             assertNotNull(findText(content, controller.get().getString(R.string.sound_library_saved_heading)));

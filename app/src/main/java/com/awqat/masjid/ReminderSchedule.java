@@ -4,6 +4,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Resolves recurrence in the selected calendar and local time zone. */
 final class ReminderSchedule {
@@ -20,6 +24,22 @@ final class ReminderSchedule {
     }
 
     record Occurrence(LocalDate date, ZonedDateTime time) {}
+
+    static Map<LocalDate, List<Integer>> calendarColors(AppSettings settings, LocalDate start, LocalDate end) {
+        Map<LocalDate, List<Integer>> colors = new HashMap<>();
+        Instant first = start.atStartOfDay(settings.zone()).toInstant();
+        Instant afterLast = end.atStartOfDay(settings.zone()).toInstant();
+        for (AppSettings.Reminder reminder : settings.reminders) {
+            Instant cursor = first.minusNanos(1);
+            Occurrence occurrence = nextOccurrence(settings, reminder, cursor);
+            while (occurrence != null && occurrence.time().toInstant().isBefore(afterLast)) {
+                ZonedDateTime time = occurrence.time();
+                colors.computeIfAbsent(time.toLocalDate(), day -> new ArrayList<>()).add(reminder.color);
+                occurrence = nextOccurrence(settings, reminder, time.toInstant());
+            }
+        }
+        return colors;
+    }
 
     /**
      * Sets the stored anchor to the first genuinely future occurrence, so elapsed occurrences do not
@@ -70,7 +90,7 @@ final class ReminderSchedule {
     private static AppSettings.Reminder copyWithDate(AppSettings.Reminder draft, int year, int month, int day, int count) {
         return new AppSettings.Reminder(draft.id, draft.title, year, month, day, draft.hour, draft.minute,
                 draft.repeat, draft.fixedCalendar, draft.gregorian, draft.enabled, draft.weekdays,
-                draft.prayer, draft.prayerOffset, count, draft.sound, draft.customSound);
+                draft.prayer, draft.prayerOffset, count, draft.sound, draft.customSound, draft.alertOptions, draft.color);
     }
 
     static Occurrence nextOccurrence(AppSettings settings, AppSettings.Reminder reminder, Instant after) {

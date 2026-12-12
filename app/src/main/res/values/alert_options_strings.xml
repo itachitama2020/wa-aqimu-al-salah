@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sound_recording_takbir_madani">تكبير · إبراهيم المدني</string>
+    <string name="sound_recording_takbir_qatami">تكبير · ناصر القطامي</string>
+    <string name="alert_before_prayer">التنبيه قبل الصلاة</string>
+    <string name="alert_timed_playback">التشغيل المطوّل والغفوة</string>
+    <string name="alert_duration_minutes">مدة التنبيه (دقيقة)</string>
+    <string name="alert_snooze_minutes">مدة الغفوة (دقيقة)</string>
+    <string name="alert_snooze_count">عدد مرات الغفوة</string>
+    <string name="alert_unlimited_snoozes">غفوات بلا حد</string>
+    <string name="alert_fade_in">تصاعد الصوت</string>
+    <string name="alert_fade_seconds">مدة التصاعد (ثانية)</string>
+</resources>

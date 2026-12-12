@@ -123,8 +123,10 @@ public class ReminderTest {
             activity.openTab(2);
             View page = activity.findViewById(android.R.id.content);
             String fasting = activity.getString(R.string.reminder_fasting);
-            findDescription(page, activity.getString(R.string.reminder_hide_named, title)).performClick();
-            findDescription(page, activity.getString(R.string.reminder_hide_named, fasting)).performClick();
+            assertTrue(findDescription(page, activity.getString(R.string.reminder_edit_named, title)).performLongClick());
+            selectLatest(0);
+            assertTrue(findDescription(page, fasting).performLongClick());
+            selectLatest(0);
             assertNull(findLabel(page, title));
             assertNull(findLabel(page, fasting));
             assertTrue(settings().reminders.get(0).enabled);
@@ -137,8 +139,10 @@ public class ReminderTest {
             page = activity.findViewById(android.R.id.content);
             assertNotNull(findLabel(page, title));
             assertNotNull(findLabel(page, fasting));
-            findDescription(page, activity.getString(R.string.reminder_unhide_named, title)).performClick();
-            findDescription(page, activity.getString(R.string.reminder_unhide_named, fasting)).performClick();
+            assertTrue(findDescription(page, activity.getString(R.string.reminder_edit_named, title)).performLongClick());
+            selectLatest(0);
+            assertTrue(findDescription(page, fasting).performLongClick());
+            selectLatest(0);
             assertNotNull(findLabel(page, activity.getString(R.string.reminder_hidden_empty)));
             activity.onBackPressed();
             assertNotNull(findLabel(page, title));
@@ -152,7 +156,7 @@ public class ReminderTest {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             controller.get().openTab(2);
             View content = controller.get().findViewById(android.R.id.content);
-            findLabel(content, "إضافة تذكير").performClick();
+            findDescription(content, "إضافة تذكير").performClick();
             View form = controller.get().findViewById(android.R.id.content);
             field(form, "عنوان التذكير").setText("تجربة");
             assertNull(findLabel(form, "تاريخ البدء"));
@@ -171,7 +175,7 @@ public class ReminderTest {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             controller.get().openTab(2);
             View content = controller.get().findViewById(android.R.id.content);
-            findLabel(content, "إضافة تذكير").performClick();
+            findDescription(content, "إضافة تذكير").performClick();
             findLabel(controller.get().findViewById(android.R.id.content), "مرة واحدة").performClick();
             controller.recreate();
             AlertDialog chooser = (AlertDialog) ShadowDialog.getLatestDialog();
@@ -185,7 +189,7 @@ public class ReminderTest {
     public void editorRestoresUnconfirmedTimePickerValues() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             controller.get().openTab(2);
-            findLabel(controller.get().findViewById(android.R.id.content), "إضافة تذكير").performClick();
+            findDescription(controller.get().findViewById(android.R.id.content), "إضافة تذكير").performClick();
             View form = controller.get().findViewById(android.R.id.content);
             find(form, view -> view.isClickable() && view.getContentDescription() != null
                 && view.getContentDescription().toString().startsWith("وقت ثابت.")).performClick();
@@ -209,7 +213,7 @@ public class ReminderTest {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(2);
-            findLabel(activity.findViewById(android.R.id.content), "إضافة تذكير").performClick();
+            findDescription(activity.findViewById(android.R.id.content), "إضافة تذكير").performClick();
             View form = activity.findViewById(android.R.id.content);
             assertNull(visibleLabel(form, activity.getString(R.string.settings_save)));
             assertNull(visibleLabel(form, activity.getString(R.string.reminder_period)));
@@ -262,7 +266,7 @@ public class ReminderTest {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(2);
-            findLabel(activity.findViewById(android.R.id.content), "إضافة تذكير").performClick();
+            findDescription(activity.findViewById(android.R.id.content), "إضافة تذكير").performClick();
             View form = activity.findViewById(android.R.id.content);
             findLabel(form, "مرة واحدة").performClick();
             selectLatest(AppSettings.Repeat.DAILY.ordinal());
@@ -298,7 +302,7 @@ public class ReminderTest {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(2);
-            findLabel(activity.findViewById(android.R.id.content), "إضافة تذكير").performClick();
+            findDescription(activity.findViewById(android.R.id.content), "إضافة تذكير").performClick();
             View form = activity.findViewById(android.R.id.content);
             assertNull(visibleLabel(form, activity.getString(R.string.reminder_period)));
             assertNull(visibleLabel(form, "ميلادي"));

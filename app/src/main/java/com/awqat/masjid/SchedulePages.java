@@ -21,12 +21,14 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
 final class SchedulePages {
     private enum ViewMode { CALENDAR, TIMETABLE, EVENTS }
     private static final int SWIPE_DISTANCE_DP = 48;
+    private static final int MAX_CALENDAR_DOTS = 4;
     private static final DayOfWeek[] WEEK = {DayOfWeek.SUNDAY, DayOfWeek.MONDAY,
         DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY};
     private static final String[] WEEK_LABELS = {"الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"};
@@ -159,7 +161,7 @@ final class SchedulePages {
             day.addView(occasion);
             updateTimes();
             ui.gap(page, 9);
-            page.addView(ui.button(tr("إضافة تذكير لهذا اليوم"), false, () -> reminderPages.openEditor(null, focus, !hijriMode)));
+            page.addView(ui.button(tr("إضافة تذكير لهذا اليوم"), false, () -> reminderPages.openEditor(null, focus, false)));
             activity.note(page, tr(settings.calendar.description));
         }
 
@@ -196,6 +198,7 @@ final class SchedulePages {
     private void fillMonth(CalendarSwipeCard month, Map<LocalDate, LinearLayout> cells) {
         LocalDate first = monthStart(focus);
         LocalDate after = monthEnd(first);
+        Map<LocalDate, List<Integer>> marks = ReminderSchedule.calendarColors(settings, first, after);
         LinearLayout heading = ui.row();
         TextView previous = ui.quietButton(L10n.previousArrow(), () -> moveCalendarMonth(first, after, false));
         previous.setContentDescription(tr("الشهر السابق"));
@@ -229,7 +232,10 @@ final class SchedulePages {
         LocalDate rowStart = first.minusDays(Arrays.asList(WEEK).indexOf(first.getDayOfWeek()));
         while (rowStart.isBefore(after)) {
             LinearLayout grid = ui.row();
-            for (int i = 0; i < 7; i++) addDay(grid, rowStart.plusDays(i), first, after, cells);
+            for (int i = 0; i < 7; i++) {
+                LocalDate date = rowStart.plusDays(i);
+                addDay(grid, date, first, after, cells, marks.getOrDefault(date, List.of()));
+            }
             month.addView(grid);
             rowStart = rowStart.plusWeeks(1);
         }
@@ -444,7 +450,8 @@ final class SchedulePages {
         activity.render(true);
     }
 
-    private void addDay(LinearLayout row, LocalDate date, LocalDate start, LocalDate after, Map<LocalDate, LinearLayout> cells) {
+    private void addDay(LinearLayout row, LocalDate date, LocalDate start, LocalDate after,
+                        Map<LocalDate, LinearLayout> cells, List<Integer> marks) {
         boolean inMonth = !date.isBefore(start) && date.isBefore(after);
         boolean selected = date.equals(focus);
         boolean today = date.equals(activity.today());
@@ -461,8 +468,12 @@ final class SchedulePages {
             other.setGravity(Gravity.CENTER);
             cell.addView(main);
             cell.addView(other);
+            cell.addView(reminderDots(marks));
             cell.setSelected(selected);
-            cell.setContentDescription(hijriLabel(h) + "، " + gregorianLabel(date, settings) + (today ? tr("، اليوم") : ""));
+            String marked = marks.isEmpty() ? "" : "، " + activity.getResources()
+                    .getQuantityString(R.plurals.reminder_calendar_count, marks.size(), digits(marks.size()));
+            cell.setContentDescription(hijriLabel(h) + "، " + gregorianLabel(date, settings)
+                    + (today ? tr("، اليوم") : "") + marked);
             main.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             other.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             cells.put(date, cell);
@@ -471,6 +482,30 @@ final class SchedulePages {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP, 1);
         params.setMargins(ui.dp(1), ui.dp(1), ui.dp(1), ui.dp(1));
         row.addView(cell, params);
+    }
+
+    private LinearLayout reminderDots(List<Integer> marks) {
+        LinearLayout dots = ui.row();
+        dots.setGravity(Gravity.CENTER);
+        dots.setMinimumHeight(ui.dp(9));
+        dots.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        boolean overflow = marks.size() > MAX_CALENDAR_DOTS;
+        int visible = Math.min(marks.size(), overflow ? MAX_CALENDAR_DOTS - 1 : MAX_CALENDAR_DOTS);
+        for (int index = 0; index < visible; index++) {
+            View point = new View(activity);
+            var background = ui.shape(marks.get(index), 4);
+            background.setStroke(ui.dp(1), ReminderColors.blend(PAPER, INK, 55));
+            point.setBackground(background);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(ui.dp(8), ui.dp(8));
+            if (index != 0) size.setMarginStart(ui.dp(1));
+            dots.addView(point, size);
+        }
+        if (overflow) {
+            TextView more = ui.text("+", 10, SUB, true);
+            more.setGravity(Gravity.CENTER);
+            dots.addView(more, new LinearLayout.LayoutParams(ui.dp(7), WRAP));
+        }
+        return dots;
     }
 
     private void styleDate(LinearLayout cell, LocalDate date) {

@@ -107,6 +107,7 @@ public final class AppSettings {
         String recording;
         String iqamaSound = "";
         String earlySound = "";
+        AlertOptions earlyAlertOptions = AlertOptions.LEGACY;
 
     }
 
@@ -124,7 +125,10 @@ public final class AppSettings {
         }
     }
 
-    public enum ReminderSound { DEFAULT, SINGLE_CLICK_ALT, DOUBLE_CLICK, DOUBLE_CLICK_ALT, BIRD_SHARP, BIRD_SOFT, CANARY, BIRDS_WATER, SILENT, ADHAN, TAKBIR, CUSTOM }
+    public enum ReminderSound {
+        DEFAULT, SINGLE_CLICK_ALT, DOUBLE_CLICK, DOUBLE_CLICK_ALT, BIRD_SHARP, BIRD_SOFT, CANARY, BIRDS_WATER,
+        SILENT, ADHAN, TAKBIR, TAKBIR_QATAMI, CUSTOM
+    }
 
     public static final class Reminder {
         static final int WEEKDAY_MASK = 0x7f;
@@ -148,6 +152,8 @@ public final class AppSettings {
         public final int repeatCount;
         public final ReminderSound sound;
         public final String customSound;
+        final AlertOptions alertOptions;
+        final int color;
 
         public Reminder(String id, String title, int year, int month, int day, int hour, int minute, Repeat repeat) {
             this(id, title, year, month, day, hour, minute, repeat, null);
@@ -168,6 +174,14 @@ public final class AppSettings {
                         HijriEngine.Calendar fixedCalendar, boolean gregorian, boolean enabled, int weekdays,
                         PrayerEngine.Prayer prayer, int prayerOffset, int repeatCount, ReminderSound sound,
                         String customSound) {
+            this(id, title, year, month, day, hour, minute, repeat, fixedCalendar, gregorian, enabled, weekdays,
+                    prayer, prayerOffset, repeatCount, sound, customSound, AlertOptions.LEGACY, ReminderColors.DEFAULT_ACCENT);
+        }
+
+        Reminder(String id, String title, int year, int month, int day, int hour, int minute, Repeat repeat,
+                 HijriEngine.Calendar fixedCalendar, boolean gregorian, boolean enabled, int weekdays,
+                 PrayerEngine.Prayer prayer, int prayerOffset, int repeatCount, ReminderSound sound,
+                 String customSound, AlertOptions alertOptions, int color) {
             this.id = id;
             this.title = title;
             this.year = year;
@@ -186,6 +200,8 @@ public final class AppSettings {
             this.sound = sound == null || (sound == ReminderSound.CUSTOM && !ReminderAudio.validCustomSound(customSound))
                     ? ReminderSound.DEFAULT : sound;
             this.customSound = this.sound == ReminderSound.CUSTOM ? customSound : "";
+            this.alertOptions = alertOptions == null ? AlertOptions.LEGACY : alertOptions;
+            this.color = ReminderColors.opaque(color);
         }
 
         HijriEngine.Calendar calendar(AppSettings settings) {
@@ -395,6 +411,7 @@ public final class AppSettings {
                     profile.recording = CueSounds.availableSelection(values.getString(profileKey(prayer, "recording"), null));
                     profile.iqamaSound = CueSounds.availableSelection(values.getString(profileKey(prayer, "iqamaSound"), ""));
                     profile.earlySound = CueSounds.availableSelection(values.getString(profileKey(prayer, "earlySound"), ""));
+                    profile.earlyAlertOptions = AlertOptions.decode(values.getString(profileKey(prayer, "earlyAlert"), ""));
                 }
             } else {
                 readLegacyPrayerProfile(values, prayer, profile);
@@ -584,6 +601,8 @@ public final class AppSettings {
         values.putString(profileKey(prayer, "recording"), profile.recording);
         values.putString(profileKey(prayer, "iqamaSound"), profile.iqamaSound.isEmpty() ? null : profile.iqamaSound);
         values.putString(profileKey(prayer, "earlySound"), profile.earlySound.isEmpty() ? null : profile.earlySound);
+        values.putString(profileKey(prayer, "earlyAlert"),
+                profile.earlyAlertOptions.equals(AlertOptions.LEGACY) ? null : profile.earlyAlertOptions.encode());
     }
 
     public void save() {
@@ -867,6 +886,10 @@ public final class AppSettings {
     String earlySoundFor(PrayerEngine.Prayer prayer) {
         String sound = canLockPrayer(prayer) ? profile(prayer).earlySound : "";
         return availableEarlySound(sound) ? sound : "";
+    }
+
+    AlertOptions earlyAlertOptions(PrayerEngine.Prayer prayer) {
+        return canLockPrayer(prayer) ? profile(prayer).earlyAlertOptions : AlertOptions.LEGACY;
     }
 
     void selectEarlySound(PrayerEngine.Prayer prayer, String sound) {

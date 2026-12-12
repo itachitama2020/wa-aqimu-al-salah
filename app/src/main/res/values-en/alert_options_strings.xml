@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sound_recording_takbir_madani">Takbir · Ibrahim Al-Madani</string>
+    <string name="sound_recording_takbir_qatami">Takbir · Nasser Al-Qatami</string>
+    <string name="alert_before_prayer">Alert before prayer</string>
+    <string name="alert_timed_playback">Continuous playback and snooze</string>
+    <string name="alert_duration_minutes">Alert duration (min)</string>
+    <string name="alert_snooze_minutes">Snooze duration (min)</string>
+    <string name="alert_snooze_count">Number of snoozes</string>
+    <string name="alert_unlimited_snoozes">Unlimited snoozes</string>
+    <string name="alert_fade_in">Fade in sound</string>
+    <string name="alert_fade_seconds">Fade-in duration (sec)</string>
+</resources>
