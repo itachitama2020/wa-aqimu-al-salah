@@ -25,7 +25,7 @@ import java.util.Set;
 /** Portable preferences and recording references. System state stays on its original Android device. */
 final class BackupData {
     static final String COMPANION = "companion";
-    static final String READER = "adhkar_reader";
+    static final String READER = DhikrLibrary.STORE;
     private static final String DAY = "prayer_day_widgets", COMPACT = "prayer_widget_instances",
             INTERACTION = "home_widget_interaction";
     static final List<String> STORES = Collections.unmodifiableList(Arrays.asList(
@@ -45,7 +45,7 @@ final class BackupData {
             AppSettings.FRIDAY_QUIET_DURATION_KEY, AppSettings.TARAWIH_QUIET_DURATION_KEY);
     private static final Set<String> STRINGS = names("city", "zone", "method", "highLatitude", "calendar", "fajrAngle",
             "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "quietMuteMode", "quietStartSound", "quietEndSound",
-            "reminders", "savedPlaces", "voiceLibrary");
+            "reminders", "savedPlaces", "voiceLibrary", AppSettings.HIDDEN_REMINDER_CARDS_KEY);
     private static final Set<String> COUNTERS = names("tasbih", "tahmid", "takbir", "freeDhikr");
 
     private static Set<String> names(String... keys) {
@@ -214,12 +214,7 @@ final class BackupData {
         if (widgetStore(store)) return widgetValue(store, key, value);
         if (store.equals(COMPANION)) return value instanceof Integer && (COUNTERS.contains(key)
                 || key.matches("prayers_\\d{4}-\\d{2}-\\d{2}"));
-        if (store.equals(READER)) {
-            if (key.equals("meanings")) return value instanceof Boolean;
-            if (!(value instanceof Integer)) return false;
-            int number = (int) value;
-            return key.equals("font") ? number >= 17 && number <= 34 : key.equals("group") && number >= 0 && number <= 3;
-        }
+        if (store.equals(READER)) return DhikrLibrary.validPreference(key, value);
         if (PresetReminders.isKey(key)) return PresetReminders.validStored(key, value);
         if (key.equals(AppSettings.NUMBER_STYLE_KEY)) {
             return value instanceof String && AppSettings.NumberStyle.fromStored((String) value).name().equals(value);
@@ -300,6 +295,10 @@ final class BackupData {
             if (key.equals("adhanUri") || key.startsWith("profile_")
                     && (key.endsWith("_recording") || key.endsWith("_iqamaSound") || key.endsWith("_earlySound"))) {
                 String path = (String) entry.getValue();
+                if (CueSounds.RETIRED_HIJAZI_ADHAN.equals(path)) {
+                    entry.setValue("");
+                    continue;
+                }
                 if (CueSounds.BUILT_IN.containsKey(path)) continue;
                 if (!path.isEmpty()) entry.setValue(names.translate(path));
             }
@@ -308,7 +307,7 @@ final class BackupData {
         JSONObject remapped = new JSONObject();
         for (var keys = library.keys(); keys.hasNext();) {
             String path = keys.next();
-            if (path.isEmpty()) continue;
+            if (path.isEmpty() || CueSounds.RETIRED_HIJAZI_ADHAN.equals(path)) continue;
             String mapped = names.translate(path);
             if (!mapped.isEmpty()) remapped.put(mapped, library.getString(path));
         }

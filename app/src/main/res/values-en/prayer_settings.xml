@@ -21,7 +21,7 @@
     <string name="prayer_quiet_after_short">After adhan</string>
     <string name="prayer_inline_number_range">Enter a number from %1$s to %2$s.</string>
     <string name="prayer_remove_recording">Confirm removal</string>
-    <string name="prayer_sound_bundled">Built-in adhan</string>
+    <string name="prayer_sound_bundled">Makkah adhan · Ibrahim Al-Madani</string>
     <string name="prayer_sound_from_phone">Add a sound from your phone</string>
     <string name="prayer_sound_manage">Manage sounds</string>
     <string name="prayer_sound_imported">Sound added and selected for the adhan.</string>

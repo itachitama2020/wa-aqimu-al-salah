@@ -56,6 +56,8 @@ public final class DriveBackupTest {
         settings.voices.put(localUri, "My recording");
         settings.reminders.add(new AppSettings.Reminder("r1", "My reminder", 2027, 10, 5, 13, 15,
                 AppSettings.Repeat.YEARLY, null, true));
+        settings.reminderVisibility.setHidden("r1", true);
+        settings.reminderVisibility.setHidden(ReminderVisibility.Preset.DAILY, true);
         settings.save();
         history.edit().putInt("prayers_2026-12-06", 7).putInt("freeDhikr", 42).commit();
         reader.edit().putInt("font", 30).putBoolean("meanings", true).commit();
@@ -75,6 +77,8 @@ public final class DriveBackupTest {
         assertEquals(settings.latitude, restored.latitude, 0);
         assertTrue(restored.use24Hour);
         assertEquals("My reminder", restored.reminders.get(0).title);
+        assertTrue(restored.reminderVisibility.isHidden("r1"));
+        assertTrue(restored.reminderVisibility.isHidden(ReminderVisibility.Preset.DAILY));
         assertTrue(restored.voices.isEmpty());
         assertFalse(localUri.equals(restored.adhanUri));
         try (var zip = new java.util.zip.ZipFile(archive)) { assertEquals(1, zip.size()); }
@@ -96,6 +100,34 @@ public final class DriveBackupTest {
         Files.write(archive.toPath(), Arrays.copyOf(bytes, bytes.length - 19));
         assertThrows(IOException.class, () -> BackupArchive.read(context, archive));
         assertEquals("مدينة الاختبار", new AppSettings(context).city);
+    }
+
+    @Test public void retiringFullHijaziAdhanPreservesTheExcerptInSettingsAndBackups() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        new AppSettings(context).save();
+        String retired = CueSounds.RETIRED_HIJAZI_ADHAN;
+        String excerpt = "builtin:hayya_hijazi";
+        var prefs = context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("customPrayerSettings", true)
+                .putString("adhanUri", retired).putString("profile_FAJR_tone", "ADHAN")
+                .putString("profile_FAJR_recording", retired).putString("profile_FAJR_earlySound", excerpt)
+                .putString("profile_FAJR_iqamaSound", retired)
+                .putString("voiceLibrary", new org.json.JSONObject().put(retired, "old").toString()).commit();
+
+        var current = new AppSettings(context);
+        assertEquals("", current.adhanUri);
+        assertEquals("", current.adhanUriFor(PrayerEngine.Prayer.FAJR));
+        assertEquals(excerpt, current.earlySoundFor(PrayerEngine.Prayer.FAJR));
+        assertFalse(current.voices.containsKey(retired));
+
+        BackupData backup = BackupData.decode(BackupData.capture(context).encode());
+        backup.remapAudio(path -> { throw new IOException("Unexpected lookup for " + path); });
+        var restored = backup.values.get(AppSettings.STORE);
+        assertEquals("", restored.get("adhanUri"));
+        assertEquals("", restored.get("profile_FAJR_recording"));
+        assertEquals("", restored.get("profile_FAJR_iqamaSound"));
+        assertEquals(excerpt, restored.get("profile_FAJR_earlySound"));
+        assertEquals("{}", restored.get("voiceLibrary"));
     }
 
     @Test public void automaticIsDefaultAndManualCanBeSelectedWithoutLinking() {

@@ -4,6 +4,15 @@
     <string name="reminder_fasting">تذكيرات الصيام</string>
     <string name="reminder_dhikr_sunrise">الشروق وأذكار الصباح والمساء</string>
     <string name="reminder_personal">التذكيرات الشخصية</string>
+    <string name="reminder_no_visible">لا توجد تذكيرات شخصية ظاهرة.</string>
+    <string name="reminder_hidden">التذكيرات المخفية</string>
+    <string name="reminder_hidden_detail">تستمر تنبيهات التذكيرات المخفية ما دامت مفعّلة.</string>
+    <string name="reminder_hidden_empty">لا توجد تذكيرات مخفية.</string>
+    <string name="reminder_hide">إخفاء</string>
+    <string name="reminder_unhide">إظهار</string>
+    <string name="reminder_hide_named">إخفاء %1$s من القائمة</string>
+    <string name="reminder_unhide_named">إظهار %1$s في القائمة</string>
+    <string name="reminder_back_to_main">رجوع إلى التذكيرات</string>
     <string name="reminder_on">مفعّل</string>
     <string name="reminder_off">متوقّف</string>
     <string name="reminder_ended">انتهى</string>

@@ -4,6 +4,15 @@
     <string name="reminder_fasting">Fasting reminders</string>
     <string name="reminder_dhikr_sunrise">Sunrise, morning and evening dhikr</string>
     <string name="reminder_personal">Personal reminders</string>
+    <string name="reminder_no_visible">No visible personal reminders.</string>
+    <string name="reminder_hidden">Hidden reminders</string>
+    <string name="reminder_hidden_detail">Hidden reminders still send alerts when enabled.</string>
+    <string name="reminder_hidden_empty">No hidden reminders.</string>
+    <string name="reminder_hide">Hide</string>
+    <string name="reminder_unhide">Show</string>
+    <string name="reminder_hide_named">Hide %1$s from the list</string>
+    <string name="reminder_unhide_named">Show %1$s in the list</string>
+    <string name="reminder_back_to_main">Back to reminders</string>
     <string name="reminder_on">On</string>
     <string name="reminder_off">Off</string>
     <string name="reminder_ended">Ended</string>

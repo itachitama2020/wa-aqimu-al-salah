@@ -59,8 +59,8 @@
 
 ## التسجيلات والصور
 
-- تسجيل الأذان الأصلي بصوت Adam-synagda، والإقامة تسجيل Aishatu98، تحت ترخيص CC0 1.0. [الأذان](https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg) · [الإقامة](https://commons.wikimedia.org/wiki/File:Iqamah.ogg) · [الرخصة](https://creativecommons.org/publicdomain/zero/1.0/)
-- التكبير من تسجيل Bod lnga klang بترخيص CC0 1.0. تُنزّل مكتبة الأصوات تسجيل Aishatu98 بترخيص CC0 وتسجيل Isaacayodele32 بصيغته الأصلية بترخيص CC BY-SA 4.0 عند اختيار المستخدم. [التكبير](https://commons.wikimedia.org/wiki/File:Allahuakbar.opus) · [تسجيل Aishatu98](https://commons.wikimedia.org/wiki/File:Muslim_calling_to_prayer.ogg) · [تسجيل Isaacayodele32](https://commons.wikimedia.org/wiki/File:Call_to_prayer.ogg)
+- تعرض [صفحة مصادر الأذكار والتسجيلات](docs/adhkar-and-recordings.md) أسماء المؤذنين وروابط التسجيلات في التطبيق. الأذان والإقامة الافتراضيان بصوت إبراهيم المدني.
+- التكبير من تسجيل Bod lnga klang بترخيص CC0 1.0. [التكبير](https://commons.wikimedia.org/wiki/File:Allahuakbar.opus)
 - استُخدمت أداة توليد الصور المدمجة لإنشاء خلفية بطاقة الصلاة القادمة، وهي محفوظة في `app/src/main/res/drawable-nodpi/mosque_night.webp`.
 
 <details>

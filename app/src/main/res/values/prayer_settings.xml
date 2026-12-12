@@ -21,7 +21,7 @@
     <string name="prayer_quiet_after_short">بعد الأذان</string>
     <string name="prayer_inline_number_range">أدخل رقمًا من %1$s إلى %2$s.</string>
     <string name="prayer_remove_recording">تأكيد الإزالة</string>
-    <string name="prayer_sound_bundled">الأذان المدمج</string>
+    <string name="prayer_sound_bundled">أذان الحرم · إبراهيم المدني</string>
     <string name="prayer_sound_from_phone">إضافة صوت من الهاتف</string>
     <string name="prayer_sound_manage">إدارة الصوتيات</string>
     <string name="prayer_sound_imported">أُضيف الصوت واختِير للأذان.</string>

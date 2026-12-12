@@ -1,184 +1,501 @@
 package com.awqat.masjid;
 
-import static com.awqat.masjid.L10n.tr;
-
 import static com.awqat.masjid.DisplayFormat.digits;
 import static com.awqat.masjid.Ui.*;
 
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+
+import com.awqat.masjid.DhikrCatalog.Category;
+import com.awqat.masjid.DhikrCatalog.Entry;
+import com.awqat.masjid.DhikrLibrary.Filter;
+
 public final class AdhkarActivity extends LocalizedActivity {
-    private static final class Entry {
-        final String title, arabic, pronunciation, meaning, source, link;
-        final int repeats;
-
-        Entry(String title, String arabic, String pronunciation, String meaning, int repeats, String source, String link) {
-            this.title = title;
-            this.arabic = arabic;
-            this.pronunciation = pronunciation;
-            this.meaning = meaning;
-            this.repeats = repeats;
-            this.source = source;
-            this.link = link;
-        }
-    }
-
-    private static final Entry FORGIVENESS = new Entry("سيد الاستغفار",
-        "اللَّهُمَّ أَنْتَ رَبِّي، لَا إِلَهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ.",
-        "Allāhumma anta rabbī, lā ilāha illā ant. Khalaqtanī wa-anā ‘abduk, wa-anā ‘alā ‘ahdika wa-wa‘dika mā istaṭa‘t. A‘ūdhu bika min sharri mā ṣana‘t. Abū’u laka bi-ni‘matika ‘alayya, wa-abū’u bi-dhanbī. Faghfir lī, fa-innahu lā yaghfiru adh-dhunūba illā ant.",
-        "O Allah, You are my Lord. Only You are worthy of worship. You created me, and I am Your servant. I keep Your covenant and promise as best I can. I seek shelter in You from the wrong I have done. I acknowledge Your favor to me and confess my sin, so forgive me. You alone forgive sins.",
-        1, "صحيح البخاري ٦٣٠٦", "bukhari:6306");
-
-    private static final Entry PROTECTION = new Entry("الحفظ",
-        "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ، وَهُوَ السَّمِيعُ الْعَلِيمُ.",
-        "Bismillāhi alladhī lā yaḍurru ma‘a ismihi shay’un fī al-arḍi wa-lā fī as-samā’, wa-huwa as-samī‘u al-‘alīm.",
-        "In the name of Allah, with whose name nothing on earth or in heaven can cause harm. He hears and knows all.",
-        3, "الترمذي ٣٣٨٨", "tirmidhi:3388");
-
-    private static final Entry[][] GROUPS = {
-        {new Entry("دعاء الصباح",
-            "اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ.",
-            "Allāhumma bika aṣbaḥnā, wa-bika amsaynā, wa-bika naḥyā, wa-bika namūtu, wa-ilayka an-nushūr.",
-            "O Allah, by You we enter the morning and the evening. By You we live and die, and to You we rise again.",
-            1, "أبو داود ٥٠٦٨", "abudawud:5068"), FORGIVENESS, PROTECTION},
-        {new Entry("دعاء المساء",
-            "اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ.",
-            "Allāhumma bika amsaynā, wa-bika naḥyā, wa-bika namūtu, wa-ilayka an-nushūr.",
-            "O Allah, by You we enter the evening. By You we live and die, and to You we rise again.",
-            1, "أبو داود ٥٠٦٨", "abudawud:5068"), FORGIVENESS, PROTECTION},
-        {new Entry("الاستغفار", "أَسْتَغْفِرُ اللَّهَ.", "Astaghfirullāh.", "I ask Allah to forgive me.",
-            3, "صحيح مسلم ٥٩١", "muslim:591"),
-         new Entry("الدعاء بعد السلام", "اللَّهُمَّ أَنْتَ السَّلَامُ، وَمِنْكَ السَّلَامُ، تَبَارَكْتَ ذَا الْجَلَالِ وَالْإِكْرَامِ.",
-            "Allāhumma anta as-salāmu wa-minka as-salāmu, tabārakta dhā al-jalāli wa-al-ikrām.",
-            "O Allah, You are Peace and peace comes from You. Blessed are You, Possessor of majesty and honor.",
-            1, "صحيح مسلم ٥٩١", "muslim:591"),
-         new Entry("خاتمة التسبيح", "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.",
-            "Lā ilāha illā Allāhu waḥdahu lā sharīka lah. Lahu al-mulku wa-lahu al-ḥamdu, wa-huwa ‘alā kulli shay’in qadīr.",
-            "Allah alone is worthy of worship and has no partner. His is all sovereignty and all praise, and He has power over everything.",
-            1, "صحيح مسلم ٥٩٧", "muslim:597")},
-        {new Entry("عند وضع الرأس للنوم", "اللَّهُمَّ بِاسْمِكَ أَمُوتُ وَأَحْيَا.",
-            "Allāhumma bismika amūtu wa-aḥyā.", "O Allah, in Your name I die and live.",
-            1, "صحيح البخاري ٦٣٢٥", "bukhari:6325"),
-         new Entry("دعاء الوقاية", "اللَّهُمَّ قِنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ.",
-            "Allāhumma qinī ‘adhābaka yawma tab‘athu ‘ibādak.",
-            "O Allah, protect me from Your punishment on the day You raise Your servants.",
-            1, "أبو داود ٥٠٤٥", "abudawud:5045"),
-         new Entry("التسبيح قبل النوم", "سُبْحَانَ اللَّهِ ٣٣ مرة، وَالْحَمْدُ لِلَّهِ ٣٣ مرة، وَاللَّهُ أَكْبَرُ ٣٤ مرة.",
-            "Subḥānallāh thirty-three times, al-ḥamdu lillāh thirty-three times, and Allāhu akbar thirty-four times.",
-            "Glory be to Allah, all praise belongs to Allah, and Allah is greater than all.",
-            0, "صحيح البخاري ٥٣٦١", "bukhari:5361")}
+    private static final Category[] SECTIONS = {
+        Category.BEFORE_PRAYER, Category.AFTER_PRAYER, Category.AFTER_ADHAN,
+        Category.MORNING, Category.EVENING, Category.BEDTIME, Category.GENERAL
     };
 
-    private static final String[] TITLES = {"الصباح", "المساء", "بعد الصلاة", "قبل النوم"};
     private Ui ui;
-    private SharedPreferences storage;
+    private DhikrLibrary library;
     private boolean dark;
     private boolean meanings;
+    private boolean tapCount;
     private int font;
-    private int group;
+    private Filter filter;
+    private ListView list;
+    private Entries entryAdapter;
+    private Editor editor;
 
     @Override protected void onCreate(Bundle state) {
         dark = applyAppearance(new AppSettings(this));
         super.onCreate(state);
-        storage = getSharedPreferences("adhkar_reader", MODE_PRIVATE);
-        group = state == null ? storage.getInt("group", 0) : state.getInt("group", 0);
-        meanings = storage.getBoolean("meanings", L10n.english());
-        font = Math.max(17, Math.min(34, storage.getInt("font", 22)));
+        library = new DhikrLibrary(this);
+        library.restoreSession(state);
+        var preferences = library.preferences();
+        Filter initial = preferences.contains("group")
+                ? preferences.getInt("group", 0) == 2 ? Filter.PRAYER : Filter.DAILY
+                : Filter.ALL;
+        filter = Filter.fromStored(preferences.getString("filter", initial.name()));
+        meanings = preferences.getBoolean("meanings", L10n.english());
+        tapCount = preferences.getBoolean("tapCount", true);
+        font = Math.max(17, Math.min(34, preferences.getInt("font", 22)));
         ui = new Ui(this);
-        render();
+        render(state == null ? 0 : state.getInt("first"), state == null ? 0 : state.getInt("top"));
+        Bundle draft = state == null ? null : state.getBundle("editor");
+        if (draft != null) showEditor(library.entry(draft.getString("id")), draft);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
-        state.putInt("group", group);
+        state.putInt("first", list.getFirstVisiblePosition());
+        state.putInt("top", listTop());
+        if (editor != null) state.putBundle("editor", editor.draft());
+        library.saveSession(state);
         super.onSaveInstanceState(state);
     }
 
-    private void render() {
+    @Override protected void onDestroy() {
+        if (editor != null) editor.dialog.dismiss();
+        super.onDestroy();
+    }
+
+    private void render(int first, int top) {
         Ui.applyColors(this, dark);
         LinearLayout root = ui.column();
         root.setBackgroundColor(BG);
         Ui.insetPage(getWindow(), root, dark);
         LinearLayout title = ui.row();
-        ui.pad(title, 18, 10, 10);
-        ui.weighted(title, ui.text(tr("الأذكار اليومية"), 25, INK, true));
-        title.addView(ui.button(tr("عودة"), false, this::finish));
+        ui.pad(title, 16, 8, 8);
+        ui.weighted(title, ui.text(getString(R.string.dhikr_title), 25, INK, true));
+        title.addView(ui.button(getString(R.string.dhikr_back), false, this::finish));
         root.addView(title);
-        ScrollView scroll = new ScrollView(this);
-        root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
-        LinearLayout page = ui.column();
-        ui.pad(page, 17, 4, 19);
-        scroll.addView(page);
-        controls(page);
-        for (Entry item : GROUPS[group]) {
-            ui.gap(page, 9);
-            LinearLayout card = ui.card(page);
-            ui.pad(card, 14, 10, 10);
-            card.addView(ui.text(tr(item.title), 14, ACCENT, true));
-            ui.gap(card, 4);
-            TextView arabic = ui.text(item.arabic, font, INK, false);
-            arabic.setTextDirection(View.TEXT_DIRECTION_RTL);
-            arabic.setLineSpacing(ui.dp(5), 1);
-            card.addView(arabic);
-            if (item.repeats > 0) card.addView(ui.text(tr("التكرار  ") + digits(item.repeats), 13, ACCENT, true));
-            if (meanings) {
-                ui.gap(card, 7);
-                card.addView(latin(item.pronunciation, INK));
-                ui.gap(card, 5);
-                card.addView(latin(item.meaning, SUB));
-            }
-            ui.gap(card, 6);
-            card.addView(ui.button(tr(item.source), false, () -> openSource(item.link)));
-        }
+
+        list = new ListView(this);
+        list.setLayoutDirection(L10n.layout());
+        list.setDivider(null);
+        list.setClipToPadding(false);
+        list.setItemsCanFocus(true);
+        ui.pad(list, 16, 0, 16);
+        LinearLayout controls = ui.column();
+        renderControls(controls);
+        list.addHeaderView(controls, null, false);
+        entryAdapter = new Entries();
+        list.setAdapter(entryAdapter);
+        root.addView(list, new LinearLayout.LayoutParams(MATCH, 0, 1));
         setContentView(root);
+        list.setSelectionFromTop(Math.min(first, list.getCount() - 1), top);
         root.requestApplyInsets();
     }
 
-    private void controls(LinearLayout page) {
-        for (int pair = 0; pair < 2; pair++) {
+    private int listTop() { return list.getChildCount() == 0 ? 0 : list.getChildAt(0).getTop() - list.getPaddingTop(); }
+    private void refresh() { render(list.getFirstVisiblePosition(), listTop()); }
+
+    private void renderControls(LinearLayout page) {
+        Filter[] choices = Filter.values();
+        for (int pair = 0; pair < choices.length; pair += 2) {
             LinearLayout row = ui.row();
-            for (int i = pair * 2; i < pair * 2 + 2; i++) {
-                int index = i;
-                ui.weighted(row, ui.button(tr(TITLES[i]), group == i, () -> {
-                    group = index;
-                    storage.edit().putInt("group", group).apply();
-                    render();
-                }));
+            for (int index = pair; index < pair + 2; index++) {
+                Filter choice = choices[index];
+                TextView button = ui.button(getString(filterName(choice)), choice == filter, () -> {
+                    if (choice == filter) return;
+                    filter = choice;
+                    library.preferences().edit().putString("filter", filter.name()).apply();
+                    render(0, 0);
+                });
+                button.setSelected(choice == filter);
+                ui.weighted(row, button);
+                if (index == pair) row.addView(new View(this), new LinearLayout.LayoutParams(ui.dp(5), 1));
             }
             page.addView(row);
-            ui.gap(page, 4);
+            ui.gap(page, 5);
         }
-        LinearLayout tools = ui.row();
-        LinearLayout fontButtons = ui.row();
-        fontButtons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        TextView smaller = ui.stepFace(tr("أ−"));
-        smaller.setOnClickListener(view -> setFont(-2));
-        smaller.setContentDescription(tr("تصغير خط الأذكار"));
-        fontButtons.addView(smaller, ui.stepSize());
-        TextView larger = ui.stepFace(tr("أ+"));
-        larger.setOnClickListener(view -> setFont(2));
-        larger.setContentDescription(tr("تكبير خط الأذكار"));
-        fontButtons.addView(larger, ui.stepSize());
-        tools.addView(fontButtons);
-        ui.weighted(tools, ui.button(meanings ? tr("إخفاء النطق والمعنى") : tr("النطق والمعنى بالإنجليزية"), false, () -> {
-            meanings = !meanings;
-            storage.edit().putBoolean("meanings", meanings).apply();
-            render();
-        }));
-        page.addView(tools);
+
+        LinearLayout actions = ui.row();
+        ui.weighted(actions, ui.button(getString(R.string.dhikr_add), false, () -> showEditor(null, null)));
+        actions.addView(new View(this), new LinearLayout.LayoutParams(ui.dp(5), 1));
+        ui.weighted(actions, ui.button(getString(R.string.dhikr_reader_settings), false, this::readerSettings));
+        page.addView(actions);
+
+        Switch counter = new Switch(this);
+        counter.setText(getString(R.string.dhikr_counter_toggle));
+        counter.setTextColor(INK);
+        counter.setTextSize(Ui.readableSize(14));
+        counter.setChecked(tapCount);
+        counter.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
+        ui.pad(counter, 8, 2, 2);
+        counter.setOnCheckedChangeListener((button, enabled) -> {
+            tapCount = enabled;
+            library.preferences().edit().putBoolean("tapCount", enabled).apply();
+            entryAdapter.notifyDataSetChanged();
+        });
+        page.addView(counter);
     }
 
-    private void setFont(int step) {
-        font = Math.max(17, Math.min(34, font + step));
-        storage.edit().putInt("font", font).apply();
-        render();
+    private void readerSettings() {
+        LinearLayout content = ui.column();
+        ui.pad(content, 18, 10, 10);
+        String fontLabel = getString(R.string.dhikr_font);
+        NumberControl fontSize = new NumberControl(this, ui, fontLabel, 17, 34, font, null);
+        content.addView(fontSize.withLabel(ui, fontLabel));
+        Switch showMeanings = new Switch(this);
+        showMeanings.setText(getString(R.string.dhikr_meanings));
+        showMeanings.setTextColor(INK);
+        showMeanings.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
+        showMeanings.setChecked(meanings);
+        content.addView(showMeanings);
+        ui.showDialog(new AlertDialog.Builder(this).setTitle(R.string.dhikr_reader_settings).setView(content)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.settings_save, (dialog, action) -> {
+                    font = fontSize.value() == null ? font : fontSize.value();
+                    meanings = showMeanings.isChecked();
+                    library.preferences().edit().putInt("font", font).putBoolean("meanings", meanings).apply();
+                    refresh();
+                }).create());
+    }
+
+    private final class Entries extends BaseAdapter {
+        private final List<ReaderRow> rows = new ArrayList<>();
+
+        Entries() {
+            for (Category category : SECTIONS) {
+                List<Entry> section = library.entries(filter, category);
+                if (section.isEmpty()) continue;
+                rows.add(new ReaderRow(category, null));
+                for (Entry entry : section) rows.add(new ReaderRow(category, entry));
+            }
+        }
+
+        @Override public int getCount() { return Math.max(1, rows.size()); }
+        @Override public ReaderRow getItem(int position) { return rows.isEmpty() ? null : rows.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public boolean isEnabled(int position) { return false; }
+        @Override public boolean areAllItemsEnabled() { return false; }
+
+        @Override public View getView(int position, View reusable, ViewGroup parent) {
+            ReaderRow row = getItem(position);
+            if (row == null) {
+                TextView message = ui.text(getString(R.string.dhikr_no_favorites), 14, SUB, false);
+                ui.pad(message, 6, 14, 14);
+                return message;
+            }
+            if (row.entry() == null) {
+                TextView heading = ui.text(getString(categoryName(row.category())), 17, INK, true);
+                if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+                ui.pad(heading, 4, 10, 8);
+                return heading;
+            }
+            return renderEntry(row.entry(), row.category());
+        }
+    }
+
+    private record ReaderRow(Category category, Entry entry) {}
+
+    private View renderEntry(Entry entry, Category category) {
+        LinearLayout row = ui.column();
+        LinearLayout card = ui.card(row);
+        LinearLayout touchArea = ui.column();
+        card.addView(touchArea, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        boolean personal = library.isPersonal(entry);
+        touchArea.addView(ui.text(displayTitle(entry), 16, ACCENT, true));
+        if (personal) touchArea.addView(ui.text(getString(R.string.dhikr_personal), 11, SUB, false));
+        ui.gap(touchArea, 5);
+        TextView arabic = ui.text(entry.arabic(), font, INK, false);
+        arabic.setTextDirection(View.TEXT_DIRECTION_RTL);
+        arabic.setLineSpacing(ui.dp(5), 1);
+        touchArea.addView(arabic);
+        if (meanings && !entry.pronunciation().isEmpty()) {
+            ui.gap(touchArea, 7);
+            touchArea.addView(latin(entry.pronunciation(), INK));
+        }
+        if (meanings && !entry.meaning().isEmpty()) {
+            ui.gap(touchArea, 5);
+            touchArea.addView(latin(entry.meaning(), SUB));
+        }
+        if (tapCount) installCounter(touchArea, entry, category);
+        else if (entry.repeats() > 0) {
+            touchArea.addView(ui.text(getString(R.string.dhikr_target, digits(entry.repeats())), 13, ACCENT, true));
+        }
+        ui.pad(touchArea, 14, 12, 10);
+        ui.line(card);
+
+        LinearLayout actions = ui.row();
+        ui.pad(actions, 10, 5, 5);
+        boolean favorite = library.favorite(entry);
+        int favoriteAction = favorite ? R.string.dhikr_remove_favorite : R.string.dhikr_favorite;
+        TextView favoriteButton = ui.quietButton(getString(favoriteAction), () -> {
+            if (library.toggleFavorite(entry)) refresh();
+            else toast(R.string.dhikr_library_full);
+        });
+        favoriteButton.setSelected(favorite);
+        favoriteButton.setContentDescription(getString(favoriteAction) + " · " + displayTitle(entry));
+        ui.weighted(actions, favoriteButton);
+        int edit = personal ? R.string.dhikr_edit : R.string.dhikr_edit_copy;
+        TextView editButton = ui.quietButton(getString(edit), () -> showEditor(entry, null));
+        editButton.setContentDescription(getString(edit) + " · " + displayTitle(entry));
+        ui.weighted(actions, editButton);
+        card.addView(actions);
+        if (!entry.link().isEmpty()) {
+            TextView reference = ui.quietButton(DisplayFormat.digits(entry.source()), () -> openSource(entry.link()));
+            card.addView(reference, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        ui.gap(row, 9);
+        return row;
+    }
+
+    private void installCounter(LinearLayout touchArea, Entry entry, Category category) {
+        boolean hasTarget = entry.repeats() > 0;
+        LinearLayout status = ui.row();
+        TextView value = ui.text("", 15, ACCENT, true);
+        ui.weighted(status, value);
+        TextView reset = ui.quietButton(getString(R.string.dhikr_reset), null);
+        reset.setContentDescription(getString(R.string.dhikr_reset) + " · " + displayTitle(entry));
+        Runnable update = () -> {
+            int count = library.count(entry, category);
+            String label = hasTarget ? getString(R.string.dhikr_count_goal, digits(count), digits(entry.repeats()))
+                    : getString(R.string.dhikr_count, digits(count));
+            value.setText(label);
+            if (android.os.Build.VERSION.SDK_INT >= 30) touchArea.setStateDescription(label);
+            reset.setEnabled(count > 0);
+            reset.setAlpha(count > 0 ? 1f : .5f);
+        };
+        reset.setOnClickListener(button -> {
+            library.reset(entry, category);
+            update.run();
+        });
+        status.addView(reset);
+        touchArea.addView(status);
+        ui.action(touchArea, android.graphics.Color.TRANSPARENT, CARD_RADIUS_DP, () -> {
+            library.countNext(entry, category);
+            update.run();
+        });
+        touchArea.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view, info);
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,
+                        getString(R.string.dhikr_count_action, displayTitle(entry))));
+            }
+        });
+        update.run();
+    }
+
+    private void showEditor(Entry original, Bundle draft) {
+        editor = new Editor(original, draft);
+        editor.show();
+    }
+
+    private final class Editor {
+        private final Entry original;
+        private final EditText title;
+        private final EditText text;
+        private final TextView category;
+        private final NumberControl repetitions;
+        private final boolean personal;
+        private final AlertDialog dialog;
+        private int categoryIndex;
+
+        Editor(Entry original, Bundle draft) {
+            this.original = original;
+            personal = original != null && library.isPersonal(original);
+            Category initial = original == null ? Category.GENERAL : DhikrLibrary.firstCategory(original);
+            int editorTitle = original == null ? R.string.dhikr_add : personal ? R.string.dhikr_edit : R.string.dhikr_edit_copy;
+            LinearLayout form = ui.column();
+            ui.pad(form, 18, 12, 12);
+            TextView formTitle = ui.text(getString(editorTitle), 19, INK, true);
+            if (android.os.Build.VERSION.SDK_INT >= 28) formTitle.setAccessibilityHeading(true);
+            form.addView(formTitle);
+            ui.gap(form, 9);
+            if (original != null && !personal) {
+                form.addView(ui.text(getString(R.string.dhikr_copy_note), 13, SUB, false));
+                ui.gap(form, 8);
+            }
+            title = textField(form, R.string.dhikr_field_title, DhikrLibrary.MAX_TITLE,
+                    draft != null ? draft.getString("title") : original == null ? "" : displayTitle(original), false);
+            text = textField(form, R.string.dhikr_field_text, DhikrLibrary.MAX_TEXT,
+                    draft != null ? draft.getString("text") : original == null ? "" : original.arabic(), true);
+
+            String categoryLabel = getString(R.string.dhikr_category);
+            TextView heading = ui.text(categoryLabel, 14, INK, true);
+            int index = java.util.Arrays.asList(SECTIONS).indexOf(initial);
+            categoryIndex = draft == null ? index : draft.getInt("category", index);
+            category = ui.selector(getString(categoryName(SECTIONS[categoryIndex])), this::chooseCategory);
+            category.setId(View.generateViewId());
+            heading.setLabelFor(category.getId());
+            form.addView(heading);
+            form.addView(category, new LinearLayout.LayoutParams(MATCH, WRAP));
+            ui.gap(form, 6);
+
+            String target = getString(R.string.dhikr_repeat_goal);
+            repetitions = new NumberControl(AdhkarActivity.this, ui, target, 0, DhikrLibrary.MAX_REPETITIONS,
+                    original == null ? 0 : original.repeats(), draft == null ? null : draft.getString("repetitions"));
+            form.addView(repetitions.withLabel(ui, target));
+            form.addView(ui.text(getString(R.string.dhikr_open_goal, digits(0)), 12, SUB, false));
+
+            ScrollView scroll = new ScrollView(AdhkarActivity.this);
+            scroll.addView(form);
+            AlertDialog.Builder builder = new AlertDialog.Builder(AdhkarActivity.this).setView(scroll)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(original != null && !personal ? R.string.dhikr_save_copy : R.string.settings_save, null);
+            if (personal) builder.setNeutralButton(R.string.dhikr_delete, null);
+            dialog = builder.create();
+        }
+
+        void show() {
+            ui.showDialog(dialog);
+            dialog.setOnDismissListener(ignored -> {
+                if (editor == this) editor = null;
+            });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> save());
+            if (personal) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> confirmDelete());
+        }
+
+        Bundle draft() {
+            Bundle draft = new Bundle();
+            draft.putString("id", original == null ? null : original.id());
+            draft.putString("title", title.getText().toString());
+            draft.putString("text", text.getText().toString());
+            draft.putInt("category", categoryIndex);
+            draft.putString("repetitions", repetitions.text());
+            return draft;
+        }
+
+        private void save() {
+            String enteredTitle = title.getText().toString();
+            String enteredText = text.getText().toString();
+            if (!DhikrLibrary.validText(enteredTitle.trim(), DhikrLibrary.MAX_TITLE)) {
+                title.setError(getString(R.string.dhikr_required_title));
+                title.requestFocus();
+                return;
+            }
+            if (!DhikrLibrary.validText(enteredText.trim(), DhikrLibrary.MAX_TEXT)) {
+                text.setError(getString(R.string.dhikr_required_text));
+                text.requestFocus();
+                return;
+            }
+            Integer count = repetitions.value();
+            if (count == null) {
+                repetitions.field().setError(getString(R.string.dhikr_invalid_goal, digits(DhikrLibrary.MAX_REPETITIONS)));
+                repetitions.field().requestFocus();
+                return;
+            }
+            Category selected = SECTIONS[categoryIndex];
+            Set<Category> categories = original != null && selected == DhikrLibrary.firstCategory(original)
+                    ? original.categories() : EnumSet.of(selected);
+            Entry saved = library.save(original, enteredTitle, enteredText, count, categories);
+            if (saved == null) {
+                toast(R.string.dhikr_library_full);
+                return;
+            }
+            dialog.dismiss();
+            if ((filter == Filter.FAVORITES && !library.favorite(saved)) || !filter.includes(selected)) {
+                filter = Filter.ALL;
+                library.preferences().edit().putString("filter", filter.name()).apply();
+            }
+            showSaved(saved, selected);
+        }
+
+        private void confirmDelete() {
+            ui.showDialog(new AlertDialog.Builder(AdhkarActivity.this)
+                    .setTitle(R.string.dhikr_delete).setMessage(original.title())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.dhikr_delete, (confirmation, action) -> {
+                        library.delete(original);
+                        dialog.dismiss();
+                        refresh();
+                    }).create());
+        }
+
+        private void chooseCategory() {
+            String[] labels = new String[SECTIONS.length];
+            for (int index = 0; index < SECTIONS.length; index++) labels[index] = getString(categoryName(SECTIONS[index]));
+            ui.showDialog(new AlertDialog.Builder(AdhkarActivity.this).setTitle(R.string.dhikr_category)
+                    .setSingleChoiceItems(labels, categoryIndex, (picker, selected) -> {
+                        categoryIndex = selected;
+                        category.setText(labels[selected]);
+                        picker.dismiss();
+                    }).setNegativeButton(android.R.string.cancel, null).create());
+        }
+    }
+
+    private void showSaved(Entry entry, Category category) {
+        render(0, 0);
+        if (filter == Filter.FAVORITES) category = DhikrLibrary.firstCategory(entry);
+        for (int index = 0; index < entryAdapter.rows.size(); index++) {
+            ReaderRow row = entryAdapter.rows.get(index);
+            if (row.entry() != null && row.category() == category && row.entry().id().equals(entry.id())) {
+                list.setSelectionFromTop(index + 1, 0);
+                return;
+            }
+        }
+    }
+
+    private EditText textField(LinearLayout form, int label, int limit, String entered, boolean multiline) {
+        TextView title = ui.text(getString(label), 14, INK, true);
+        EditText input = new EditText(this);
+        input.setId(View.generateViewId());
+        title.setLabelFor(input.getId());
+        input.setInputType(InputType.TYPE_CLASS_TEXT | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
+        if (!multiline) input.setSingleLine(true);
+        input.setHorizontallyScrolling(false);
+        input.setMinLines(multiline ? 4 : 1);
+        input.setMaxLines(multiline ? 8 : 1);
+        input.setTextColor(INK);
+        input.setTextSize(Ui.readableSize(15));
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
+        ui.field(input);
+        input.setGravity(android.view.Gravity.START | (multiline ? android.view.Gravity.TOP : android.view.Gravity.CENTER_VERTICAL));
+        input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        ui.pad(input, 12, 9, 9);
+        input.setText(entered);
+        form.addView(title);
+        form.addView(input, new LinearLayout.LayoutParams(MATCH, WRAP));
+        ui.gap(form, 10);
+        return input;
+    }
+
+    private static int filterName(Filter filter) {
+        return switch (filter) {
+            case ALL -> R.string.dhikr_all;
+            case PRAYER -> R.string.dhikr_prayer;
+            case DAILY -> R.string.dhikr_daily;
+            case FAVORITES -> R.string.dhikr_favorites;
+        };
+    }
+
+    private static int categoryName(Category category) {
+        return switch (category) {
+            case BEFORE_PRAYER -> R.string.dhikr_before_prayer;
+            case AFTER_PRAYER -> R.string.dhikr_after_prayer;
+            case AFTER_ADHAN -> R.string.dhikr_after_adhan;
+            case MORNING -> R.string.preset_dhikr_morning;
+            case EVENING -> R.string.preset_dhikr_evening;
+            case BEDTIME -> R.string.dhikr_bedtime;
+            case GENERAL -> R.string.dhikr_general;
+        };
+    }
+
+    private String displayTitle(Entry entry) {
+        return L10n.english() && !entry.englishTitle().isEmpty() ? entry.englishTitle() : entry.title();
     }
 
     private TextView latin(String value, int color) {
@@ -188,11 +505,15 @@ public final class AdhkarActivity extends LocalizedActivity {
         return text;
     }
 
-    private void openSource(String path) {
+    private void openSource(String link) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://sunnah.com/" + path)));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
         } catch (ActivityNotFoundException ignored) {
             // The reference remains readable offline on the card.
         }
+    }
+
+    private void toast(int message) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 }

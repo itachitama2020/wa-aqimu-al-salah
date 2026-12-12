@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dhikr_title">Dhikr and supplications</string>
+    <string name="dhikr_back">Back</string>
+    <string name="dhikr_all">All dhikr</string>
+    <string name="dhikr_prayer">Prayer and adhan</string>
+    <string name="dhikr_daily">Daily dhikr</string>
+    <string name="dhikr_favorites">Favorites</string>
+    <string name="dhikr_before_prayer">Before prayer</string>
+    <string name="dhikr_after_prayer">After prayer</string>
+    <string name="dhikr_after_adhan">During and after the adhan</string>
+    <string name="dhikr_bedtime">Before sleep</string>
+    <string name="dhikr_general">General dhikr</string>
+    <string name="dhikr_add">Add dhikr</string>
+    <string name="dhikr_reader_settings">Reading settings</string>
+    <string name="dhikr_counter_toggle">Tap dhikr to count</string>
+    <string name="dhikr_no_favorites">You have no favorites yet.</string>
+    <string name="dhikr_font">Text size</string>
+    <string name="dhikr_meanings">Show English meaning and pronunciation</string>
+    <string name="dhikr_favorite">Add to favorites</string>
+    <string name="dhikr_remove_favorite">Remove from favorites</string>
+    <string name="dhikr_personal">Personal dhikr</string>
+    <string name="dhikr_edit">Edit</string>
+    <string name="dhikr_edit_copy">Edit a copy</string>
+    <string name="dhikr_copy_note">Your edits are saved in a personal copy and the original wording stays available.</string>
+    <string name="dhikr_save_copy">Save copy</string>
+    <string name="dhikr_delete">Delete dhikr</string>
+    <string name="dhikr_field_title">Dhikr title</string>
+    <string name="dhikr_field_text">Dhikr or supplication</string>
+    <string name="dhikr_category">Category</string>
+    <string name="dhikr_repeat_goal">Repetition target</string>
+    <string name="dhikr_open_goal">Select %1$s to count without a target.</string>
+    <string name="dhikr_invalid_goal">Enter a number from zero to %1$s.</string>
+    <string name="dhikr_required_title">Enter a title.</string>
+    <string name="dhikr_required_text">Enter a dhikr or supplication.</string>
+    <string name="dhikr_library_full">This list is full. Remove an entry to add another.</string>
+    <string name="dhikr_reset">Reset</string>
+    <string name="dhikr_count">Count %1$s</string>
+    <string name="dhikr_count_goal">%1$s of %2$s</string>
+    <string name="dhikr_count_action">Count %1$s</string>
+    <string name="dhikr_target">Repeat %1$s times</string>
+</resources>

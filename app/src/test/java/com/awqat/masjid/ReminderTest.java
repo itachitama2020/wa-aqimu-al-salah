@@ -95,6 +95,7 @@ public class ReminderTest {
         settings.reminders.add(new AppSettings.Reminder("schedule", "Gregorian test alert", target.getYear() - 1,
             target.getMonthValue(), target.getDayOfMonth(), target.getHour(), target.getMinute(),
             AppSettings.Repeat.YEARLY, null, true));
+        settings.reminderVisibility.setHidden("schedule", true);
         settings.save();
 
         AlertScheduler.reschedule(application);
@@ -107,6 +108,43 @@ public class ReminderTest {
             .filter(events -> events != null)
             .flatMap(java.util.Collection::stream)
             .anyMatch(event -> "Gregorian test alert".equals(event.getString("title"))));
+    }
+
+    @Test public void personalAndBuiltInCardsMoveToHiddenRemindersAndCanReturn() {
+        AppSettings settings = settings();
+        LocalDate tomorrow = LocalDate.now(settings.zone()).plusDays(1);
+        String title = "تذكيري السنوي";
+        settings.reminders.add(new AppSettings.Reminder("yearly", title, tomorrow.getYear(),
+                tomorrow.getMonthValue(), tomorrow.getDayOfMonth(), 9, 0, AppSettings.Repeat.YEARLY,
+                null, true));
+        settings.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(2);
+            View page = activity.findViewById(android.R.id.content);
+            String fasting = activity.getString(R.string.reminder_fasting);
+            findDescription(page, activity.getString(R.string.reminder_hide_named, title)).performClick();
+            findDescription(page, activity.getString(R.string.reminder_hide_named, fasting)).performClick();
+            assertNull(findLabel(page, title));
+            assertNull(findLabel(page, fasting));
+            assertTrue(settings().reminders.get(0).enabled);
+            assertTrue(settings().reminderVisibility.isHidden("yearly"));
+            assertTrue(settings().reminderVisibility.isHidden(ReminderVisibility.Preset.FASTING));
+
+            findLabel(page, activity.getString(R.string.reminder_hidden)).performClick();
+            controller.recreate();
+            activity = controller.get();
+            page = activity.findViewById(android.R.id.content);
+            assertNotNull(findLabel(page, title));
+            assertNotNull(findLabel(page, fasting));
+            findDescription(page, activity.getString(R.string.reminder_unhide_named, title)).performClick();
+            findDescription(page, activity.getString(R.string.reminder_unhide_named, fasting)).performClick();
+            assertNotNull(findLabel(page, activity.getString(R.string.reminder_hidden_empty)));
+            activity.onBackPressed();
+            assertNotNull(findLabel(page, title));
+            assertNotNull(findLabel(page, fasting));
+            assertFalse(settings().reminderVisibility.hasHiddenCards());
+        }
     }
 
     @Test

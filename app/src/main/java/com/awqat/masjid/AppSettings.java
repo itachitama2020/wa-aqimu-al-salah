@@ -22,6 +22,7 @@ public final class AppSettings {
     static final String STORE = "prayer_settings";
     static final String NUMBER_STYLE_KEY = "numberStyle";
     static final String THEME_MODE_KEY = "themeMode";
+    static final String HIDDEN_REMINDER_CARDS_KEY = "hiddenReminderCards";
     static final int MAX_PRAYER_OFFSET = 60;
     static final int MAX_ALERT_OFFSET = 180;
     static final int MAX_QUIET_OFFSET = 360;
@@ -291,6 +292,7 @@ public final class AppSettings {
     public int tarawihDurationMinutes;
     int tarawihQuietBeforeMinutes;
     public final List<Reminder> reminders = new ArrayList<>();
+    ReminderVisibility reminderVisibility = new ReminderVisibility();
 
     @FunctionalInterface
     interface Values {
@@ -390,9 +392,9 @@ public final class AppSettings {
                 }
                 if (readIndividualProfiles) {
                     profile.tone = readEnum(Tone.DEFAULT, values.getString(profileKey(prayer, "tone"), ""));
-                    profile.recording = values.getString(profileKey(prayer, "recording"), null);
-                    profile.iqamaSound = values.getString(profileKey(prayer, "iqamaSound"), "");
-                    profile.earlySound = values.getString(profileKey(prayer, "earlySound"), "");
+                    profile.recording = CueSounds.availableSelection(values.getString(profileKey(prayer, "recording"), null));
+                    profile.iqamaSound = CueSounds.availableSelection(values.getString(profileKey(prayer, "iqamaSound"), ""));
+                    profile.earlySound = CueSounds.availableSelection(values.getString(profileKey(prayer, "earlySound"), ""));
                 }
             } else {
                 readLegacyPrayerProfile(values, prayer, profile);
@@ -405,7 +407,7 @@ public final class AppSettings {
         iqamaEnabled = values.getBoolean("iqamaEnabled", false);
         earlyMinutes = values.getInt("earlyMinutes", 15);
         iqamaMinutes = values.getInt("iqamaMinutes", 15);
-        adhanUri = values.getString("adhanUri", "");
+        adhanUri = CueSounds.availableSelection(values.getString("adhanUri", ""));
         defaultTone = readEnum(Tone.ADHAN, values.getString("defaultTone", ""));
         audioVolume = values.getInt("audioVolume", 100);
         fadeSeconds = values.getInt("fadeSeconds", 0);
@@ -461,8 +463,10 @@ public final class AppSettings {
         places.clear();
         voices.clear();
         SettingsCollections.readReminders(values.getString("reminders", "[]"), reminders);
+        reminderVisibility = ReminderVisibility.decode(values.getString(HIDDEN_REMINDER_CARDS_KEY, "{}"));
         SettingsCollections.readPlaces(values.getString("savedPlaces", "[]"), places);
         SettingsCollections.readVoices(values.getString("voiceLibrary", "{}"), voices);
+        voices.remove(CueSounds.RETIRED_HIJAZI_ADHAN);
     }
 
     private static void readLegacyPrayerProfile(Values values, PrayerEngine.Prayer prayer, PrayerProfile profile) {
@@ -555,6 +559,7 @@ public final class AppSettings {
         values.putInt("tarawihDurationMinutes", tarawihDurationMinutes);
         values.putInt("tarawihQuietBeforeMinutes", tarawihQuietBeforeMinutes);
         values.putString("reminders", SettingsCollections.writeReminders(reminders));
+        values.putString(HIDDEN_REMINDER_CARDS_KEY, reminderVisibility.encode());
         for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
             values.putInt(offsetKey(prayer), prayerOffsets[prayer.ordinal()]);
             if (canLockPrayer(prayer)) {
@@ -586,6 +591,10 @@ public final class AppSettings {
         Bundle values = snapshot();
         for (String key : values.keySet()) writeValue(edit, key, bundleValue(values, key));
         edit.apply();
+    }
+
+    void saveReminderVisibility() {
+        preferences.edit().putString(HIDDEN_REMINDER_CARDS_KEY, reminderVisibility.encode()).apply();
     }
 
     Bundle draftChanges(Bundle baseline) {

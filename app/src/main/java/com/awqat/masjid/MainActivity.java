@@ -228,7 +228,7 @@ public final class MainActivity extends LocalizedActivity {
 
     private void navigateBack() {
         if (PresetReminderPages.leave(this, () -> render(true))) return;
-        if (schedules.goBack()) return;
+        if (schedules.goBack(tab == 2)) return;
         if (schedulePrayer != null) {
             closeSchedulePrayer();
             return;
@@ -353,9 +353,11 @@ public final class MainActivity extends LocalizedActivity {
     private void selectBottomTab(int target) {
         if (target == 3 && target == tab && preferences.hasOpenSection()) {
             preferences.leaveSettings(() -> render(true));
-        } else {
-            openTab(target);
+            return;
         }
+        if (target == 2 && target == tab && !schedules.hasEditor() && !PresetReminderPages.hasForm(this)
+                && schedules.closeHiddenReminders()) return;
+        openTab(target);
     }
 
     void openTab(int target) {

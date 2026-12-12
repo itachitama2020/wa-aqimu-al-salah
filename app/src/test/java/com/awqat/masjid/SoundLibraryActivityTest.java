@@ -2,6 +2,7 @@ package com.awqat.masjid;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -39,13 +40,29 @@ public class SoundLibraryActivityTest {
                 .putString("voiceLibrary", "{\"content://audio-provider/voice\":\"My recording\"}").commit();
     }
 
-    @Test public void libraryShowsBuiltInDownloadedAndUserAddedAudioInOneScreen() {
+    @Test public void libraryShowsNewRecordingsAndKeepsUserAddedAudio() {
         try (var controller = Robolectric.buildActivity(SoundLibraryActivity.class).setup()) {
-            View content = controller.get().findViewById(android.R.id.content);
+            SoundLibraryActivity screen = controller.get();
+            View content = screen.findViewById(android.R.id.content);
             assertNotNull(findText(content, controller.get().getString(R.string.sound_library_builtin_heading)));
             assertNotNull(findText(content, controller.get().getString(R.string.preset_sound_click)));
             assertNotNull(findText(content, controller.get().getString(R.string.iqama_sound_bundled)));
-            assertNotNull(findText(content, controller.get().getString(R.string.sound_library_downloads_heading)));
+            assertNotNull(findText(content, screen.getString(R.string.sound_library_prayer_recordings)));
+            assertNull(findText(content, "أذان Aishatu98"));
+            assertNull(findText(content, "أذان Isaacayodele32"));
+            int recordings = 0;
+            for (var entry : CueSounds.BUILT_IN.entrySet()) {
+                CueSounds.Sound sound = entry.getValue();
+                if (sound.raw() == null) continue;
+                recordings++;
+                assertNotNull(findText(content, screen.getString(sound.label())));
+                Uri uri = Uri.parse(CueSounds.playbackPath(screen, entry.getKey()));
+                assertEquals("android.resource", uri.getScheme());
+                assertEquals("/raw/" + sound.raw(), uri.getPath());
+            }
+            assertEquals(9, recordings);
+            assertEquals("", CueSounds.playbackPath(screen, CueSounds.RETIRED_HIJAZI_ADHAN));
+            assertNotNull(findText(content, screen.getString(R.string.sound_recording_hayya_hijazi)));
             assertNotNull(findText(content, controller.get().getString(R.string.sound_library_saved_heading)));
             assertNotNull(findText(content, "My recording"));
             assertNotNull(findText(content, controller.get().getString(R.string.sound_library_import)));
@@ -66,12 +83,16 @@ public class SoundLibraryActivityTest {
         }
     }
 
-    @Test public void fullLibraryRejectsDownloadBeforeNetworkingAndOffersManagement() throws Exception {
+    @Test public void fullLibraryRejectsAnotherImportAndOffersManagement() throws Exception {
         seedAudio(AudioQuota.LIMIT);
+        File incoming = file("extra.ogg", 4096);
         try (var controller = Robolectric.buildActivity(SoundLibraryActivity.class).setup()) {
             SoundLibraryActivity screen = controller.get();
             View content = screen.findViewById(android.R.id.content);
-            assertTrue(findText(content, screen.getString(R.string.sound_library_download)).performClick());
+            assertTrue(findText(content, screen.getString(R.string.sound_library_import)).performClick());
+            var picker = Shadows.shadowOf(screen).getNextStartedActivityForResult();
+            assertNotNull(picker);
+            screen.onActivityResult(picker.requestCode, Activity.RESULT_OK, new Intent().setData(Uri.fromFile(incoming)));
             flushAudio();
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
             assertNotNull(dialog);
@@ -79,7 +100,7 @@ public class SoundLibraryActivityTest {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
             assertNotNull(dialog.getButton(AlertDialog.BUTTON_NEGATIVE));
             assertEquals(screen.getString(R.string.audio_quota_insufficient_detail,
-                    AudioQuotaUi.size(screen, VoiceDownloads.Source.AISHATU.size), AudioQuotaUi.size(screen, 0)),
+                    AudioQuotaUi.size(screen, incoming.length()), AudioQuotaUi.size(screen, 0)),
                     Shadows.shadowOf(dialog).getMessage().toString());
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             assertEquals(1, SoundLibraryStore.read(screen).size());

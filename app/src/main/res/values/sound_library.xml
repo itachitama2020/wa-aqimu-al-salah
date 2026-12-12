@@ -13,13 +13,12 @@
     <string name="audio_quota_pending">جارٍ حساب مساحة الصوتيات…</string>
     <string name="audio_quota_busy">انتظر حتى يكتمل تحديث المكتبة.</string>
     <string name="audio_quota_unavailable">تعذّرت قراءة تسجيل في المكتبة. أزله أو أضفه من جديد.</string>
-    <string name="sound_library_summary">كل الأصوات المدمجة والمضافة والتنزيلات في مكان واحد. استمع لأي صوت ثم أضفه من الهاتف عند الحاجة. المكتبة لا تعيّن صوتًا لأي صلاة.</string>
     <string name="sound_library_back">رجوع</string>
     <string name="sound_library_import">إضافة صوت من الهاتف</string>
     <string name="sound_library_picker_unavailable">لا يوجد منتقي ملفات متاح.</string>
     <string name="sound_library_import_failed">تعذّرت إضافة الملف. اختر ملفًا صوتيًا يدعم الوصول الدائم.</string>
     <string name="sound_library_imported">أُضيف الصوت إلى المكتبة.</string>
-    <string name="sound_library_empty">لا توجد صوتيات محفوظة. أضف صوتًا من الهاتف أو نزّل صوت أذان.</string>
+    <string name="sound_library_empty">لا توجد صوتيات محفوظة. يمكنك إضافة صوت من الهاتف.</string>
     <string name="sound_library_unknown_name">صوت بلا اسم</string>
     <string name="sound_library_preview">استماع</string>
     <string name="sound_library_stop">إيقاف الاستماع</string>
@@ -30,12 +29,14 @@
     <string name="sound_library_remove_message">هل تريد إزالة «%1$s» من مكتبة الصوتيات؟ سيبقى الملف الأصلي في هاتفك.</string>
     <string name="sound_library_remove_failed">تعذّرت إزالة الصوت.</string>
     <string name="sound_library_builtin_heading">الأصوات المدمجة</string>
-    <string name="sound_library_downloads_heading">أصوات الأذان للتنزيل</string>
+    <string name="sound_library_prayer_recordings">تسجيلات الأذان والإقامة</string>
     <string name="sound_library_saved_heading">أصواتي</string>
-    <string name="sound_library_download">تنزيل وإضافة</string>
-    <string name="sound_library_add_download">إضافة</string>
-    <string name="sound_library_added">مضاف</string>
-    <string name="sound_library_downloading">جارٍ التنزيل…</string>
-    <string name="sound_library_download_failed">تعذّر تنزيل الصوت. تحقق من الاتصال ثم حاول مجددًا.</string>
-    <string name="sound_library_downloaded">تم تنزيل الصوت وإضافته للمكتبة.</string>
+    <string name="sound_recording_adhan_qatami">أذان ناصر القطامي</string>
+    <string name="sound_recording_iqama_madinah">إقامة المدينة · محمد قصاص</string>
+    <string name="sound_recording_iqama_haddad">إقامة عثمان بن مشعل الحداد</string>
+    <string name="sound_recording_hayya_makkah">حيّ على الصلاة · الحرم</string>
+    <string name="sound_recording_defaults_credit">أذان الحرم وإقامته بصوت إبراهيم المدني.</string>
+    <string name="sound_recording_hayya_hijazi">حيّ على الصلاة · الأذان الحجازي</string>
+    <string name="sound_recording_qamat_makkah">قد قامت الصلاة مرتين · الحرم</string>
+    <string name="sound_recording_qamat_madinah">قد قامت الصلاة مرتين · المدينة</string>
 </resources>

@@ -23,6 +23,7 @@ import java.util.function.Consumer;
 
 final class ReminderPages {
     private static final int GRID_MIN_WIDTH = 300;
+    private static final int PAIRED_ACTIONS_MIN_WIDTH = 330;
     private final MainActivity activity;
     private final AppSettings settings;
     private final Ui ui;
@@ -30,6 +31,7 @@ final class ReminderPages {
     private AlertDialog deleteDialog;
     private AlertDialog leaveDialog;
     private String deletingId;
+    private boolean showingHidden;
 
     ReminderPages(MainActivity activity) {
         this.activity = activity;
@@ -40,31 +42,85 @@ final class ReminderPages {
     void render(LinearLayout page) {
         if (renderEditor(page)) return;
         boolean grid = settings.remindersGrid && fitsGrid();
+        if (showingHidden) {
+            renderHidden(page, grid);
+            return;
+        }
         ui.gap(page, 4);
-        addCards(page, List.of(
-                preset(R.string.reminder_fasting, PresetReminders.fastingEnabled(settings), grid,
-                        () -> PresetReminderPages.showFasting(activity, ui::showDialog)),
-                preset(R.string.reminder_dhikr_sunrise, PresetReminders.dhikrAndSunriseEnabled(settings), grid,
-                        () -> PresetReminderPages.showDhikrAndSunrise(activity, ui::showDialog))), grid);
+        addCards(page, presetCards(grid), grid);
         ui.gap(page, 10);
         page.addView(ui.button(tr("إضافة تذكير"), true, () -> openEditor(null, null, false)));
         if (!activity.notificationsAllowed()) {
             ui.gap(page, 7);
             page.addView(ui.button(tr("تفعيل إشعارات التذكير"), false, activity::requestNotifications));
         }
+        if (settings.reminderVisibility.hasHiddenCards()) {
+            ui.gap(page, 8);
+            page.addView(ui.button(activity.getString(R.string.reminder_hidden), false, () -> {
+                showingHidden = true;
+                activity.render(true);
+            }));
+        }
         ui.gap(page, 13);
         ui.title(page, activity.getString(R.string.reminder_personal));
         ui.gap(page, 5);
-        if (settings.reminders.isEmpty()) {
-            LinearLayout empty = ui.card(page);
-            ui.pad(empty, 13, 14, 14);
-            empty.addView(ui.text(tr("لا توجد تذكيرات بعد"), 15, SUB, false));
-            return;
+        List<View> cards = personalCards(grid);
+        if (cards.isEmpty()) {
+            emptyCards(page, settings.reminders.isEmpty() ? tr("لا توجد تذكيرات بعد")
+                    : activity.getString(R.string.reminder_no_visible));
+        } else addCards(page, cards, grid);
+    }
+
+    private void renderHidden(LinearLayout page, boolean grid) {
+        page.addView(ui.quietButton(activity.getString(R.string.reminder_back_to_main), this::closeHidden));
+        ui.title(page, activity.getString(R.string.reminder_hidden));
+        activity.note(page, activity.getString(R.string.reminder_hidden_detail));
+        ui.gap(page, 10);
+        List<View> cards = presetCards(grid);
+        cards.addAll(personalCards(grid));
+        if (cards.isEmpty()) emptyCards(page, activity.getString(R.string.reminder_hidden_empty));
+        else addCards(page, cards, grid);
+    }
+
+    private void emptyCards(LinearLayout page, String message) {
+        LinearLayout empty = ui.card(page);
+        ui.pad(empty, 13, 14, 14);
+        empty.addView(ui.text(message, 15, SUB, false));
+    }
+
+    boolean closeHidden() {
+        if (!showingHidden) return false;
+        showingHidden = false;
+        activity.render(true);
+        return true;
+    }
+
+    private List<View> presetCards(boolean grid) {
+        List<View> cards = new ArrayList<>();
+        if (settings.reminderVisibility.isHidden(ReminderVisibility.Preset.FASTING) == showingHidden) {
+            cards.add(preset(ReminderVisibility.Preset.FASTING, R.string.reminder_fasting,
+                    PresetReminders.fastingEnabled(settings), grid,
+                    () -> PresetReminderPages.showFasting(activity, ui::showDialog)));
         }
+        if (settings.reminderVisibility.isHidden(ReminderVisibility.Preset.DAILY) == showingHidden) {
+            cards.add(preset(ReminderVisibility.Preset.DAILY, R.string.reminder_dhikr_sunrise,
+                    PresetReminders.dhikrAndSunriseEnabled(settings), grid,
+                    () -> PresetReminderPages.showDhikrAndSunrise(activity, ui::showDialog)));
+        }
+        return cards;
+    }
+
+    private List<View> personalCards(boolean grid) {
         List<View> cards = new ArrayList<>();
         Instant now = Instant.now();
-        for (AppSettings.Reminder reminder : settings.reminders) cards.add(personal(reminder, now));
-        addCards(page, cards, grid);
+        Configuration config = activity.getResources().getConfiguration();
+        boolean pairActions = !grid || config.screenWidthDp / config.fontScale >= PAIRED_ACTIONS_MIN_WIDTH;
+        for (AppSettings.Reminder reminder : settings.reminders) {
+            if (settings.reminderVisibility.isHidden(reminder.id) == showingHidden) {
+                cards.add(personal(reminder, now, pairActions));
+            }
+        }
+        return cards;
     }
 
     private boolean fitsGrid() {
@@ -100,20 +156,22 @@ final class ReminderPages {
         return card;
     }
 
-    private View preset(int label, boolean enabled, boolean grid, Runnable open) {
+    private View preset(ReminderVisibility.Preset preset, int label, boolean enabled, boolean grid, Runnable open) {
         LinearLayout card = card();
+        String title = activity.getString(label);
         card.setMinimumHeight(ui.dp(grid ? 108 : 88));
-        card.addView(ui.text(activity.getString(label), 16, INK, true));
+        card.addView(ui.text(title, 16, INK, true));
         ui.gap(card, 4);
         card.addView(ui.text(enabledLabel(enabled), 13, enabled ? ACCENT : SUB, true));
         for (int index = 0; index < card.getChildCount(); index++) {
             card.getChildAt(index).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
-        cardAction(card, activity.getString(label) + ". " + enabledLabel(enabled), open);
+        card.addView(visibilityButton(title, () -> settings.reminderVisibility.setHidden(preset, !showingHidden)));
+        cardAction(card, title + ". " + enabledLabel(enabled), open);
         return card;
     }
 
-    private View personal(AppSettings.Reminder reminder, Instant now) {
+    private View personal(AppSettings.Reminder reminder, Instant now, boolean pairActions) {
         LinearLayout card = card();
         String label = activity.getString(R.string.reminder_edit_named, reminder.title);
         TextView title = ui.text(reminder.title, 16, INK, true);
@@ -145,11 +203,35 @@ final class ReminderPages {
         enabled.setOnCheckedChangeListener((button, checked) -> setEnabled(reminder, checked));
         card.addView(enabled);
         TextView delete = ui.quietButton(tr("حذف"), () -> remove(reminder));
+        ui.pad(delete, 4, 7, 7);
         delete.setContentDescription(activity.getString(R.string.reminder_delete_named, reminder.title));
-        card.addView(delete);
+        View visibility = visibilityButton(reminder.title,
+                () -> settings.reminderVisibility.setHidden(reminder.id, !showingHidden));
+        if (pairActions) {
+            LinearLayout actions = ui.row();
+            ui.weighted(actions, visibility);
+            ui.weighted(actions, delete);
+            card.addView(actions);
+        } else {
+            card.addView(visibility);
+            card.addView(delete);
+        }
         title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         cardAction(card, label, () -> openEditor(reminder, activity.today(), reminder.gregorian));
         return card;
+    }
+
+    private View visibilityButton(String title, Runnable change) {
+        int label = showingHidden ? R.string.reminder_unhide : R.string.reminder_hide;
+        int description = showingHidden ? R.string.reminder_unhide_named : R.string.reminder_hide_named;
+        TextView button = ui.quietButton(activity.getString(label), () -> {
+            change.run();
+            settings.saveReminderVisibility();
+            activity.render(false);
+        });
+        ui.pad(button, 4, 7, 7);
+        button.setContentDescription(activity.getString(description, title));
+        return button;
     }
 
     private void cardAction(LinearLayout card, String label, Runnable action) {
@@ -234,8 +316,10 @@ final class ReminderPages {
         deletingId = reminder.id;
         deleteDialog = new AlertDialog.Builder(activity).setTitle(tr("حذف التذكير؟")).setMessage(reminder.title)
                 .setPositiveButton(tr("حذف"), (dialog, which) -> {
-                    settings.reminders.remove(reminder);
-                    activity.changed();
+                    if (settings.reminders.remove(reminder)) {
+                        settings.reminderVisibility.setHidden(reminder.id, false);
+                        activity.changed();
+                    }
                 }).setNegativeButton(android.R.string.cancel, null).create();
         deleteDialog.setOnDismissListener(dialog -> {
             deleteDialog = null;
@@ -245,11 +329,13 @@ final class ReminderPages {
     }
 
     void saveState(Bundle state) {
+        state.putBoolean("showingHiddenReminders", showingHidden);
         if (editor != null) state.putBundle("reminderEditor", editor.saveState());
         if (deletingId != null) state.putString("deletingReminder", deletingId);
     }
 
     void restoreState(Bundle state) {
+        showingHidden = state.getBoolean("showingHiddenReminders");
         Bundle draft = state.getBundle("reminderEditor");
         if (draft != null) editor = new ReminderEditor(activity, draft, this::complete, () -> leaveEditor(() -> activity.render(true)));
         deletingId = state.getString("deletingReminder");

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dhikr_title">الأذكار والأدعية</string>
+    <string name="dhikr_back">عودة</string>
+    <string name="dhikr_all">كل الأذكار</string>
+    <string name="dhikr_prayer">معقّبات الصلاة</string>
+    <string name="dhikr_daily">الأذكار اليومية</string>
+    <string name="dhikr_favorites">المفضلة</string>
+    <string name="dhikr_before_prayer">قبل الصلاة</string>
+    <string name="dhikr_after_prayer">بعد الصلاة</string>
+    <string name="dhikr_after_adhan">الأذان وما بعده</string>
+    <string name="dhikr_bedtime">قبل النوم</string>
+    <string name="dhikr_general">أذكار عامة</string>
+    <string name="dhikr_add">إضافة ذكر</string>
+    <string name="dhikr_reader_settings">إعدادات القراءة</string>
+    <string name="dhikr_counter_toggle">العدّ بلمس الذكر</string>
+    <string name="dhikr_no_favorites">لا توجد أذكار مفضلة بعد.</string>
+    <string name="dhikr_font">حجم الخط</string>
+    <string name="dhikr_meanings">إظهار النطق والمعنى بالإنجليزية</string>
+    <string name="dhikr_favorite">حفظ في المفضلة</string>
+    <string name="dhikr_remove_favorite">إزالة من المفضلة</string>
+    <string name="dhikr_personal">ذكر شخصي</string>
+    <string name="dhikr_edit">تعديل</string>
+    <string name="dhikr_edit_copy">تعديل نسخة</string>
+    <string name="dhikr_copy_note">يُحفظ التعديل في ذكر شخصي وتبقى صيغة الذكر الأصلي.</string>
+    <string name="dhikr_save_copy">حفظ نسخة</string>
+    <string name="dhikr_delete">حذف الذكر</string>
+    <string name="dhikr_field_title">اسم الذكر</string>
+    <string name="dhikr_field_text">نص الذكر أو الدعاء</string>
+    <string name="dhikr_category">القسم</string>
+    <string name="dhikr_repeat_goal">عدد التكرار</string>
+    <string name="dhikr_open_goal">اختر %1$s للعدّ بدون هدف.</string>
+    <string name="dhikr_invalid_goal">أدخل عددًا من صفر إلى %1$s.</string>
+    <string name="dhikr_required_title">أدخل اسمًا للذكر.</string>
+    <string name="dhikr_required_text">أدخل نص الذكر أو الدعاء.</string>
+    <string name="dhikr_library_full">امتلأت القائمة. أزل ذكرًا لإضافة ذكر جديد.</string>
+    <string name="dhikr_reset">تصفير</string>
+    <string name="dhikr_count">العدّ %1$s</string>
+    <string name="dhikr_count_goal">%1$s من %2$s</string>
+    <string name="dhikr_count_action">زيادة عدّ %1$s</string>
+    <string name="dhikr_target">التكرار %1$s</string>
+</resources>

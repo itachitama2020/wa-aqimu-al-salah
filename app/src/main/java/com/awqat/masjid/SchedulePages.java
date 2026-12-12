@@ -67,7 +67,10 @@ final class SchedulePages {
     void resumeEditor() { reminderPages.resumeEditor(); }
     void closeDialogs() { reminderPages.closeDialogs(); }
     boolean hasEditor() { return reminderPages.hasEditor(); }
-    boolean goBack() { return reminderPages.leaveEditor(() -> activity.render(true)); }
+    boolean goBack(boolean remindersTab) {
+        return reminderPages.leaveEditor(() -> activity.render(true)) || (remindersTab && closeHiddenReminders());
+    }
+    boolean closeHiddenReminders() { return reminderPages.closeHidden(); }
     boolean leaveEditor(Runnable leave) { return reminderPages.leaveEditor(leave); }
 
     void onReminderSoundResult(int resultCode, Intent data) {

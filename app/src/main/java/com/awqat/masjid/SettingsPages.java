@@ -2172,7 +2172,7 @@ final class SettingsPages {
         navigation(sharing, activity.getString(R.string.source_code_github), "", releaseActions::openSource);
         ui.gap(body, 16);
         activity.note(body, tr("تُحسب المواقيت والتواريخ على جهازك. يعتمد التقويم السعودي على بيانات أم القرى. التقويمات المحلية المحسوبة قد تختلف عن إعلان الرؤية."));
-        activity.note(body, tr("الأذان بصوت Adam-synagda والإقامة من تسجيل Aishatu98، بترخيص CC0."));
+        activity.note(body, activity.getString(R.string.sound_recording_defaults_credit));
     }
 
     void checkForUpdates() { releaseActions.checkUpdate(); }
