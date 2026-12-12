@@ -61,6 +61,7 @@ import com.awqat.masjid.PrayerEngine.Prayer;
 
 final class SettingsPages {
     static final int PRAYER_DETAILS_INSET = 12;
+    private static final String CLOCK_SIGN_DRAFTS = "settingsClockSignDrafts";
     private final MainActivity activity;
     private final Ui ui;
     private final AppSettings settings;
@@ -111,6 +112,7 @@ final class SettingsPages {
                     Integer.toString(field.hasFocus() ? field.getSelectionEnd() : -1)});
         }
         state.putBundle("settingsPrayerNumberDrafts", prayerNumbers);
+        state.putBoolean(CLOCK_SIGN_DRAFTS, true);
         state.putBoolean("settingsLocationPermissionPending", locationPermissionPending);
         if (section != null) state.putString("settingsSection", section.name());
         Bundle changes = settingsChanges();
@@ -137,6 +139,8 @@ final class SettingsPages {
         if (state.containsKey("directPrayerOffset")) directPrayerOffset = state.getInt("directPrayerOffset");
         Bundle prayerNumbers = state.getBundle("settingsPrayerNumberDrafts");
         if (prayerNumbers != null) for (String key : prayerNumbers.keySet()) {
+            // The saved model and direct prayer offset already use chronological minutes.
+            if (!state.getBoolean(CLOCK_SIGN_DRAFTS) && hasOldClockSign(key)) continue;
             String[] values = prayerNumbers.getStringArray(key);
             if (values != null) restoredPrayerNumberDrafts.put(key, values);
         }
@@ -165,6 +169,13 @@ final class SettingsPages {
         if (recordingPending && checking != null) importAudio(Uri.parse(checking));
         restoredKey = state.getString("settingsEditor");
         restoredValues = state.getStringArray("settingsEditorValues");
+    }
+
+    private static boolean hasOldClockSign(String key) {
+        return key.endsWith(":adhanOffset") || key.endsWith(":quietLead")
+                || key.endsWith(":fridayLead") || key.endsWith(":" + PrayerOption.EARLY_MINUTES.name())
+                || key.equals("setting:timing_suhoor_offset") || key.equals("setting:timing_tarawih_start")
+                || key.equals("setting:timing_tarawih_quiet_start");
     }
 
     void reopenDraft() {
@@ -1004,14 +1015,20 @@ final class SettingsPages {
         String startLabel = activity.getString(friday ? R.string.timing_friday_quiet_start : R.string.timing_quiet_start);
         String durationLabel = activity.getString(friday ? R.string.compact_friday_duration : R.string.compact_quiet_duration);
         NumberControl start = prayerValue(prayer, friday ? "fridayLead" : "quietLead", startLabel,
-                friday ? settings.fridayQuietLead() : settings.quietLeadFor(prayer),
+                friday ? -settings.fridayQuietLead() : -settings.quietLeadFor(prayer),
                 -AppSettings.MAX_QUIET_OFFSET, AppSettings.MAX_QUIET_OFFSET, true, edit,
-                inlineTiming, friday ? settings::setFridayQuietLead : value -> settings.setQuietLead(prayer, value));
+                inlineTiming, offset -> {
+                    // These stored settings use a lead time, the opposite of a clock offset.
+                    if (friday) settings.setFridayQuietLead(-offset);
+                    else settings.setQuietLead(prayer, -offset);
+                });
         if (friday) {
-            start.usePositiveBefore();
             start.setRelativeAccessibility(R.string.relative_before_friday, R.string.relative_at_friday,
                     R.string.relative_after_friday);
-        } else configureAdhanRelative(start);
+        } else {
+            start.setRelativeAccessibility(R.string.relative_before_adhan, R.string.relative_at_adhan,
+                    R.string.relative_after_adhan);
+        }
         NumberControl duration = prayerValue(prayer, friday ? "fridayDuration" : "quietDuration", durationLabel,
                 friday ? settings.fridayQuietDuration() : settings.quietDurationFor(prayer),
                 0, AppSettings.MAX_QUIET_DURATION, false, edit,
@@ -1180,14 +1197,13 @@ final class SettingsPages {
         String minutes = activity.getString(early ? R.string.compact_early_time : R.string.iqama_setting_minutes);
         int offset = AppSettings.signedPrayerValue(timeOption, settings.optionFor(prayer, timeOption));
         int limit = AppSettings.signedPrayerLimit(timeOption);
-        NumberControl number = prayerValue(prayer, timeOption.name(), minutes, early ? -offset : offset,
+        NumberControl number = prayerValue(prayer, timeOption.name(), minutes, offset,
                 early ? -limit : 0, limit, early, edit,
                 inlineTiming, value -> {
                     settings.profile(prayer).overrides.put(timeOption,
-                            AppSettings.storedPrayerValue(timeOption, early ? -value : value));
+                            AppSettings.storedPrayerValue(timeOption, value));
                     cueTime.accept(prayerTime.get());
                 });
-        if (early) number.usePositiveBefore();
         number.setRelativeAccessibility(R.string.relative_before_adhan,
                 early ? R.string.relative_early_off_at_zero : R.string.relative_at_adhan,
                 R.string.relative_after_adhan);
@@ -1260,12 +1276,6 @@ final class SettingsPages {
         return ui.dp(Math.min(680, activity.getResources().getConfiguration().screenWidthDp) - 2 * PRAYER_DETAILS_INSET);
     }
 
-    private void configureAdhanRelative(NumberControl control) {
-        control.usePositiveBefore();
-        control.setRelativeAccessibility(R.string.relative_before_adhan, R.string.relative_at_adhan,
-                R.string.relative_after_adhan);
-    }
-
     private String cueSoundLabel(String sound, boolean early) {
         String key = sound.isEmpty() ? (early ? CueSounds.EARLY_DEFAULT : CueSounds.IQAMA_DEFAULT) : sound;
         CueSounds.Sound bundled = CueSounds.BUILT_IN.get(key);
@@ -1311,20 +1321,18 @@ final class SettingsPages {
                                TextView time, Runnable refreshTime) {
         int saved = settings.prayerOffset(prayer);
         int current = inlineTiming && directPrayerOffset != null ? directPrayerOffset : saved;
-        int minimum = -Math.max(AppSettings.MAX_PRAYER_OFFSET, Math.max(saved, current));
-        int maximum = Math.max(AppSettings.MAX_PRAYER_OFFSET, -Math.min(saved, current));
+        int minimum = Math.min(-AppSettings.MAX_PRAYER_OFFSET, Math.min(saved, current));
+        int maximum = Math.max(AppSettings.MAX_PRAYER_OFFSET, Math.max(saved, current));
         String label = tr("تقديم أو تأخير الموعد");
         String key = prayer.name() + ":adhanOffset";
         String[] restored = restoredPrayerNumberDrafts.remove(key);
-        NumberControl control = new NumberControl(activity, ui, label, minimum, maximum, -current,
+        NumberControl control = new NumberControl(activity, ui, label, minimum, maximum, current,
                 restored == null ? null : restored[0], true);
-        control.usePositiveBefore();
         boolean editable = !settings.prayersLocked();
         control.setInputEnabled(editable);
         if (editable) {
-            control.onValueChanged(displayed -> {
+            control.onValueChanged(updated -> {
                 if (settings.prayersLocked()) return;
-                int updated = -displayed;
                 if (inlineTiming) {
                     directPrayerOffset = updated == settings.prayerOffset(prayer) ? null : updated;
                     if (inlineSave != null) inlineSave.setVisibility(directPrayerOffset == null ? View.INVISIBLE : View.VISIBLE);
@@ -2041,8 +2049,8 @@ final class SettingsPages {
     private void relativeNumberSetting(LinearLayout card, int title, int value, int limit, boolean enabled,
                                        int before, int at, int after, IntConsumer save) {
         String key = "setting:" + activity.getResources().getResourceEntryName(title);
-        numberSetting(card, key, activity.getString(title), -value, -limit, limit, enabled,
-                before, at, after, displayed -> save.accept(-displayed));
+        numberSetting(card, key, activity.getString(title), value, -limit, limit, enabled,
+                before, at, after, save);
     }
 
     private void numberSetting(LinearLayout card, String key, String label, int value, int low, int high, boolean enabled,
@@ -2052,7 +2060,6 @@ final class SettingsPages {
         NumberControl control = new NumberControl(activity, ui, label, low, high,
                 restored == null ? value : parseNumber(restored, 1, value), restored == null ? null : restored[0], relative);
         control.setInputEnabled(enabled);
-        if (relative) control.usePositiveBefore();
         View row = relative ? control.withRelativeLabel(ui, label, before, at, after) : control.withLabel(ui, label);
         if (enabled) {
             control.onValueChanged(entered -> {

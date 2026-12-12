@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_prayer_times">Prayer times</string>
+    <string name="share_prayer_image">Share prayer times</string>
+    <string name="share_day">Share day</string>
+    <string name="share_prayer_image_failed">Could not share the prayer times image. Please try again.</string>
+    <string name="share_hijri_date">Hijri date</string>
+    <string name="share_gregorian_date">Gregorian date</string>
+    <string name="share_hijri_year_suffix">\u0020AH</string>
+    <string name="share_calculation_method">Calculation method · %1$s</string>
+    <string name="share_calendar_method">Calendar · %1$s</string>
+</resources>

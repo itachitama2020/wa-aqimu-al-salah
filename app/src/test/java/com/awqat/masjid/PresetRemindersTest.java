@@ -329,25 +329,25 @@ public class PresetRemindersTest {
             PrayerOffsetControl offset = new PrayerOffsetControl(activity, -720, 720, -1, ignored -> {});
             TextView before = editOffset(activity, offset, -1);
             assertTrue(before.getText().toString().startsWith("قبل"));
-            assertTrue(before.getText().toString().contains("+"));
+            assertTrue(before.getText().toString().contains("−"));
             TextView later = (TextView) find(offset, view -> activity.getString(R.string.prayer_offset_move_later)
                     .contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription()));
             TextView earlier = (TextView) find(offset, view -> activity.getString(R.string.prayer_offset_move_earlier)
                     .contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription()));
-            assertEquals("−", later.getText().toString());
-            assertEquals("+", earlier.getText().toString());
+            assertEquals("+", later.getText().toString());
+            assertEquals("−", earlier.getText().toString());
             assertTrue(later.performClick());
             assertTrue(editOffset(activity, offset, 0).getText().toString().contains("عند الموعد"));
             assertTrue(later.performClick());
             String after = editOffset(activity, offset, 1).getText().toString();
             assertTrue(after.startsWith("بعد"));
-            assertTrue(after.contains("−"));
+            assertTrue(after.contains("+"));
             assertEquals(1, offset.value());
             assertTrue(earlier.performClick());
             assertEquals(0, offset.value());
             assertTrue(earlier.performClick());
             assertEquals(-1, offset.value());
-            assertTrue(editOffset(activity, offset, -1).getText().toString().contains("+"));
+            assertTrue(editOffset(activity, offset, -1).getText().toString().contains("−"));
             assertFalse(ShadowAlertDialog.getLatestAlertDialog() != null
                     && ShadowAlertDialog.getLatestAlertDialog().isShowing());
         }

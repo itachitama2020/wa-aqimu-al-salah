@@ -122,9 +122,7 @@ final class SchedulePages {
             addPair(controls, tr("اليوم"), false, () -> selectDate(activity.today()),
                     tr("مشاركة الشهر"), false, () -> {
                         LocalDate first = firstDay();
-                        HijriEngine.Date h = hijri(first);
-                        shareMonth(first, monthEnd(first), hijriMode
-                                ? tr(h.monthLabel) + " " + digits(h.year) + tr(" هـ") : gregorianMonth(first, settings));
+                        sharePeriod(first, monthEnd(first), false);
                     });
             page.addView(controls);
             ui.gap(page, 13);
@@ -134,10 +132,15 @@ final class SchedulePages {
                 if (oldBottom > oldTop && top != oldTop && page.getParent() instanceof View scroll)
                     scroll.scrollBy(0, top - oldTop);
             });
-            hijriDate = ui.title(day, "");
+            LinearLayout dayHeader = ui.row();
+            LinearLayout dates = ui.column();
+            hijriDate = ui.title(dates, "");
             solarDate = ui.text("", 13, SUB, false);
             ui.pad(solarDate, 3, 2, 6);
-            day.addView(solarDate);
+            dates.addView(solarDate);
+            ui.weighted(dayHeader, dates);
+            dayHeader.addView(activity.shareDayControl(() -> focus));
+            day.addView(dayHeader);
             LinearLayout card = ui.card(day);
             for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
                 if (!times.isEmpty()) ui.line(card);
@@ -385,7 +388,7 @@ final class SchedulePages {
         ui.gap(page, 7);
         LinearLayout controls = ui.row();
         addPair(controls, tr("اليوم"), false, () -> changeFocus(activity.today()), tr("مشاركة الجدول"), false,
-            () -> shareMonth(first, after, span));
+            () -> sharePeriod(first, after, weekly));
         page.addView(controls);
         ui.gap(page, 10);
         HorizontalScrollView table = new HorizontalScrollView(activity);
@@ -544,20 +547,8 @@ final class SchedulePages {
         return HijriEngine.date(day, settings.calendar, settings.hijriAdjustment);
     }
 
-    private void shareMonth(LocalDate start, LocalDate end, String monthName) {
-        StringBuilder shared = new StringBuilder(activity.getString(R.string.app_name)).append("  •  ")
-            .append(L10n.city(settings.city))
-            .append("\n").append(monthName).append("\n").append(L10n.method(settings.method))
-            .append(" · ").append(L10n.calendar(settings.calendar)).append("\n");
-        for (LocalDate date = start; date.isBefore(end); date = date.plusDays(1)) {
-            shared.append("\n").append(gregorianLabel(date, settings)).append(" / ").append(hijriLabel(hijri(date)));
-            Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(date);
-            for (PrayerEngine.Prayer prayer : PrayerEngine.Prayer.values()) {
-                ZonedDateTime time = times.get(prayer);
-                if (time != null) shared.append("  ").append(tr(prayer.label(date))).append(" ").append(activity.time(time));
-            }
-        }
-        activity.share(shared.toString());
+    private void sharePeriod(LocalDate start, LocalDate after, boolean week) {
+        activity.sharePrayerImage(PrayerShareImage.period(activity, settings, start, after, hijriMode, week));
     }
 
     void reminders(LinearLayout page) { reminderPages.render(page); }

@@ -447,6 +447,13 @@ final class Ui {
                     path(c, 7, 15, 9, 15);
                     path(c, 12, 15, 14, 15);
                     break;
+                case "share":
+                    path(c, 7, 11, 16, 6);
+                    path(c, 7, 13, 16, 18);
+                    c.drawCircle(5, 12, 2.4f, paint);
+                    c.drawCircle(18, 5, 2.4f, paint);
+                    c.drawCircle(18, 19, 2.4f, paint);
+                    break;
                 case "bell":
                     path(c, 4, 17, 6, 14, 6, 9, 8, 5, 12, 4, 16, 5, 18, 9, 18, 14, 20, 17, 4, 17);
                     c.drawArc(9, 16, 15, 22, 20, 140, false, paint);

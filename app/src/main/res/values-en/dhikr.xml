@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="dhikr_hisn_reference">Hisn al-Muslim reference</string>
+    <string name="dhikr_open_hisn">Open source</string>
+    <string name="dhikr_search">Search remembrances</string>
+    <string name="dhikr_no_search_results">No matching remembrances.</string>
+    <string name="dhikr_in_prayer">During prayer</string>
+    <string name="dhikr_travel">Travel and pilgrimage</string>
+    <string name="dhikr_occasions">Supplications for special occasions</string>
     <string name="dhikr_title">Dhikr and supplications</string>
     <string name="dhikr_back">Back</string>
     <string name="dhikr_all">All dhikr</string>
@@ -9,7 +16,7 @@
     <string name="dhikr_before_prayer">Before prayer</string>
     <string name="dhikr_after_prayer">After prayer</string>
     <string name="dhikr_after_adhan">During and after the adhan</string>
-    <string name="dhikr_bedtime">Before sleep</string>
+    <string name="dhikr_bedtime">Sleep and waking</string>
     <string name="dhikr_general">General dhikr</string>
     <string name="dhikr_add">Add dhikr</string>
     <string name="dhikr_reader_settings">Reading settings</string>

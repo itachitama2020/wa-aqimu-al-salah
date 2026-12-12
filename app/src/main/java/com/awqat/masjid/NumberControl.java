@@ -30,7 +30,6 @@ final class NumberControl extends LinearLayout {
     private int lastValidValue;
     private final int fieldWidth;
     private Integer legacyValue;
-    private boolean positiveBefore;
     private TextView relativeHint;
     private int beforeLabel;
     private int atLabel;
@@ -135,10 +134,6 @@ final class NumberControl extends LinearLayout {
         relativeHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
         setRelativeAccessibility(before, at, after);
         return relativeHint;
-    }
-
-    void usePositiveBefore() {
-        positiveBefore = true;
     }
 
     int minimumInlineWidth() {
@@ -261,8 +256,7 @@ final class NumberControl extends LinearLayout {
     }
 
     private String relativeLabel(int value) {
-        int chronological = positiveBefore ? -value : value;
-        return getContext().getString(chronological < 0 ? beforeLabel : chronological > 0 ? afterLabel : atLabel,
+        return getContext().getString(value < 0 ? beforeLabel : value > 0 ? afterLabel : atLabel,
                 DisplayFormat.digits(Math.abs(value)));
     }
 

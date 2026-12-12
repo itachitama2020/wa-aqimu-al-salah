@@ -8,8 +8,10 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -33,7 +35,8 @@ import com.awqat.masjid.DhikrLibrary.Filter;
 public final class AdhkarActivity extends LocalizedActivity {
     private static final Category[] SECTIONS = {
         Category.BEFORE_PRAYER, Category.AFTER_PRAYER, Category.AFTER_ADHAN,
-        Category.MORNING, Category.EVENING, Category.BEDTIME, Category.GENERAL
+        Category.MORNING, Category.EVENING, Category.BEDTIME, Category.GENERAL,
+        Category.IN_PRAYER, Category.TRAVEL, Category.OCCASIONS
     };
 
     private Ui ui;
@@ -43,6 +46,7 @@ public final class AdhkarActivity extends LocalizedActivity {
     private boolean tapCount;
     private int font;
     private Filter filter;
+    private String searchText = "";
     private ListView list;
     private Entries entryAdapter;
     private Editor editor;
@@ -60,6 +64,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         meanings = preferences.getBoolean("meanings", L10n.english());
         tapCount = preferences.getBoolean("tapCount", true);
         font = Math.max(17, Math.min(34, preferences.getInt("font", 22)));
+        if (state != null) searchText = state.getString("search", "");
         ui = new Ui(this);
         render(state == null ? 0 : state.getInt("first"), state == null ? 0 : state.getInt("top"));
         Bundle draft = state == null ? null : state.getBundle("editor");
@@ -69,6 +74,7 @@ public final class AdhkarActivity extends LocalizedActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("first", list.getFirstVisiblePosition());
         state.putInt("top", listTop());
+        state.putString("search", searchText);
         if (editor != null) state.putBundle("editor", editor.draft());
         library.saveSession(state);
         super.onSaveInstanceState(state);
@@ -149,6 +155,30 @@ public final class AdhkarActivity extends LocalizedActivity {
             entryAdapter.notifyDataSetChanged();
         });
         page.addView(counter);
+
+        EditText search = new EditText(this);
+        search.setHint(R.string.dhikr_search);
+        search.setHintTextColor(SUB);
+        search.setTextColor(INK);
+        search.setTextSize(Ui.readableSize(14));
+        search.setSingleLine(true);
+        search.setInputType(InputType.TYPE_CLASS_TEXT);
+        search.setFilters(new InputFilter[]{new InputFilter.LengthFilter(DhikrLibrary.MAX_TITLE)});
+        search.setText(searchText);
+        search.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        search.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        ui.field(search);
+        ui.pad(search, 10, 3, 3);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                searchText = value.toString();
+                entryAdapter.rebuild();
+                entryAdapter.notifyDataSetChanged();
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        page.addView(search, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
     private void readerSettings() {
@@ -176,9 +206,14 @@ public final class AdhkarActivity extends LocalizedActivity {
     private final class Entries extends BaseAdapter {
         private final List<ReaderRow> rows = new ArrayList<>();
 
-        Entries() {
+        Entries() { rebuild(); }
+
+        private void rebuild() {
+            rows.clear();
+            String key = DhikrLibrary.searchKey(searchText);
             for (Category category : SECTIONS) {
                 List<Entry> section = library.entries(filter, category);
+                section.removeIf(entry -> !DhikrLibrary.matchesSearch(entry, key));
                 if (section.isEmpty()) continue;
                 rows.add(new ReaderRow(category, null));
                 for (Entry entry : section) rows.add(new ReaderRow(category, entry));
@@ -194,7 +229,8 @@ public final class AdhkarActivity extends LocalizedActivity {
         @Override public View getView(int position, View reusable, ViewGroup parent) {
             ReaderRow row = getItem(position);
             if (row == null) {
-                TextView message = ui.text(getString(R.string.dhikr_no_favorites), 14, SUB, false);
+                TextView message = ui.text(getString(DhikrLibrary.searchKey(searchText).isEmpty()
+                        ? R.string.dhikr_no_favorites : R.string.dhikr_no_search_results), 14, SUB, false);
                 ui.pad(message, 6, 14, 14);
                 return message;
             }
@@ -217,7 +253,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         card.addView(touchArea, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         boolean personal = library.isPersonal(entry);
-        touchArea.addView(ui.text(displayTitle(entry), 16, ACCENT, true));
+        touchArea.addView(ui.text(digits(displayTitle(entry)), 16, ACCENT, true));
         if (personal) touchArea.addView(ui.text(getString(R.string.dhikr_personal), 11, SUB, false));
         ui.gap(touchArea, 5);
         TextView arabic = ui.text(entry.arabic(), font, INK, false);
@@ -256,11 +292,23 @@ public final class AdhkarActivity extends LocalizedActivity {
         ui.weighted(actions, editButton);
         card.addView(actions);
         if (!entry.link().isEmpty()) {
-            TextView reference = ui.quietButton(DisplayFormat.digits(entry.source()), () -> openSource(entry.link()));
+            boolean fromHisn = entry.id().startsWith("hisn-");
+            String referenceLabel = fromHisn ? getString(R.string.dhikr_hisn_reference) : digits(entry.source());
+            TextView reference = ui.quietButton(referenceLabel, () -> {
+                if (fromHisn) showHisnReference(entry);
+                else openSource(entry.link());
+            });
             card.addView(reference, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
         ui.gap(row, 9);
         return row;
+    }
+
+    private void showHisnReference(Entry entry) {
+        ui.showDialog(new AlertDialog.Builder(this).setTitle(R.string.dhikr_hisn_reference)
+                .setMessage(digits(entry.source()))
+                .setPositiveButton(R.string.dhikr_open_hisn, (dialog, which) -> openSource(entry.link()))
+                .setNegativeButton(android.R.string.ok, null).create());
     }
 
     private void installCounter(LinearLayout touchArea, Entry entry, Category category) {
@@ -438,6 +486,7 @@ public final class AdhkarActivity extends LocalizedActivity {
     }
 
     private void showSaved(Entry entry, Category category) {
+        if (!DhikrLibrary.matchesSearch(entry, DhikrLibrary.searchKey(searchText))) searchText = "";
         render(0, 0);
         if (filter == Filter.FAVORITES) category = DhikrLibrary.firstCategory(entry);
         for (int index = 0; index < entryAdapter.rows.size(); index++) {
@@ -491,6 +540,9 @@ public final class AdhkarActivity extends LocalizedActivity {
             case EVENING -> R.string.preset_dhikr_evening;
             case BEDTIME -> R.string.dhikr_bedtime;
             case GENERAL -> R.string.dhikr_general;
+            case IN_PRAYER -> R.string.dhikr_in_prayer;
+            case TRAVEL -> R.string.dhikr_travel;
+            case OCCASIONS -> R.string.dhikr_occasions;
         };
     }
 

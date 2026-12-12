@@ -71,6 +71,10 @@
             android:exported="false" android:grantUriPermissions="false">
             <grant-uri-permission android:pathPrefix="/apk/" />
         </provider>
+        <provider android:name=".PrayerShareFiles" android:authorities="com.awqat.masjid.prayer-images"
+            android:exported="false" android:grantUriPermissions="false">
+            <grant-uri-permission android:pathPrefix="/png/" />
+        </provider>
         <receiver android:name=".AlertReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

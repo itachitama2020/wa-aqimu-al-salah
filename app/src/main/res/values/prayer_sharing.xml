@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_prayer_times">مواقيت الصلاة</string>
+    <string name="share_prayer_image">مشاركة مواقيت الصلاة</string>
+    <string name="share_day">مشاركة اليوم</string>
+    <string name="share_prayer_image_failed">تعذّرت مشاركة صورة المواقيت. حاول مجددًا.</string>
+    <string name="share_hijri_date">الهجري</string>
+    <string name="share_gregorian_date">الميلادي</string>
+    <string name="share_hijri_year_suffix">\u0020هـ</string>
+    <string name="share_calculation_method">طريقة الحساب · %1$s</string>
+    <string name="share_calendar_method">التقويم المعتمد · %1$s</string>
+</resources>

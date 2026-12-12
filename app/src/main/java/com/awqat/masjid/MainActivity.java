@@ -32,8 +32,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 public final class MainActivity extends LocalizedActivity {
     static final int NOTIFICATIONS = 11;
@@ -42,6 +46,7 @@ public final class MainActivity extends LocalizedActivity {
     static final int SOUND_LIBRARY = 14;
     private static final String[] TABS = {"اليوم", "التقويم", "التذكيرات", "الإعدادات"};
     private static final String[] SYMBOLS = {"home", "calendar", "bell", "settings"};
+    private static final Executor SHARE_IMAGES = Executors.newSingleThreadExecutor();
 
     Ui ui;
     AppSettings settings;
@@ -69,6 +74,7 @@ public final class MainActivity extends LocalizedActivity {
     private boolean openQuietSettings;
     private boolean initialDark;
     private boolean initialEnglish;
+    private boolean sharingImage;
     private AppSettings.NumberStyle initialNumberStyle;
     private String initialNumberingSystem;
     private OnBackInvokedCallback backCallback;
@@ -626,6 +632,7 @@ public final class MainActivity extends LocalizedActivity {
 
     private void home(LinearLayout screen) {
         homeDate = today();
+        LocalDate displayedDate = homeDate;
         Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(homeDate);
         next = PrayerExtras.next(settings, Instant.now(), false, times);
         addPrayerHero(screen);
@@ -647,6 +654,7 @@ public final class MainActivity extends LocalizedActivity {
             date.setPaddingRelative(ui.dp(7), 0, 0, 0);
             ui.weighted(bar, date);
         }
+        bar.addView(shareDayControl(() -> displayedDate));
         screen.addView(bar);
         ui.gap(screen, 3);
         prayerCard(screen, times, next != null && next.date.equals(homeDate) ? next.prayer : null, null);
@@ -902,10 +910,48 @@ public final class MainActivity extends LocalizedActivity {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    void share(String content) {
-        Intent intent = new Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, content);
-        startActivity(Intent.createChooser(intent, tr("مشاركة مواقيت الصلاة")));
+    View shareDayControl(java.util.function.Supplier<LocalDate> date) {
+        View share = ui.icon("share", ACCENT, 20);
+        share.setContentDescription(getString(R.string.share_day));
+        share.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        int target = ui.dp(TOUCH_TARGET_DP);
+        share.setLayoutParams(new LinearLayout.LayoutParams(target, target));
+        ui.action(share, Color.TRANSPARENT, CONTROL_RADIUS_DP,
+                () -> sharePrayerImage(PrayerShareImage.day(this, settings, date.get())));
+        return share;
+    }
+
+    void sharePrayerImage(PrayerShareImage.Plan plan) {
+        if (sharingImage) return;
+        sharingImage = true;
+        var owner = new WeakReference<>(this);
+        var application = getApplicationContext();
+        SHARE_IMAGES.execute(() -> {
+            Intent send;
+            try {
+                send = PrayerShareFiles.createIntent(application, plan);
+            } catch (IOException | RuntimeException unavailable) {
+                send = null;
+            }
+            MainActivity activity = owner.get();
+            if (activity == null) return;
+            Intent ready = send;
+            activity.runOnUiThread(() -> activity.openPrayerShare(ready));
+        });
+    }
+
+    private void openPrayerShare(Intent send) {
+        sharingImage = false;
+        if (isFinishing() || isDestroyed()) return;
+        if (send == null) {
+            toast(getString(R.string.share_prayer_image_failed));
+            return;
+        }
+        try {
+            startActivity(Intent.createChooser(send, getString(R.string.share_prayer_image)));
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            toast(getString(R.string.share_prayer_image_failed));
+        }
     }
 
     private void updateCountdown(Instant now) {

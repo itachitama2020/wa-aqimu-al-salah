@@ -7,11 +7,13 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -29,6 +31,8 @@ final class DhikrLibrary {
     private static final String FAVORITES = "favoriteEntries";
     private static final Pattern ID = Pattern.compile("[a-z0-9_-]{1,80}");
     private static final Pattern PERSONAL_ID = Pattern.compile("personal-[a-f0-9-]{36}");
+    private static final Pattern TEXT_MARKS = Pattern.compile("[\\p{M}\\p{P}\\p{S}\\s\u0640]+");
+    private static final Map<Category, Set<String>> EXISTING_TEXT = existingText();
 
     enum Filter {
         ALL, PRAYER, DAILY, FAVORITES;
@@ -37,7 +41,7 @@ final class DhikrLibrary {
             return switch (this) {
                 case ALL, FAVORITES -> true;
                 case PRAYER -> category == Category.BEFORE_PRAYER || category == Category.AFTER_PRAYER
-                        || category == Category.AFTER_ADHAN;
+                        || category == Category.AFTER_ADHAN || category == Category.IN_PRAYER;
                 case DAILY -> category == Category.MORNING || category == Category.EVENING
                         || category == Category.BEDTIME;
             };
@@ -50,12 +54,14 @@ final class DhikrLibrary {
     }
 
     private final SharedPreferences preferences;
+    private final List<Entry> hisn;
     private final Map<String, Entry> personal = new LinkedHashMap<>();
     private final Set<String> favorites = new LinkedHashSet<>();
     private final Map<String, Integer> counts = new LinkedHashMap<>();
 
     DhikrLibrary(Context context) {
         preferences = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+        hisn = HisnAlMuslim.entries(context.getResources());
         readPersonal(preferences.getString(PERSONAL, "[]"), personal, false);
         readFavorites(preferences.getString(FAVORITES, "[]"), favorites, false);
     }
@@ -66,8 +72,37 @@ final class DhikrLibrary {
         List<Entry> result = new ArrayList<>();
         if (!filter.includes(category)) return result;
         for (Entry entry : DhikrCatalog.ENTRIES) addMatching(entry, filter, category, result);
+        for (Entry entry : hisn) {
+            if (entry.categories().contains(category)
+                    && (filter == Filter.FAVORITES || !EXISTING_TEXT.get(category).contains(textKey(entry)))) {
+                addMatching(entry, filter, category, result);
+            }
+        }
         for (Entry entry : personal.values()) addMatching(entry, filter, category, result);
         return result;
+    }
+
+    private static Map<Category, Set<String>> existingText() {
+        Map<Category, Set<String>> result = new java.util.EnumMap<>(Category.class);
+        for (Category category : Category.values()) result.put(category, new LinkedHashSet<>());
+        for (Entry entry : DhikrCatalog.ENTRIES) {
+            for (Category category : entry.categories()) result.get(category).add(textKey(entry));
+        }
+        return result;
+    }
+
+    private static String textKey(Entry entry) {
+        return entry.repeats() + ":" + searchKey(entry.arabic());
+    }
+
+    static String searchKey(String text) {
+        return TEXT_MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD))
+                .replaceAll("").toLowerCase(Locale.ROOT);
+    }
+
+    static boolean matchesSearch(Entry entry, String searchKey) {
+        return searchKey.isEmpty() || searchKey(entry.title()).contains(searchKey)
+                || searchKey(entry.englishTitle()).contains(searchKey) || searchKey(entry.arabic()).contains(searchKey);
     }
 
     private void addMatching(Entry entry, Filter filter, Category category, List<Entry> into) {
@@ -84,6 +119,9 @@ final class DhikrLibrary {
         Entry custom = personal.get(id);
         if (custom != null) return custom;
         for (Entry candidate : DhikrCatalog.ENTRIES) {
+            if (candidate.id().equals(id)) return candidate;
+        }
+        for (Entry candidate : hisn) {
             if (candidate.id().equals(id)) return candidate;
         }
         return null;

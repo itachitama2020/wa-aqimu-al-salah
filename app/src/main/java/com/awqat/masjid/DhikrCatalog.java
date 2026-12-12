@@ -16,7 +16,7 @@ import java.util.Set;
 
 /** Offline selection from Quran and hadith. IDs are stable across versions and reader languages. */
 final class DhikrCatalog {
-    enum Category { MORNING, EVENING, AFTER_PRAYER, BEFORE_PRAYER, AFTER_ADHAN, GENERAL, BEDTIME }
+    enum Category { MORNING, EVENING, AFTER_PRAYER, BEFORE_PRAYER, AFTER_ADHAN, GENERAL, BEDTIME, IN_PRAYER, TRAVEL, OCCASIONS }
 
     /** A repeat value of zero leaves the count open. Translations are written for the app. */
     record Entry(String id, String title, String englishTitle, String arabic, String pronunciation, String meaning,

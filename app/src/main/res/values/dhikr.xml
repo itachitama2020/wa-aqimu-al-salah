@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="dhikr_hisn_reference">مرجع حصن المسلم</string>
+    <string name="dhikr_open_hisn">فتح المصدر</string>
+    <string name="dhikr_search">ابحث في الأذكار</string>
+    <string name="dhikr_no_search_results">لا توجد أذكار تطابق البحث.</string>
+    <string name="dhikr_in_prayer">أذكار داخل الصلاة</string>
+    <string name="dhikr_travel">السفر والحج</string>
+    <string name="dhikr_occasions">أدعية الأحوال والمناسبات</string>
     <string name="dhikr_title">الأذكار والأدعية</string>
     <string name="dhikr_back">عودة</string>
     <string name="dhikr_all">كل الأذكار</string>
@@ -9,7 +16,7 @@
     <string name="dhikr_before_prayer">قبل الصلاة</string>
     <string name="dhikr_after_prayer">بعد الصلاة</string>
     <string name="dhikr_after_adhan">الأذان وما بعده</string>
-    <string name="dhikr_bedtime">قبل النوم</string>
+    <string name="dhikr_bedtime">النوم والاستيقاظ</string>
     <string name="dhikr_general">أذكار عامة</string>
     <string name="dhikr_add">إضافة ذكر</string>
     <string name="dhikr_reader_settings">إعدادات القراءة</string>
@@ -21,7 +28,7 @@
     <string name="dhikr_remove_favorite">إزالة من المفضلة</string>
     <string name="dhikr_personal">ذكر شخصي</string>
     <string name="dhikr_edit">تعديل</string>
-    <string name="dhikr_edit_copy">تعديل نسخة</string>
+    <string name="dhikr_edit_copy">تعديل كنسخة</string>
     <string name="dhikr_copy_note">يُحفظ التعديل في ذكر شخصي وتبقى صيغة الذكر الأصلي.</string>
     <string name="dhikr_save_copy">حفظ نسخة</string>
     <string name="dhikr_delete">حذف الذكر</string>

@@ -26,6 +26,35 @@ public final class DhikrLibraryTest {
         context = RuntimeEnvironment.getApplication();
     }
 
+    @Test public void completeHisnCollectionUsesStableIdsAndOriginalReaderFeatures() {
+        var corpus = HisnAlMuslim.entries(context.getResources());
+        assertEquals(302, corpus.size());
+        assertEquals(302, corpus.stream().map(DhikrCatalog.Entry::id).distinct().count());
+        assertEquals(133, corpus.stream().map(entry -> entry.id().split("-")[1]).distinct().count());
+        assertTrue(corpus.stream().allMatch(entry -> entry.title().length() <= DhikrLibrary.MAX_TITLE
+                && !entry.arabic().isBlank() && !entry.source().isBlank()));
+
+        DhikrLibrary reader = new DhikrLibrary(context);
+        var guidance = reader.entry("hisn-26-1");
+        assertTrue(reader.entries(Filter.PRAYER, Category.AFTER_PRAYER).contains(guidance));
+        assertTrue(DhikrLibrary.matchesSearch(guidance, DhikrLibrary.searchKey("الاستخارة")));
+        assertTrue(DhikrLibrary.matchesSearch(guidance, DhikrLibrary.searchKey("Guidance")));
+        assertFalse(DhikrLibrary.matchesSearch(guidance, DhikrLibrary.searchKey("زيارة القبور")));
+        assertTrue(reader.toggleFavorite(guidance));
+        assertTrue(new DhikrLibrary(context).entries(Filter.FAVORITES, Category.AFTER_PRAYER).contains(guidance));
+        var copy = reader.save(guidance, guidance.title(), "اللهم يسّر أمري", 2, guidance.categories());
+        assertTrue(reader.isPersonal(copy));
+        assertEquals(guidance, reader.entry("hisn-26-1"));
+
+        var morning = reader.entries(Filter.DAILY, Category.MORNING);
+        assertTrue(morning.contains(reader.entry("hisn-27-9")));
+        assertFalse(morning.contains(reader.entry("hisn-27-18")));
+        assertTrue(morning.contains(reader.entry("daily-praise")));
+        assertTrue(reader.entries(Filter.PRAYER, Category.IN_PRAYER).contains(reader.entry("hisn-17-1")));
+        assertEquals(1, reader.countNext(reader.entry("hisn-17-1"), Category.IN_PRAYER));
+        assertTrue(reader.entries(Filter.ALL, Category.TRAVEL).contains(reader.entry("hisn-119-1")));
+    }
+
     @Test public void personalCopyAndFavoritesSurviveBackupWithoutChangingTheOriginal() throws Exception {
         DhikrLibrary writer = new DhikrLibrary(context);
         var original = writer.entries(Filter.PRAYER, Category.AFTER_PRAYER).get(0);
