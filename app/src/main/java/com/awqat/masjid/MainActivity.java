@@ -886,6 +886,10 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     private void companion(String page) {
+        if ("dhikr".equals(page)) {
+            startActivity(new Intent(this, AdhkarActivity.class));
+            return;
+        }
         if ("moon".equals(page)) {
             startActivity(new Intent(this, MoonActivity.class));
             return;

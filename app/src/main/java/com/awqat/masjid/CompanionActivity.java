@@ -388,9 +388,11 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
 
     private void showDhikr() {
         heading(tr("التسبيح"));
-        TextView reader = button(tr("أذكار الصباح والمساء والنوم"), false);
-        reader.setOnClickListener(view -> startActivity(new Intent(this, AdhkarActivity.class)));
-        content.addView(reader, spaced(-1, -2, 12));
+        if (!getIntent().getBooleanExtra("fromAdhkar", false)) {
+            TextView reader = button(getString(R.string.dhikr_title), false);
+            reader.setOnClickListener(view -> startActivity(new Intent(this, AdhkarActivity.class)));
+            content.addView(reader, spaced(-1, -2, 12));
+        }
         LinearLayout panel = card(content, cardColor);
         TextView title = text(tr("أذكار بعد الصلاة"), 21, foreground, true);
         setHeading(title);

@@ -75,6 +75,10 @@
             android:exported="false" android:grantUriPermissions="false">
             <grant-uri-permission android:pathPrefix="/png/" />
         </provider>
+        <provider android:name=".DhikrShare" android:authorities="com.awqat.masjid.dhikr-shares"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/dhikr_share_paths" />
+        </provider>
         <receiver android:name=".AlertReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dhikr_lists_title">قوائمي</string>
+    <string name="dhikr_lists_back">رجوع إلى قوائمي</string>
+    <string name="dhikr_lists_empty">لا توجد قوائم شخصية بعد.</string>
+    <string name="dhikr_list_new">قائمة جديدة</string>
+    <string name="dhikr_list_name">اسم القائمة</string>
+    <string name="dhikr_list_name_required">أدخل اسم القائمة.</string>
+    <string name="dhikr_lists_full">بلغت الحد الأقصى للقوائم.</string>
+    <string name="dhikr_list_open">فتح القائمة</string>
+    <string name="dhikr_list_options">خيارات القائمة</string>
+    <string name="dhikr_list_share">مشاركة القائمة</string>
+    <string name="dhikr_list_rename">تغيير الاسم</string>
+    <string name="dhikr_list_pin">تثبيت القائمة</string>
+    <string name="dhikr_list_unpin">إلغاء تثبيت القائمة</string>
+    <string name="dhikr_list_delete">حذف القائمة</string>
+    <string name="dhikr_list_delete_confirm">هل تريد حذف قائمة «%1$s»؟ ستبقى أذكارها في المكتبة.</string>
+    <string name="dhikr_list_choose">اختيار قوائم الذكر</string>
+    <string name="dhikr_list_entries_full">تعذّر إضافة الذكر إلى هذه القائمة.</string>
+    <string name="dhikr_list_pinned_name">%1$s · مثبّتة</string>
+</resources>

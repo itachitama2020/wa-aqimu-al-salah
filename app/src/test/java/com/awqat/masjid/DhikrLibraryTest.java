@@ -5,6 +5,8 @@ import static org.junit.Assert.*;
 import android.content.Context;
 import android.os.Bundle;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -12,6 +14,8 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
+import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 
 import com.awqat.masjid.DhikrCatalog.Category;
@@ -111,5 +115,107 @@ public final class DhikrLibraryTest {
         assertFalse(DhikrLibrary.validPreference("favoriteEntries", "[\"one\",\"one\"]"));
         assertFalse(DhikrLibrary.validPreference("favoriteEntries", "[\"a/b\"]"));
         assertFalse(DhikrLibrary.validPreference("filter", "UNKNOWN"));
+    }
+
+    @Test public void personalReadingListsRetainPinOrderRenamesAndReferencesAcrossBackup() throws Exception {
+        DhikrLibrary writer = new DhikrLibrary(context);
+        var original = writer.entry("hisn-26-1");
+        var personal = writer.save(null, "My prayer", "اللهم اغفر لي", 3, Set.of(Category.AFTER_PRAYER));
+        var first = writer.saveReadingList(null, "  First list  ");
+        var second = writer.saveReadingList(null, "Second list");
+        var third = writer.saveReadingList(null, "Third list");
+        assertEquals("First list", first.name());
+        assertNull(writer.saveReadingList(null, " "));
+        assertFalse(writer.toggleReadingListEntry(first.id(), "unknown-entry"));
+        assertTrue(writer.toggleReadingListEntry(first.id(), original.id()));
+        assertTrue(writer.toggleReadingListEntry(first.id(), personal.id()));
+        assertTrue(writer.toggleReadingListEntry(second.id(), personal.id()));
+        assertTrue(writer.toggleReadingListPin(third.id()));
+        assertTrue(writer.toggleReadingListPin(second.id()));
+        assertEquals(List.of(second.id(), third.id(), first.id()),
+                writer.readingLists().stream().map(DhikrLists.ReadingList::id).toList());
+        var renamed = writer.saveReadingList(second.id(), "Renamed");
+        assertTrue(renamed.pinned());
+        assertEquals(List.of(personal.id()), renamed.entryIds());
+        assertEquals(List.of(original, personal), writer.entriesInReadingList(first.id()));
+
+        JSONObject saved = BackupData.capture(context).encode();
+        writer.preferences().edit().clear().apply();
+        BackupData.decode(saved).restore(context);
+        DhikrLibrary restored = new DhikrLibrary(context);
+        assertEquals("Renamed", restored.readingList(second.id()).name());
+        assertEquals(List.of(second.id(), third.id(), first.id()),
+                restored.readingLists().stream().map(DhikrLists.ReadingList::id).toList());
+        assertEquals(List.of(original, personal), restored.entriesInReadingList(first.id()));
+
+        restored.delete(personal);
+        DhikrLibrary afterDelete = new DhikrLibrary(context);
+        assertEquals(List.of(original), afterDelete.entriesInReadingList(first.id()));
+        assertTrue(afterDelete.readingList(second.id()).entryIds().isEmpty());
+        assertTrue(afterDelete.deleteReadingList(first.id()));
+        assertEquals(original, afterDelete.entry(original.id()));
+    }
+
+    @Test public void readingListBackupRejectsMalformedRecordsButLocalReadRetainsValidNeighbors() throws Exception {
+        String id = "list-01234567-89ab-cdef-0123-456789abcdef";
+        JSONObject valid = new JSONObject().put("id", id).put("name", "Daily")
+                .put("pinned", true).put("entries", new JSONArray(List.of("hisn-26-1")));
+        JSONObject bad = new JSONObject().put("id", "bad-id").put("name", "Wrong ID")
+                .put("pinned", false).put("entries", new JSONArray());
+        String record = new JSONArray().put(valid).put(bad).toString();
+        assertFalse(DhikrLibrary.validPreference(DhikrLists.PREFERENCE, record));
+        assertTrue(DhikrLibrary.validPreference(DhikrLists.PREFERENCE, new JSONArray().put(valid).toString()));
+
+        JSONObject backup = BackupData.capture(context).encode();
+        backup.getJSONObject(BackupData.READER).put(DhikrLists.PREFERENCE, record);
+        assertThrows(IOException.class, () -> BackupData.decode(backup));
+
+        var preferences = context.getSharedPreferences(DhikrLibrary.STORE, Context.MODE_PRIVATE);
+        preferences.edit().putString(DhikrLists.PREFERENCE, record).apply();
+        assertEquals(1, new DhikrLibrary(context).readingLists().size());
+        assertEquals("Daily", new DhikrLibrary(context).readingList(id).name());
+
+        valid.put("entries", new JSONArray(List.of("hisn-26-1", "hisn-26-1")));
+        assertFalse(DhikrLibrary.validPreference(DhikrLists.PREFERENCE, new JSONArray().put(valid).toString()));
+    }
+
+    @Test public void hidingDhikrSurvivesBackupWithoutLosingFavoritesOrListMembership() throws Exception {
+        DhikrLibrary library = new DhikrLibrary(context);
+        var original = library.entry("daily-praise");
+        assertNotNull(original);
+        assertTrue(original.categories().containsAll(Set.of(Category.MORNING, Category.EVENING)));
+        var personal = library.save(null, "My prayer", "اللهم اغفر لي", 3, Set.of(Category.AFTER_PRAYER));
+        var reading = library.saveReadingList(null, "My reading");
+        assertTrue(library.toggleFavorite(original));
+        assertTrue(library.toggleReadingListEntry(reading.id(), original.id()));
+        assertTrue(library.toggleReadingListEntry(reading.id(), personal.id()));
+        assertTrue(library.setHidden(original, true));
+        assertFalse(library.setHidden(original, true));
+        assertTrue(library.setHidden(personal, true));
+
+        var backup = BackupData.capture(context).encode();
+        library.preferences().edit().clear().apply();
+        BackupData.decode(backup).restore(context);
+        DhikrLibrary restored = new DhikrLibrary(context);
+        assertEquals(original, restored.entry(original.id()));
+        assertEquals(List.of(original, personal), restored.hiddenEntries());
+        assertTrue(restored.favorite(original));
+        assertFalse(restored.entries(Filter.ALL, Category.MORNING).contains(original));
+        assertFalse(restored.entries(Filter.DAILY, Category.EVENING).contains(original));
+        assertTrue(restored.entries(Filter.FAVORITES, Category.MORNING).contains(original));
+        assertFalse(restored.entries(Filter.PRAYER, Category.AFTER_PRAYER).contains(personal));
+        assertEquals(List.of(original.id(), personal.id()), restored.readingList(reading.id()).entryIds());
+        assertEquals(List.of(original, personal), restored.entriesInReadingList(reading.id()));
+
+        assertTrue(restored.setHidden(original, false));
+        assertTrue(restored.entries(Filter.DAILY, Category.MORNING).contains(original));
+        assertTrue(restored.entries(Filter.FAVORITES, Category.MORNING).contains(original));
+        assertEquals(List.of(original, personal), restored.entriesInReadingList(reading.id()));
+        restored.delete(personal);
+        DhikrLibrary afterDelete = new DhikrLibrary(context);
+        assertTrue(afterDelete.hiddenEntries().isEmpty());
+        assertEquals(List.of(original), afterDelete.entriesInReadingList(reading.id()));
+        assertFalse(DhikrLibrary.validPreference("hiddenEntries", "[\"invalid/id\"]"));
+        assertFalse(DhikrLibrary.validPreference("hiddenEntries", "[\"daily-praise\",\"daily-praise\"]"));
     }
 }

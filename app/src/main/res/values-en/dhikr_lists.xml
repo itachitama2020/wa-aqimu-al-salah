@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dhikr_lists_title">My lists</string>
+    <string name="dhikr_lists_back">Back to my lists</string>
+    <string name="dhikr_lists_empty">You have no personal lists yet.</string>
+    <string name="dhikr_list_new">New list</string>
+    <string name="dhikr_list_name">List name</string>
+    <string name="dhikr_list_name_required">Enter a list name.</string>
+    <string name="dhikr_lists_full">You have reached the maximum number of lists.</string>
+    <string name="dhikr_list_open">Open list</string>
+    <string name="dhikr_list_options">List options</string>
+    <string name="dhikr_list_share">Share list</string>
+    <string name="dhikr_list_rename">Rename list</string>
+    <string name="dhikr_list_pin">Pin list</string>
+    <string name="dhikr_list_unpin">Unpin list</string>
+    <string name="dhikr_list_delete">Delete list</string>
+    <string name="dhikr_list_delete_confirm">Delete the list “%1$s”? Its entries will remain in the library.</string>
+    <string name="dhikr_list_choose">Choose lists for this dhikr</string>
+    <string name="dhikr_list_entries_full">Could not add this dhikr to the list.</string>
+    <string name="dhikr_list_pinned_name">%1$s · Pinned</string>
+</resources>

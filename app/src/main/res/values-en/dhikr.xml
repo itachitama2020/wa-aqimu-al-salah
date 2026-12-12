@@ -1,5 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="dhikr_filter_all">All</string>
+    <string name="dhikr_filter_prayer">Prayer</string>
+    <string name="dhikr_filter_daily">Daily</string>
+    <string name="dhikr_clear_search">Clear search</string>
+    <string name="dhikr_action_favorite">Favorite</string>
+    <string name="dhikr_action_lists">Lists</string>
+    <string name="dhikr_remove_entry">Remove</string>
+    <string name="dhikr_remove_entry_from_list">Remove dhikr from this list</string>
+    <string name="dhikr_list_empty">This list is empty. To add a dhikr, tap Lists on its card.</string>
+    <string name="dhikr_share">Share</string>
+    <string name="dhikr_tasbih">Tasbih</string>
+    <string name="dhikr_hidden_title">Hidden dhikr</string>
+    <string name="dhikr_hidden_empty">You have no hidden dhikr.</string>
+    <string name="dhikr_hide">Hide dhikr</string>
+    <string name="dhikr_unhide">Unhide dhikr</string>
+    <string name="dhikr_hidden">Find it in My lists under Hidden dhikr.</string>
+    <string name="dhikr_no_visible_entries">There are no visible entries in this section.</string>
+    <string name="dhikr_restored">Dhikr returned to the library.</string>
+    <string name="dhikr_share_unavailable">Sharing is unavailable.</string>
     <string name="dhikr_hisn_reference">Hisn al-Muslim reference</string>
     <string name="dhikr_open_hisn">Open source</string>
     <string name="dhikr_search">Search remembrances</string>
@@ -8,6 +27,7 @@
     <string name="dhikr_travel">Travel and pilgrimage</string>
     <string name="dhikr_occasions">Supplications for special occasions</string>
     <string name="dhikr_title">Dhikr and supplications</string>
+    <string name="dhikr_toolbar_title">Dhikr</string>
     <string name="dhikr_back">Back</string>
     <string name="dhikr_all">All dhikr</string>
     <string name="dhikr_prayer">Prayer and adhan</string>

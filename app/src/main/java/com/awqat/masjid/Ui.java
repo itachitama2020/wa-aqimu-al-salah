@@ -454,6 +454,48 @@ final class Ui {
                     c.drawCircle(18, 5, 2.4f, paint);
                     c.drawCircle(18, 19, 2.4f, paint);
                     break;
+                case "back-ltr":
+                    path(c, 12, 5, 5, 12, 12, 19);
+                    path(c, 5, 12, 20, 12);
+                    break;
+                case "back-rtl":
+                    path(c, 12, 5, 19, 12, 12, 19);
+                    path(c, 4, 12, 19, 12);
+                    break;
+                case "search":
+                    c.drawCircle(10, 10, 5.5f, paint);
+                    path(c, 14, 14, 20, 20);
+                    break;
+                case "close":
+                    path(c, 6, 6, 18, 18);
+                    path(c, 18, 6, 6, 18);
+                    break;
+                case "add":
+                    path(c, 5, 12, 19, 12);
+                    path(c, 12, 5, 12, 19);
+                    break;
+                case "star":
+                case "star-filled":
+                    if (name.equals("star-filled")) paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                    path(c, 12, 3, 14.7f, 8.8f, 21, 9.6f, 16.4f, 14, 17.5f, 20.5f,
+                            12, 17.4f, 6.5f, 20.5f, 7.6f, 14, 3, 9.6f, 9.3f, 8.8f, 12, 3);
+                    paint.setStyle(Paint.Style.STROKE);
+                    break;
+                case "edit":
+                    path(c, 4, 20, 5.5f, 14, 15.5f, 4, 20, 8.5f, 10, 18.5f, 4, 20);
+                    path(c, 13.8f, 5.8f, 18.2f, 10.2f);
+                    break;
+                case "list":
+                    path(c, 4, 6, 20, 6);
+                    path(c, 4, 12, 20, 12);
+                    path(c, 4, 18, 16, 18);
+                    break;
+                case "eye":
+                case "eye-off":
+                    c.drawOval(3, 6, 21, 18, paint);
+                    c.drawCircle(12, 12, 2.75f, paint);
+                    if (name.equals("eye-off")) path(c, 4, 3, 20, 21);
+                    break;
                 case "bell":
                     path(c, 4, 17, 6, 14, 6, 9, 8, 5, 12, 4, 16, 5, 18, 9, 18, 14, 20, 17, 4, 17);
                     c.drawArc(9, 16, 15, 22, 20, 140, false, paint);
