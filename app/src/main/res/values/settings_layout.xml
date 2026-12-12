@@ -45,5 +45,5 @@
     <string name="settings_group_backup_mode">طريقة الحفظ</string>
     <string name="settings_group_backup_actions">حساب Google Drive</string>
     <string name="settings_other_notifications">عرض إشعارات أخرى</string>
-    <string name="settings_other_notifications_scope">يتحكم بإشعارات التنبيه المبكر والإقامة والتذكيرات والتحديث، وبأصوات إشعاراتها.</string>
+    <string name="settings_other_notifications_scope">يتحكم بإشعارات التنبيه المبكر والإقامة والتذكيرات، وبأصوات إشعاراتها.</string>
 </resources>

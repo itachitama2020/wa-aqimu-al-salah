@@ -18,6 +18,7 @@ public final class AutoUpdateJob extends JobService {
     private static final long INTERVAL_MS = TimeUnit.DAYS.toMillis(1);
     private static final long FLEX_MS = TimeUnit.HOURS.toMillis(2);
     private static final String ENABLED = "enabled";
+    private static final String RELEASE_ALERTS = "release_alerts";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private JobParameters active;
@@ -28,7 +29,25 @@ public final class AutoUpdateJob extends JobService {
 
     static boolean setEnabled(Context context, boolean enabled) {
         preferences(context).edit().putBoolean(ENABLED, enabled).apply();
-        if (enabled) return ensureScheduled(context);
+        return reconcile(context);
+    }
+
+    static boolean alertsEnabled(Context context) {
+        return preferences(context).getBoolean(RELEASE_ALERTS, false);
+    }
+
+    static boolean setAlertsEnabled(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean(RELEASE_ALERTS, enabled).apply();
+        if (!enabled) AppUpdateNotice.clearAvailability(context);
+        return reconcile(context);
+    }
+
+    static boolean checksEnabled(Context context) {
+        return enabled(context) || alertsEnabled(context);
+    }
+
+    private static boolean reconcile(Context context) {
+        if (checksEnabled(context)) return ensureScheduled(context);
 
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler != null) scheduler.cancel(JOB_ID);
@@ -36,7 +55,7 @@ public final class AutoUpdateJob extends JobService {
     }
 
     static boolean ensureScheduled(Context context) {
-        if (!enabled(context)) return false;
+        if (!checksEnabled(context)) return false;
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler == null) return false;
         JobInfo pending = scheduler.getPendingJob(JOB_ID);
@@ -50,7 +69,7 @@ public final class AutoUpdateJob extends JobService {
         try {
             return scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS;
         } catch (SecurityException | IllegalStateException unavailable) {
-            Log.w("AutoUpdateJob", "Cannot schedule automatic update checks", unavailable);
+            Log.w("AutoUpdateJob", "Cannot schedule update checks", unavailable);
             return false;
         }
     }
@@ -60,7 +79,7 @@ public final class AutoUpdateJob extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters parameters) {
-        if (parameters.getJobId() != JOB_ID || !enabled(this) || active != null) return false;
+        if (parameters.getJobId() != JOB_ID || !checksEnabled(this) || active != null) return false;
 
         active = parameters;
         boolean started = AppUpdateInstall.get(this).checkAutomatically(() -> main.post(() -> {

@@ -166,6 +166,13 @@ final class ReleaseActions {
 
     void pauseInstall() { install.stopObserving(installObserver); }
 
+    void setReleaseAlerts(boolean enabled) {
+        if (!AutoUpdateJob.setAlertsEnabled(activity, enabled)) {
+            activity.toast(activity.getString(R.string.update_auto_schedule_failed));
+        }
+        if (enabled && !activity.notificationsAllowed()) activity.requestNotifications();
+    }
+
     void setAutomatic(boolean enabled) {
         if (!AutoUpdateJob.setEnabled(activity, enabled)) {
             activity.toast(activity.getString(R.string.update_auto_schedule_failed));

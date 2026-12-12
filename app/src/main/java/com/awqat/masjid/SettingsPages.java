@@ -895,18 +895,19 @@ final class SettingsPages {
         ui.gap(page, 10);
         if (prayer == Prayer.DHUHR) quietHeading(page, activity.getString(R.string.prayer_dhuhr_heading));
         renderPrayerQuiet(ui.card(page), prayer, false, edit, inlineTiming, changed, refreshOptions);
-        if (prayer == Prayer.DHUHR) {
-            quietHeading(page, activity.getString(R.string.prayer_friday_heading));
-            LinearLayout friday = ui.card(page);
-            renderPrayerQuiet(friday, prayer, true, edit, inlineTiming, changed, refreshOptions);
-            fridayTimeOptions(friday, edit, changed, refreshOptions);
-        }
         ui.gap(page, 8);
         renderPrayerAdhan(ui.card(page), prayer, edit, alerts, inlineTiming, changed, refreshOptions);
         ui.gap(page, 8);
         LinearLayout reminders = ui.card(page);
         renderPrayerCue(reminders, prayer, true, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
         renderPrayerCue(reminders, prayer, false, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
+        if (prayer == Prayer.DHUHR) {
+            ui.gap(page, 8);
+            quietHeading(page, activity.getString(R.string.prayer_friday_heading));
+            LinearLayout friday = ui.card(page);
+            renderPrayerQuiet(friday, prayer, true, edit, inlineTiming, changed, refreshOptions);
+            fridayTimeOptions(friday, edit, changed, refreshOptions);
+        }
         refreshOptions.forEach(Runnable::run);
     }
 
@@ -2155,6 +2156,11 @@ final class SettingsPages {
         LinearLayout.LayoutParams updateSize = new LinearLayout.LayoutParams(MATCH, WRAP);
         updateSize.setMargins(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(6));
         updates.addView(ui.updateButton(activity.getString(R.string.update_check), this::checkForUpdates), updateSize);
+        addToggle(updates, activity.getString(R.string.update_release_toggle), AutoUpdateJob.alertsEnabled(activity),
+                releaseActions::setReleaseAlerts);
+        TextView releaseDetail = ui.text(activity.getString(R.string.update_release_detail), 12, SUB, false);
+        ui.pad(releaseDetail, 13, 0, 10);
+        updates.addView(releaseDetail);
         addToggle(updates, activity.getString(R.string.update_auto_toggle), AutoUpdateJob.enabled(activity),
                 releaseActions::setAutomatic);
         TextView updateDetail = ui.text(activity.getString(R.string.update_auto_detail), 12, SUB, false);

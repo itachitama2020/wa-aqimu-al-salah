@@ -157,8 +157,12 @@
     <string name="update_install_canceled">أُلغي تثبيت التحديث.</string>
     <string name="update_install_done">اكتمل تحديث التطبيق.</string>
     <string name="update_auto_toggle">التحديث التلقائي</string>
+    <string name="update_release_toggle">التنبيه عند توفر تحديث</string>
+    <string name="update_release_detail">يفحص التطبيق التحديثات مرة يوميًا تقريبًا ويرسل تنبيهًا لكل إصدار جديد.</string>
+    <string name="update_release_title">يتوفر تحديث للتطبيق</string>
+    <string name="update_release_notice">الإصدار %1$s متاح. اضغط لعرض التحديث.</string>
     <string name="update_auto_detail">يفحص GitHub مرة يوميًا تقريبًا ويثبّت الإصدار الجديد إذا سمح Android.</string>
-    <string name="update_auto_schedule_failed">تعذّرت جدولة التحديث التلقائي. حاول عند فتح التطبيق مجددًا.</string>
+    <string name="update_auto_schedule_failed">تعذّرت جدولة التحقق من التحديثات. حاول عند فتح التطبيق مجددًا.</string>
     <string name="update_auto_permission">يتوفر تحديث. افتح التطبيق للسماح له بالتثبيت.</string>
     <string name="update_auto_confirmation">يتوفر تحديث. افتح التطبيق لتأكيد التثبيت.</string>
     <string name="update_auto_later">لاحقًا</string>

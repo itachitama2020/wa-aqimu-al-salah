@@ -769,6 +769,41 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void releaseAlertsAndAutomaticUpdatesKeepIndependentSwitches() {
+        var application = RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        Shadows.shadowOf(application.getPackageManager()).setCanRequestPackageInstalls(true);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            String alertLabel = activity.getString(R.string.update_release_toggle);
+            String autoLabel = activity.getString(R.string.update_auto_toggle);
+            activity.openTab(3);
+            tapText(activity, activity.getString(R.string.about_app));
+            View root = content(activity);
+            Switch alerts = (Switch) findText(root, alertLabel);
+            Switch automatic = (Switch) findText(root, autoLabel);
+            assertFalse(alerts.isChecked());
+            assertFalse(automatic.isChecked());
+
+            alerts.performClick();
+            assertTrue(AutoUpdateJob.alertsEnabled(activity));
+            assertFalse(AutoUpdateJob.enabled(activity));
+            assertSame(automatic, findText(content(activity), autoLabel));
+            assertFalse(automatic.isChecked());
+
+            automatic.performClick();
+            alerts.performClick();
+            assertFalse(AutoUpdateJob.alertsEnabled(activity));
+            assertTrue(AutoUpdateJob.enabled(activity));
+            assertSame(root, content(activity));
+
+            tapSelectedSettingsTab(activity);
+            tapText(activity, activity.getString(R.string.about_app));
+            assertFalse(((Switch) findText(content(activity), alertLabel)).isChecked());
+            assertTrue(((Switch) findText(content(activity), autoLabel)).isChecked());
+        }
+    }
+
     @Test public void backupShowsTheMainActionsAndSystemSettingsWithoutNestedPages() {
         RuntimeEnvironment.getApplication().getSharedPreferences("drive_backup", Context.MODE_PRIVATE)
                 .edit().clear().apply();
@@ -1291,7 +1326,7 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void fridayUsesIndependentQuietControlsBelowDhuhr() {
+    @Test public void fridayUsesIndependentQuietControlsBelowIqama() {
         LocalDate friday = LocalDate.of(2026, 12, 11);
         assertEquals("صلاة الجمعة", DHUHR.label(friday));
         assertEquals("الظهر", DHUHR.label(friday.plusDays(1)));
@@ -1301,7 +1336,7 @@ public class PrayerSettingsTest {
             activity.openTab(3);
             tapText(activity, "إعدادات الصلوات");
             tapText(activity, DHUHR.label(activity.today()));
-            assertNotNull(findText(content(activity), "يوم الجمعة"));
+            assertFridayBelowIqama(activity);
             View mode = findView(content(activity), v -> v.isClickable() && v.getContentDescription() != null
                     && v.getContentDescription().toString().startsWith("صلاة الجمعة ·"));
             assertNotNull(mode);
@@ -1322,7 +1357,26 @@ public class PrayerSettingsTest {
             assertTrue(mode.performClick());
             assertFalse(duration.field().isEnabled());
             assertEquals(AppSettings.MuteMode.OFF, activity.settings.fridayQuietMode());
+
+            tapText(activity, activity.getString(R.string.settings_save));
+            activity.openTab(0);
+            tapText(activity, DHUHR.label(activity.today()));
+            assertFridayBelowIqama(activity);
         }
+    }
+
+    private static void assertFridayBelowIqama(MainActivity activity) {
+        View root = content(activity);
+        View iqama = findText(root, activity.getString(R.string.iqama_setting_title));
+        View friday = findText(root, activity.getString(R.string.prayer_friday_heading));
+        assertNotNull(iqama);
+        assertNotNull(friday);
+        layoutAt(root, 360, 800);
+        int[] iqamaPosition = new int[2];
+        int[] fridayPosition = new int[2];
+        iqama.getLocationInWindow(iqamaPosition);
+        friday.getLocationInWindow(fridayPosition);
+        assertTrue(fridayPosition[1] >= iqamaPosition[1] + iqama.getHeight());
     }
 
     @Test public void quietAccessOpensWhenTarawihIsEnabledAndStaysClosedOtherwise() {

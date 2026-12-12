@@ -93,13 +93,16 @@ final class AppUpdateInstall {
     }
 
     boolean checkAutomatically(Runnable completed) {
-        if (!AutoUpdateJob.enabled(app)) return false;
+        String repository = app.getString(R.string.github_repository);
+        if (!GitHubReleases.isValidRepository(repository)) return false;
+        return checkAutomatically(new GitHubReleases(repository), completed);
+    }
+
+    boolean checkAutomatically(GitHubReleases github, Runnable completed) {
+        if (!AutoUpdateJob.checksEnabled(app)) return false;
         if (state == State.PERMISSION && automaticPermission && hidden) dismiss();
         recover();
         if (state != State.IDLE) return false;
-        String repository = app.getString(R.string.github_repository);
-        if (!GitHubReleases.isValidRepository(repository)) return false;
-        GitHubReleases github = new GitHubReleases(repository);
         AutomaticCheck run = new AutomaticCheck(completed);
         automaticCheck = run;
         hide();
@@ -107,7 +110,7 @@ final class AppUpdateInstall {
         worker.execute(() -> {
             GitHubReleases.Release newest = null;
             try {
-                if (automaticAllowed(run)) {
+                if (!run.stopped && AutoUpdateJob.checksEnabled(app)) {
                     String version = packages.getPackageInfo(app.getPackageName(), 0).versionName;
                     newest = github.latestReleaseAfter(version);
                 }
@@ -116,6 +119,7 @@ final class AppUpdateInstall {
             }
             GitHubReleases.Release found = newest;
             main.post(() -> {
+                if (found != null && !run.stopped) AppUpdateNotice.showAvailability(app, found.version());
                 if (found == null || !automaticAllowed(run)) {
                     finishAutomatic(run, State.IDLE);
                     return;
@@ -134,7 +138,7 @@ final class AppUpdateInstall {
     }
 
     void disableAutomatic() {
-        cancelAutomaticCheck();
+        if (state != State.CHECKING || !AutoUpdateJob.alertsEnabled(app)) cancelAutomaticCheck();
         if (state == State.PERMISSION && automaticPermission) dismiss();
         if (state == State.CONFIRM && preferences.getBoolean("automatic", false)) {
             int sessionId = trackedSession();

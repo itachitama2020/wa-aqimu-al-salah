@@ -8,6 +8,8 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
+import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
@@ -21,8 +23,11 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import java.io.File;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 
 @RunWith(RobolectricTestRunner.class)
@@ -36,6 +41,10 @@ public class AppUpdateInstallTest {
 
     @Before public void setup() throws Exception {
         app = RuntimeEnvironment.getApplication();
+        var packages = shadowOf(app.getPackageManager());
+        var installed = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+        installed.versionName = "1.0.44";
+        packages.installPackage(installed);
         AutoUpdateJob.setEnabled(app, false);
         app.getSharedPreferences("app_update_install", Context.MODE_PRIVATE).edit().clear().commit();
         shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(false);
@@ -173,6 +182,80 @@ public class AppUpdateInstallTest {
         assertFalse(preferences.contains("session"));
         assertEquals(AppUpdateInstall.State.IDLE, install.state());
         assertNull(install.takeConfirmation());
+    }
+
+    @Test public void alertsOnlyLookupPostsOncePerVersionAndNeverStartsInstallation() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        var manager = app.getSystemService(NotificationManager.class);
+        assertFalse(PrayerNotifications.extraNoticesEnabled(app));
+        assertTrue(AutoUpdateJob.setAlertsEnabled(app, true));
+        var github = availableVersion("9.0.0");
+        runScheduledCheck(github);
+        assertEquals(AppUpdateInstall.State.IDLE, install.state());
+        assertTrue(jobs.isEmpty());
+        assertEquals(1, manager.getActiveNotifications().length);
+        var notice = manager.getActiveNotifications()[0].getNotification();
+        assertEquals(L10n.localized(app).getString(R.string.update_release_title),
+                notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        assertEquals(AppUpdateNotice.ACTION_OPEN, shadowOf(notice.contentIntent).getSavedIntent().getAction());
+        AlertScheduler.clearExtraNotices(app);
+        assertEquals(1, manager.getActiveNotifications().length);
+
+        manager.cancelAll();
+        runScheduledCheck(github);
+        assertEquals(0, manager.getActiveNotifications().length);
+        runScheduledCheck(availableVersion("9.0.1"));
+        assertEquals(1, manager.getActiveNotifications().length);
+        AutoUpdateJob.setAlertsEnabled(app, false);
+        assertEquals(0, manager.getActiveNotifications().length);
+    }
+
+    @Test public void turningOffAutoDuringLookupStillAllowsAnAlertAfterPermissionIsGranted() {
+        var manager = app.getSystemService(NotificationManager.class);
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        assertTrue(AutoUpdateJob.setEnabled(app, true));
+        assertTrue(AutoUpdateJob.setAlertsEnabled(app, true));
+        var github = availableVersion("9.0.0");
+        assertTrue(install.checkAutomatically(github, () -> {}));
+        AutoUpdateJob.setEnabled(app, false);
+        install.disableAutomatic();
+        jobs.remove().run();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(AppUpdateInstall.State.IDLE, install.state());
+        assertEquals(0, manager.getActiveNotifications().length);
+
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        assertTrue(AutoUpdateJob.setEnabled(app, true));
+        assertTrue(install.checkAutomatically(github, () -> {}));
+        AutoUpdateJob.setEnabled(app, false);
+        install.disableAutomatic();
+        jobs.remove().run();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(AppUpdateInstall.State.IDLE, install.state());
+        assertEquals(1, manager.getActiveNotifications().length);
+    }
+
+    private void runScheduledCheck(GitHubReleases github) {
+        assertTrue(install.checkAutomatically(github, () -> {}));
+        jobs.remove().run();
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static GitHubReleases availableVersion(String version) {
+        String metadata = """
+                {"draft":false,"prerelease":false,"tag_name":"v%1$s","assets":[
+                  {"name":"%2$s","state":"uploaded","size":100,
+                   "browser_download_url":"https://github.com/owner/project/releases/download/v%1$s/%2$s"}]}
+                """.formatted(version, GitHubReleases.APK_ASSET);
+        return new GitHubReleases("owner/project", url -> new HttpURLConnection(url) {
+            @Override public void disconnect() {}
+            @Override public boolean usingProxy() { return false; }
+            @Override public void connect() {}
+            @Override public int getResponseCode() { return HTTP_OK; }
+            @Override public InputStream getInputStream() {
+                return new ByteArrayInputStream(metadata.getBytes(StandardCharsets.UTF_8));
+            }
+        });
     }
 
     private Intent result(int sessionId, int status) {

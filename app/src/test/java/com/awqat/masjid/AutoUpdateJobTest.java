@@ -97,4 +97,24 @@ public class AutoUpdateJobTest {
         assertFalse(AutoUpdateJob.ensureScheduled(context));
         assertNull(scheduler.getPendingJob(id));
     }
+
+    @Test public void eitherOptionKeepsTheSameDailyJobScheduled() {
+        assertTrue(AutoUpdateJob.setAlertsEnabled(context, true));
+        assertTrue(AutoUpdateJob.alertsEnabled(context));
+        assertFalse(AutoUpdateJob.enabled(context));
+        int id = scheduler.getAllPendingJobs().get(0).getId();
+
+        assertTrue(AutoUpdateJob.setEnabled(context, true));
+        assertTrue(AutoUpdateJob.setEnabled(context, false));
+        assertNotNull(scheduler.getPendingJob(id));
+        assertEquals(1, scheduler.getAllPendingJobs().size());
+
+        assertTrue(AutoUpdateJob.setEnabled(context, true));
+        assertTrue(AutoUpdateJob.setAlertsEnabled(context, false));
+        assertFalse(AutoUpdateJob.alertsEnabled(context));
+        assertNotNull(scheduler.getPendingJob(id));
+
+        assertTrue(AutoUpdateJob.setEnabled(context, false));
+        assertNull(scheduler.getPendingJob(id));
+    }
 }

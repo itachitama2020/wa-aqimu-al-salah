@@ -155,8 +155,12 @@
     <string name="update_install_canceled">Update installation was canceled.</string>
     <string name="update_install_done">The app update is complete.</string>
     <string name="update_auto_toggle">Automatic updates</string>
+    <string name="update_release_toggle">Notify when an update is available</string>
+    <string name="update_release_detail">Checks for updates about once a day and alerts you to each new version.</string>
+    <string name="update_release_title">App update available</string>
+    <string name="update_release_notice">Version %1$s is available. Tap to view the update.</string>
     <string name="update_auto_detail">Checks GitHub about once a day and installs new versions if Android allows it.</string>
-    <string name="update_auto_schedule_failed">Could not schedule automatic updates. Try again when you reopen the app.</string>
+    <string name="update_auto_schedule_failed">Could not schedule update checks. Try again when you reopen the app.</string>
     <string name="update_auto_permission">An update is available. Open the app to allow installation.</string>
     <string name="update_auto_confirmation">An update is available. Open the app to confirm installation.</string>
     <string name="update_auto_later">Not now</string>

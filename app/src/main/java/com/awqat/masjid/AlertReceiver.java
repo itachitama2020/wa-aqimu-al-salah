@@ -27,6 +27,7 @@ public final class AlertReceiver extends BroadcastReceiver {
             AlertScheduler.retrySchedule(context);
         } else {
             if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+                AppUpdateNotice.clearAvailability(context);
                 AutoUpdateJob.ensureScheduled(context);
             }
             if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
