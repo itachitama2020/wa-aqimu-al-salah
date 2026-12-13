@@ -136,6 +136,9 @@
     <string name="update_verifying">Download complete, verifying…</string>
     <string name="update_amount">%1$s of %2$s MB</string>
     <string name="update_install_working">Android is installing the update. It may ask you to confirm.</string>
+    <string name="tarawih_heading">Tarawih</string>
+    <string name="tarawih_silent">Automatic silence</string>
+    <string name="update_background">Continue in background</string>
     <string name="update_hide">Hide</string>
     <string name="update_install_invalid">Could not verify the update’s identity or signature. Installation stopped.</string>
     <string name="update_download_failed">Could not download the update. Check your connection and available storage, then try again.</string>

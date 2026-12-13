@@ -488,17 +488,6 @@ final class SettingsPages {
         quietSoundOption(quiet, false);
         navigation(quiet, tr("صامت الصلوات اليومية"), activity.getString(R.string.settings_quiet_prayers_summary),
             this::openPrayerDirectoryFromNotifications);
-        ui.gap(page, 8);
-        LinearLayout tarawih = ui.card(page);
-        quietToggle(tarawih, tr("التراويح في رمضان"), settings.quietTarawih, !locked, true, flag -> settings.quietTarawih = flag);
-        relativeNumberSetting(tarawih, R.string.timing_tarawih_start, settings.tarawihStartOffset(),
-                AppSettings.MAX_ALERT_OFFSET, !locked && settings.quietTarawih, R.string.relative_before_isha,
-                R.string.relative_at_isha, R.string.relative_after_isha, value -> settings.tarawihDelayMinutes = value);
-        relativeNumberSetting(tarawih, R.string.timing_tarawih_quiet_start, -settings.tarawihQuietLead(),
-                AppSettings.MAX_QUIET_OFFSET, !locked && settings.quietTarawih, R.string.relative_before_tarawih,
-                R.string.relative_at_tarawih, R.string.relative_after_tarawih, value -> settings.setTarawihQuietLead(-value));
-        durationSetting(tarawih, R.string.compact_tarawih_duration, settings.tarawihQuietDuration(),
-                !locked && settings.quietTarawih, settings::setTarawihQuietDuration);
     }
 
     private void quietSoundOption(LinearLayout parent, boolean starting) {
@@ -543,20 +532,6 @@ final class SettingsPages {
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
         dialog.show();
-    }
-
-    private void quietToggle(LinearLayout card, String label, boolean state, boolean edit,
-                             boolean enablesQuiet, Consumer<Boolean> set) {
-        Switch control = settingsSwitch(label, state);
-        control.setEnabled(edit);
-        control.setAlpha(edit ? 1f : .40f);
-        if (edit) control.setOnCheckedChangeListener((view, value) -> {
-            if (settings.prayersLocked()) return;
-            set.accept(value);
-            activity.changed();
-            if (enablesQuiet && value) requestQuietAccess();
-        });
-        addRow(card, control);
     }
 
     void openNotificationSettings(Runnable afterOpen) {
@@ -943,8 +918,52 @@ final class SettingsPages {
             LinearLayout friday = ui.card(page);
             renderPrayerQuiet(friday, prayer, true, edit, inlineTiming, changed, refreshOptions);
             fridayTimeOptions(friday, edit, changed, refreshOptions);
+        } else if (prayer == Prayer.ISHA && settings.isTarawihNight(date)) {
+            ui.gap(page, 8);
+            TextView title = ui.text(activity.getString(R.string.tarawih_heading), 16, INK, true);
+            title.setGravity(Gravity.CENTER);
+            ui.pad(title, 3, 5, 4);
+            if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+            page.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            renderTarawih(ui.card(page), edit, inlineTiming, changed, refreshOptions);
         }
         refreshOptions.forEach(Runnable::run);
+    }
+
+    private void renderTarawih(LinearLayout card, boolean edit, boolean inline, Runnable changed,
+                               List<Runnable> refresh) {
+        Switch enabled = settingsSwitch(activity.getString(R.string.tarawih_silent), settings.quietTarawih);
+        enabled.setEnabled(edit);
+        enabled.setAlpha(edit ? 1f : .4f);
+        if (edit) enabled.setOnCheckedChangeListener((view, on) -> {
+            if (settings.prayersLocked()) return;
+            settings.quietTarawih = on;
+            changed.run();
+            if (on) requestQuietAccess();
+        });
+        addRow(card, enabled);
+        String start = activity.getString(R.string.timing_tarawih_start);
+        String quiet = activity.getString(R.string.timing_tarawih_quiet_start);
+        String duration = activity.getString(R.string.compact_tarawih_duration);
+        NumberControl time = prayerValue(Prayer.ISHA, "tarawihStart", start, -settings.tarawihStartOffset(),
+                -AppSettings.MAX_ALERT_OFFSET, AppSettings.MAX_ALERT_OFFSET, true, edit, inline,
+                lead -> settings.tarawihDelayMinutes = -lead);
+        NumberControl lead = prayerValue(Prayer.ISHA, "tarawihLead", quiet, settings.tarawihQuietLead(),
+                -AppSettings.MAX_QUIET_OFFSET, AppSettings.MAX_QUIET_OFFSET, true, edit, inline,
+                settings::setTarawihQuietLead);
+        NumberControl length = prayerValue(Prayer.ISHA, "tarawihDuration", duration, settings.tarawihQuietDuration(),
+                0, AppSettings.MAX_QUIET_DURATION, false, edit, inline, settings::setTarawihQuietDuration);
+        addRow(card, time.withRelativeLabel(ui, start, R.string.relative_after_isha, R.string.relative_at_isha,
+                R.string.relative_before_isha));
+        addRow(card, lead.withRelativeLabel(ui, quiet, R.string.relative_after_tarawih, R.string.relative_at_tarawih,
+                R.string.relative_before_tarawih));
+        addRow(card, length.withLabel(ui, duration));
+        refresh.add(() -> {
+            boolean active = edit && settings.quietTarawih;
+            time.setInputEnabled(active);
+            lead.setInputEnabled(active);
+            length.setInputEnabled(active);
+        });
     }
 
     private void prayerPageHeading(LinearLayout page, String title, String backLabel, Runnable back, View action) {
@@ -2057,12 +2076,6 @@ final class SettingsPages {
     private void numberSetting(LinearLayout card, String label, int value, int low, int high, boolean enabled,
                                IntConsumer save) {
         numberSetting(card, "setting:" + label, label, value, low, high, enabled, 0, 0, 0, save);
-    }
-
-    private void durationSetting(LinearLayout card, int title, int value, boolean enabled, IntConsumer save) {
-        String key = "setting:" + activity.getResources().getResourceEntryName(title);
-        numberSetting(card, key, activity.getString(title), value, 0, AppSettings.MAX_QUIET_DURATION,
-                enabled, 0, 0, 0, save);
     }
 
     private void relativeNumberSetting(LinearLayout card, int title, int value, int limit, boolean enabled,

@@ -8,6 +8,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -32,11 +34,71 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public final class DriveBackupTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
+
+    @Test public void systemBackupPreparesOfflineAfterChangesWithoutAnActivity() throws Exception {
+        Context app = RuntimeEnvironment.getApplication();
+        var clock = new AtomicLong(10_000);
+        var backups = new DriveBackups(app, Runnable::run, null, DriveAppData::new, clock::get);
+        var scheduler = app.getSystemService(JobScheduler.class);
+        var prefs = app.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        prefs.edit().putString("city", "Baghdad").commit();
+        idle();
+        JobInfo first = scheduler.getPendingJob(DriveBackupJobService.JOB_ID);
+        assertNotNull(first);
+        assertTrue(first.isPersisted());
+        assertEquals(JobInfo.NETWORK_TYPE_NONE, first.getNetworkType());
+        assertEquals(DriveBackupJobService.INTERVAL_MS, first.getMinLatencyMillis());
+        clock.addAndGet(DriveBackupJobService.INTERVAL_MS - 1);
+        prefs.edit().putString("city", "Basra").commit();
+        idle();
+        assertFalse(backups.startAutomaticSave(() -> {}));
+        assertFalse(SystemSnapshot.available(app));
+        // The service may be the only component running after Android restarts the process.
+        var restarted = new DriveBackups(app, Runnable::run, null, DriveAppData::new, clock::get);
+        clock.incrementAndGet();
+        AtomicInteger completions = new AtomicInteger();
+        assertTrue(restarted.startAutomaticSave(completions::incrementAndGet));
+        assertFalse(restarted.startAutomaticSave(completions::incrementAndGet));
+        idle();
+        assertEquals(1, completions.get());
+        assertFalse(restarted.dirty());
+        assertEquals("Basra", SystemSnapshot.read(app).data.values.get(AppSettings.STORE).get("city"));
+        assertNull(scheduler.getPendingJob(DriveBackupJobService.JOB_ID));
+        clock.addAndGet(DriveBackupJobService.INTERVAL_MS);
+        assertFalse(restarted.startAutomaticSave(completions::incrementAndGet));
+    }
+
+    @Test public void manualModeCancelsPendingOfflineWorkAndKeepsTheFrozenSnapshot() throws Exception {
+        Context app = RuntimeEnvironment.getApplication();
+        var clock = new AtomicLong(10_000);
+        var backups = new DriveBackups(app, Runnable::run, null, DriveAppData::new, clock::get);
+        var prefs = app.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        var scheduler = app.getSystemService(JobScheduler.class);
+        prefs.edit().putString("city", "Baghdad").commit();
+        idle();
+        backups.saveSnapshot();
+        idle();
+        assertNull(scheduler.getPendingJob(DriveBackupJobService.JOB_ID));
+        prefs.edit().putString("city", "Basra").commit();
+        idle();
+        assertNotNull(scheduler.getPendingJob(DriveBackupJobService.JOB_ID));
+        backups.setAutomatic(false);
+        assertNull(scheduler.getPendingJob(DriveBackupJobService.JOB_ID));
+        clock.addAndGet(DriveBackupJobService.INTERVAL_MS);
+        assertFalse(backups.startAutomaticSave(() -> {}));
+        assertEquals("Baghdad", SystemSnapshot.read(app).data.values.get(AppSettings.STORE).get("city"));
+        backups.setAutomatic(true);
+        assertTrue(backups.startAutomaticSave(() -> {}));
+        idle();
+        assertEquals("Basra", SystemSnapshot.read(app).data.values.get(AppSettings.STORE).get("city"));
+    }
 
     @Test public void roundTripPreservesSettingsAndRemindersWithoutLocalRecordings() throws Exception {
         Context context = RuntimeEnvironment.getApplication();

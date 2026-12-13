@@ -43,9 +43,6 @@ final class DriveBackups {
     private final SharedPreferences state;
     private final File profilePhotoCache;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable requestAfterChanges = () -> {
-        if (automatic() && !linked()) requestSystemBackup();
-    };
     private final Executor worker;
     private final DriveAuthorization authorization;
     private final Function<String, DriveCloudStorage> cloudStorage;
@@ -279,8 +276,9 @@ final class DriveBackups {
     }
 
     boolean automaticSavePending() {
-        return automatic() && dirty() && candidate == null && !conflict() && !accessNeeded()
-                && !automaticPaused() && (cloudLinked() ? cloudAvailable() : legacyLinked());
+        if (!automatic() || !dirty() || candidate != null || automaticPaused()) return false;
+        // Preparing Android's recovery archive works offline and requires no Drive authorization.
+        return !linked() || (!conflict() && !accessNeeded() && (!cloudLinked() || cloudAvailable()));
     }
 
     void retryAutomaticSave() {
@@ -298,7 +296,8 @@ final class DriveBackups {
         retryAutomatic = false;
         automaticGeneration = generation;
         if (cloudLinked()) cloud(CloudAction.SAVE, null);
-        else saveNow();
+        else if (legacyLinked()) saveNow();
+        else saveSnapshot();
         return true;
     }
 
@@ -321,7 +320,7 @@ final class DriveBackups {
     }
 
     private void scheduleAutomaticAt(long due, boolean replacePending) {
-        DriveBackupJobService.schedule(app, due, due - wallTime.getAsLong(), replacePending);
+        DriveBackupJobService.schedule(app, due, due - wallTime.getAsLong(), replacePending, linked());
     }
 
     private long automaticDueAt() {
@@ -339,7 +338,7 @@ final class DriveBackups {
         state.edit().putBoolean("automatic", automatic).remove(AUTOMATIC_PAUSED).apply();
         if (automatic) resume();
         else reconcileAutomaticSave();
-        if (automatic && !linked()) requestSystemBackup();
+        if (automatic && !linked() && !dirty()) requestSystemBackup();
         notifyObservers();
     }
 
@@ -410,11 +409,7 @@ final class DriveBackups {
             message = 0;
             notifyObservers();
         }
-        if ((firstChange || retryingAfterChange) && automatic() && linked()) reconcileAutomaticSave();
-        if (automatic() && !linked()) {
-            main.removeCallbacks(requestAfterChanges);
-            main.postDelayed(requestAfterChanges, 1500);
-        }
+        if ((firstChange || retryingAfterChange) && automatic()) reconcileAutomaticSave();
     }
 
     void saveManually(Consumer<ConsentPrompt> prompt) {
@@ -1103,11 +1098,12 @@ final class DriveBackups {
     private void finish(int status) {
         busy = false;
         message = status;
-        if (status == R.string.backup_saved) state.edit().putLong(LOCAL_SAVE_AT, wallTime.getAsLong()).apply();
+        boolean saved = status == R.string.backup_saved || status == R.string.backup_snapshot_saved;
+        if (saved) state.edit().putLong(LOCAL_SAVE_AT, wallTime.getAsLong()).remove(AUTOMATIC_PAUSED).apply();
         Runnable completed = automaticCompletion;
         automaticCompletion = null;
         if (completed != null) {
-            if (status != R.string.backup_saved && status != R.string.backup_drive_network && !retryAutomatic
+            if (!saved && status != R.string.backup_drive_network && !retryAutomatic
                     && automaticGeneration == generation
                     && automaticSavePending()) {
                 state.edit().putBoolean(AUTOMATIC_PAUSED, true).apply();

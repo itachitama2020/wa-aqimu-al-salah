@@ -1048,6 +1048,11 @@ public final class AppSettings {
         if (!prayersLocked) fridayQuietDuration = clampQuietDuration(duration);
     }
 
+    // Isha on this civil date belongs to the Hijri night of the following day.
+    boolean isTarawihNight(LocalDate day) {
+        return HijriEngine.date(day.plusDays(1), calendar, hijriAdjustment).month == 9;
+    }
+
     int tarawihStartOffset() {
         return clampOffset(tarawihDelayMinutes, MAX_ALERT_OFFSET);
     }

@@ -68,6 +68,32 @@ public class AppUpdateInstallTest {
         assertEquals(app.getString(R.string.update_verifying), status.getText().toString());
     }
 
+    @Test public void foregroundTransferFollowsHiddenDownloadAndStopsOnFailure() {
+        shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(true);
+        var prior = AppUpdateInstall.get(app);
+        var service = org.robolectric.Robolectric.buildService(UpdateTransferService.class).create();
+        try {
+            org.robolectric.util.ReflectionHelpers.setStaticField(AppUpdateInstall.class, "instance", install);
+            install.start(releases, release);
+            install.hide();
+            Intent started = shadowOf((android.app.Application) app).getNextStartedService();
+            assertEquals(UpdateTransferService.class.getName(), started.getComponent().getClassName());
+            service.get().onStartCommand(started, 0, 1);
+            var manager = app.getSystemService(NotificationManager.class);
+            var notification = shadowOf(manager).getNotification(UpdateTransferService.ID);
+            assertEquals(0, notification.extras.getInt(Notification.EXTRA_PROGRESS));
+            assertEquals(AppUpdateNotice.ACTION_OPEN, shadowOf(notification.contentIntent).getSavedIntent().getAction());
+            assertNull(manager.getNotificationChannel(notification.getChannelId()).getSound());
+            jobs.remove().run();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(shadowOf(service.get()).isStoppedBySelf());
+            assertNull(shadowOf(manager).getNotification(UpdateTransferService.ID));
+        } finally {
+            service.destroy();
+            org.robolectric.util.ReflectionHelpers.setStaticField(AppUpdateInstall.class, "instance", prior);
+        }
+    }
+
     @Test public void hiddenTransferRetainsProgressWithoutRestarting() throws Exception {
         shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(true);
         var asset = new GitHubReleases.Release("9.0.0", new URL(
@@ -216,6 +242,19 @@ public class AppUpdateInstallTest {
         shadowOf(Looper.getMainLooper()).idle();
         assertEquals(AppUpdateInstall.State.IDLE, install.state());
         assertEquals(1, completions.get());
+    }
+
+    @Test public void hiddenManualConfirmationReturnsWhenScreenResumesWithoutExtraNotices() {
+        app.getSharedPreferences("app_update_install", Context.MODE_PRIVATE).edit()
+                .putInt("session", 58).putBoolean("automatic", false).commit();
+        install.hide();
+        Intent confirm = new Intent("test.confirm");
+        install.onStatus(result(58, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                .putExtra(Intent.EXTRA_INTENT, confirm));
+        assertTrue(install.hidden());
+        install.observe(() -> {});
+        assertFalse(install.hidden());
+        assertSame(confirm, install.takeConfirmation());
     }
 
     @Test public void automaticConfirmationWaitsForTheUserAndIsDiscardedOnOptOut() {

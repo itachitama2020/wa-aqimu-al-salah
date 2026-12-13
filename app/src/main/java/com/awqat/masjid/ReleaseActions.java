@@ -229,7 +229,8 @@ final class ReleaseActions {
                     detail.setMessage(state == AppUpdateInstall.State.CHECKING
                             ? R.string.update_checking : R.string.update_install_working);
                 }
-                detail.setNegativeButton(R.string.update_hide, (dialog, which) -> install.hide())
+                detail.setNegativeButton(state == AppUpdateInstall.State.DOWNLOADING
+                        ? R.string.update_background : R.string.update_hide, (dialog, which) -> install.hide())
                         .setOnCancelListener(dialog -> install.hide());
             }
             case INVALID, DONE -> detail.setMessage(state == AppUpdateInstall.State.INVALID

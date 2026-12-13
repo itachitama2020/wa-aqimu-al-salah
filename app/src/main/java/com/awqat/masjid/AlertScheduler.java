@@ -652,7 +652,7 @@ public final class AlertScheduler {
                         settings.fridayQuietMode());
             }
             // The Ramadan night begins at sunset before the next displayed civil Hijri day.
-            if (settings.quietTarawih && HijriEngine.date(day.plusDays(1), settings.calendar, settings.hijriAdjustment).month == 9) {
+            if (settings.quietTarawih && settings.isTarawihNight(day)) {
                 ZonedDateTime start = times.get(PrayerEngine.Prayer.ISHA).plusMinutes(settings.tarawihStartOffset());
                 addPrayerQuiet(plan, start, settings.tarawihQuietLead(), settings.tarawihQuietDuration(),
                         AppSettings.MuteMode.SILENT);

@@ -21,18 +21,20 @@ public final class DriveBackupJobService extends JobService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private JobParameters running;
 
-    static void schedule(Context context, long notBefore, long delay, boolean replacePending) {
+    static void schedule(Context context, long notBefore, long delay, boolean replacePending, boolean needsNetwork) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler == null) return;
         try {
             JobInfo pending = scheduler.getPendingJob(JOB_ID);
-            if (!replacePending && pending != null && pending.getExtras().getLong(NOT_BEFORE) == notBefore) return;
+            int network = needsNetwork ? JobInfo.NETWORK_TYPE_ANY : JobInfo.NETWORK_TYPE_NONE;
+            if (!replacePending && pending != null && pending.getExtras().getLong(NOT_BEFORE) == notBefore
+                    && pending.getNetworkType() == network) return;
             PersistableBundle extras = new PersistableBundle();
             extras.putLong(NOT_BEFORE, notBefore);
             JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(context, DriveBackupJobService.class))
                     .setExtras(extras)
                     .setMinimumLatency(Math.max(0, delay))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setRequiredNetworkType(network)
                     .setBackoffCriteria(INTERVAL_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
                     .setPersisted(true)
                     .build();

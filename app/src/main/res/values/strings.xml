@@ -138,6 +138,9 @@
     <string name="update_verifying">اكتمل التنزيل، جارٍ التحقق…</string>
     <string name="update_amount">%1$s من %2$s م.ب.</string>
     <string name="update_install_working">يتولّى Android تثبيت التحديث. قد يطلب تأكيدك.</string>
+    <string name="tarawih_heading">التراويح</string>
+    <string name="tarawih_silent">الصامت التلقائي</string>
+    <string name="update_background">متابعة في الخلفية</string>
     <string name="update_hide">إخفاء</string>
     <string name="update_install_invalid">تعذّر التحقق من هوية التحديث أو توقيعه. أُوقف التثبيت.</string>
     <string name="update_download_failed">تعذّر تنزيل التحديث. تحقّق من الاتصال بالإنترنت ومساحة التخزين ثم حاول مجددًا.</string>

@@ -33,6 +33,11 @@ final class AppUpdateInstall {
     private final Executor worker;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Runnable observer;
+    private Runnable transferObserver;
+    void observeTransfer(Runnable listener) { transferObserver = listener; }
+    void stopObservingTransfer(Runnable listener) {
+        if (transferObserver == listener) transferObserver = null;
+    }
     private long downloaded;
 
     long downloadedBytes() { return downloaded; }
@@ -54,6 +59,7 @@ final class AppUpdateInstall {
             main.post(() -> {
                 if (state != State.DOWNLOADING || samples != this || downloaded == bytes) return;
                 downloaded = bytes;
+                if (transferObserver != null) transferObserver.run();
                 if (observer != null && !hidden) observer.run();
             });
         }
@@ -94,7 +100,11 @@ final class AppUpdateInstall {
     boolean hidden() { return hidden; }
     void hide() { hidden = true; }
     void reveal() { hidden = false; }
-    void observe(Runnable observer) { this.observer = observer; }
+    void observe(Runnable observer) {
+        this.observer = observer;
+        // A manual transfer can finish while the UI is paused and optional notices are disabled.
+        if (state == State.CONFIRM && !preferences.getBoolean("automatic", false)) reveal();
+    }
     void stopObserving(Runnable observer) { if (this.observer == observer) this.observer = null; }
 
     void start(GitHubReleases source, GitHubReleases.Release release) {
@@ -221,6 +231,7 @@ final class AppUpdateInstall {
 
     Intent takeConfirmation() {
         if (state != State.CONFIRM) return null;
+        AppUpdateNotice.clear(app);
         Intent result = confirmation;
         confirmation = null;
         report(State.INSTALLING);
@@ -246,6 +257,11 @@ final class AppUpdateInstall {
         Samples current = new Samples(selectedRelease.size());
         samples = current;
         report(State.DOWNLOADING);
+        // Scheduled transfers already run under AutoUpdateJob. Only user actions may start this service.
+        if (run == null) {
+            AppUpdateNotice.clearAvailability(app);
+            UpdateTransferService.begin(app);
+        }
         worker.execute(() -> {
             File archive = new File(app.getCacheDir(), "github-app-update.apk");
             try {
@@ -398,8 +414,9 @@ final class AppUpdateInstall {
             if (confirmation == null) confirmationUnavailable();
             else {
                 preferences.edit().putBoolean("awaitingUser", true).apply();
-                if (automatic) {
-                    hide();
+                if (automatic || hidden || observer == null) {
+                    if (automatic) hide();
+                    else if (observer != null) reveal();
                     AppUpdateNotice.show(app, R.string.update_auto_confirmation);
                 }
                 report(State.CONFIRM);
@@ -463,6 +480,7 @@ final class AppUpdateInstall {
     private void report(State next) {
         if (next != State.DOWNLOAD_FAILED && next != State.FAILED && next != State.INVALID) failureMessage = 0;
         state = next;
+        if (transferObserver != null) transferObserver.run();
         if (observer != null) observer.run();
     }
 

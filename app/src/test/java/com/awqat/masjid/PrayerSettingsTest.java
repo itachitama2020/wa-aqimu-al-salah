@@ -1349,7 +1349,12 @@ public class PrayerSettingsTest {
             tapSelectedSettingsTab(activity);
             tapText(activity, "الإشعارات");
             assertNull(findText(content(activity), "صلاة الجمعة"));
-            assertPrayerNumberDisabled(activity, "مدة صامت التراويح");
+            assertNull(findText(content(activity), "مدة صامت التراويح"));
+            View night = ishaPage(activity, java.time.LocalDate.of(2027, 2, 7));
+            assertFalse(findText(night, activity.getString(R.string.tarawih_silent)).isEnabled());
+            NumberControl duration = prayerNumber(night, "مدة صامت التراويح");
+            assertFalse(duration.field().isEnabled());
+            assertFalse(findText(duration, "+").isEnabled());
             tapSelectedSettingsTab(activity);
             tapText(activity, "الموقع والحساب");
             assertUnavailableSetting(activity, "طريقة حساب المواقيت");
@@ -1434,18 +1439,56 @@ public class PrayerSettingsTest {
             tapText(activity, "الإشعارات");
             assertNull(findText(content(activity), "إذن تغيير وضع الرنين"));
             assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+            assertNull(findText(content(activity), "التراويح في رمضان"));
+            var night = ishaPage(activity, java.time.LocalDate.of(2027, 2, 7));
             {
-                String label = "التراويح في رمضان";
-                ((Switch) findText(content(activity), label)).setChecked(true);
+                String label = activity.getString(R.string.tarawih_silent);
+                ((Switch) findText(night, label)).setChecked(true);
                 assertEquals(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
                         Shadows.shadowOf(activity).getNextStartedActivity().getAction());
-                ((Switch) findText(content(activity), label)).setChecked(false);
+                ((Switch) findText(night, label)).setChecked(false);
                 assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
             }
             var manager = activity.getSystemService(android.app.NotificationManager.class);
             Shadows.shadowOf(manager).setNotificationPolicyAccessGranted(true);
-            ((Switch) findText(content(activity), "التراويح في رمضان")).setChecked(true);
+            ((Switch) findText(night, activity.getString(R.string.tarawih_silent))).setChecked(true);
             assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        }
+    }
+
+    private View ishaPage(MainActivity activity, java.time.LocalDate date) {
+        var page = new android.widget.LinearLayout(activity);
+        page.setOrientation(android.widget.LinearLayout.VERTICAL);
+        new SettingsPages(activity).renderPrayerSettings(page, ISHA, date, "رجوع", () -> {}, false);
+        return page;
+    }
+
+    @Test public void inlineTarawihEditPersistsWithoutChangingIsha() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            activity.settings.quietTarawih = true;
+            activity.settings.tarawihDelayMinutes = 20;
+            activity.settings.save();
+            int ishaLead = activity.settings.quietLeadFor(ISHA);
+            var page = new android.widget.LinearLayout(activity);
+            new SettingsPages(activity).renderPrayerSettings(page, ISHA, java.time.LocalDate.of(2027, 2, 7),
+                    "رجوع", () -> {}, true);
+            tapText(prayerNumber(page, activity.getString(R.string.timing_tarawih_start)), "+");
+            var saved = new AppSettings(activity);
+            assertEquals(19, saved.tarawihStartOffset());
+            assertEquals(ishaLead, saved.quietLeadFor(ISHA));
+        }
+    }
+
+    @Test public void tarawihOnlyAppearsOnRamadanIshaNights() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            var first = java.time.LocalDate.of(2027, 2, 7);
+            String label = activity.getString(R.string.tarawih_heading);
+            assertNull(findText(ishaPage(activity, first.minusDays(1)), label));
+            assertNotNull(findText(ishaPage(activity, first), label));
+            assertNotNull(findText(ishaPage(activity, first.plusDays(20)), label));
+            assertNull(findText(ishaPage(activity, first.plusDays(30)), label));
         }
     }
 
@@ -1462,6 +1505,7 @@ public class PrayerSettingsTest {
             tapText(activity, "الإشعارات");
             View root = content(activity);
             NumberControl suhoor = prayerNumber(root, activity.getString(R.string.timing_suhoor_offset));
+            root = ishaPage(activity, java.time.LocalDate.of(2027, 2, 7));
             NumberControl tarawih = prayerNumber(root, activity.getString(R.string.timing_tarawih_start));
             NumberControl quiet = prayerNumber(root, activity.getString(R.string.timing_tarawih_quiet_start));
             assertEquals(Integer.valueOf(35), suhoor.value());
