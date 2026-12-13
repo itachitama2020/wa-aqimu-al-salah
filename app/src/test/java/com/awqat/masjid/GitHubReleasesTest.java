@@ -127,7 +127,9 @@ public class GitHubReleasesTest {
             requests.add(reply);
             return reply;
         });
-        client.download(verified, target);
+        List<Long> samples = new ArrayList<>();
+        client.download(verified, target, () -> true, samples::add);
+        assertEquals(java.util.Arrays.asList(0L, 2L, 2L, 5L), samples);
         assertArrayEquals(complete, Files.readAllBytes(target.toPath()));
         assertNull(requests.get(1).getRequestProperty("Range"));
         assertEquals("bytes=2-", requests.get(3).getRequestProperty("Range"));
@@ -146,7 +148,9 @@ public class GitHubReleasesTest {
         var client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> received.getAndIncrement() == 0
                 ? response(url, 200, null, 5, new byte[]{'h', 'e'})
                 : response(url, 200, null, 5, "hello".getBytes(StandardCharsets.UTF_8)));
-        client.download(verified, target);
+        List<Long> samples = new ArrayList<>();
+        client.download(verified, target, () -> true, samples::add);
+        assertEquals(java.util.Arrays.asList(0L, 2L, 0L, 5L), samples);
         assertEquals("hello", Files.readString(target.toPath()));
         assertEquals(2, received.get());
     }

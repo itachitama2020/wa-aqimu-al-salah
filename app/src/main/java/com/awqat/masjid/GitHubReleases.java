@@ -25,6 +25,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
+import java.util.function.LongConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -176,31 +177,36 @@ final class GitHubReleases {
     }
 
     void download(Release release, File target, BooleanSupplier continueTransfer) throws IOException {
+        download(release, target, continueTransfer, bytes -> {});
+    }
+
+    void download(Release release, File target, BooleanSupplier continueTransfer, LongConsumer progress) throws IOException {
         if (release == null || release.downloadUrl() == null || !validSize(release.size())
                 || !isVersionedAsset(release.downloadUrl(), release.version())) {
             throw new IOException("Invalid GitHub update asset");
         }
         long start = clock.getAsLong();
         try {
-            transfer(release, target, 0, start, continueTransfer);
+            transfer(release, target, 0, start, continueTransfer, progress);
         } catch (SocketTimeoutException | SocketException | EOFException interrupted) {
             // Reopen the versioned URL for a fresh signed redirect and continue a verified asset.
-            retryTransfer(release, target, start, continueTransfer);
+            retryTransfer(release, target, start, continueTransfer, progress);
         } catch (RequestFailure failure) {
             if (!failure.retryable) throw failure;
-            retryTransfer(release, target, start, continueTransfer);
+            retryTransfer(release, target, start, continueTransfer, progress);
         }
+        progress.accept(release.size());
         verifyDigest(release, target);
     }
 
-    private void retryTransfer(Release release, File target, long start, BooleanSupplier continueTransfer) throws IOException {
+    private void retryTransfer(Release release, File target, long start, BooleanSupplier continueTransfer, LongConsumer progress) throws IOException {
         long written = release.sha256() != null ? target.length() : 0;
         long offset = written < release.size() ? written : 0;
-        transfer(release, target, offset, start, continueTransfer);
+        transfer(release, target, offset, start, continueTransfer, progress);
     }
 
     private void transfer(Release release, File target, long offset, long start,
-                          BooleanSupplier continueTransfer) throws IOException {
+                          BooleanSupplier continueTransfer, LongConsumer progress) throws IOException {
         URL url = release.downloadUrl();
         for (int redirects = 0; ; redirects++) {
             int timeout = remainingTimeout(start, continueTransfer);
@@ -216,7 +222,7 @@ final class GitHubReleases {
                 int status = connection.getResponseCode();
                 remainingTimeout(start, continueTransfer);
                 if (status == HttpURLConnection.HTTP_OK) {
-                    copyApk(connection, target, 0, release.size(), start, continueTransfer);
+                    copyApk(connection, target, 0, release.size(), start, continueTransfer, progress);
                     return;
                 }
                 if (status == HttpURLConnection.HTTP_PARTIAL && offset > 0) {
@@ -224,7 +230,7 @@ final class GitHubReleases {
                     if (!expected.equals(connection.getHeaderField("Content-Range"))) {
                         throw new RequestFailure(Failure.RESPONSE, false);
                     }
-                    copyApk(connection, target, offset, release.size(), start, continueTransfer);
+                    copyApk(connection, target, offset, release.size(), start, continueTransfer, progress);
                     return;
                 }
                 if (!isRedirect(status)) throw failedResponse(connection, status, redirects > 0);
@@ -237,7 +243,7 @@ final class GitHubReleases {
     }
 
     private void copyApk(HttpURLConnection connection, File target, long offset, long size, long start,
-                         BooleanSupplier continueTransfer) throws IOException {
+                         BooleanSupplier continueTransfer, LongConsumer progress) throws IOException {
         long length = connection.getContentLengthLong();
         String encoding = connection.getContentEncoding();
         if (length > size - offset || (encoding != null && !"identity".equalsIgnoreCase(encoding))) {
@@ -247,6 +253,7 @@ final class GitHubReleases {
         try (InputStream input = connection.getInputStream(); OutputStream output = apkOutput(target, offset)) {
             byte[] buffer = new byte[32 * 1024];
             long received = offset;
+            progress.accept(received);
             while (true) {
                 remainingTimeout(start, continueTransfer);
                 int count = input.read(buffer);
@@ -259,6 +266,7 @@ final class GitHubReleases {
                     throw new RequestFailure(Failure.STORAGE, false);
                 }
                 received += count;
+                if (received < size) progress.accept(received);
             }
             if (received != size) throw new EOFException("GitHub asset is incomplete");
         }

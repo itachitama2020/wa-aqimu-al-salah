@@ -54,6 +54,56 @@ public class AppUpdateInstallTest {
         release = new GitHubReleases.Release("9.0.0", new URL("https://example.test/update.apk"), 100);
     }
 
+    @Test public void progressTracksBytesAndDistinguishesVerification() {
+        var panel = new UpdateProgressView(app, 7621393);
+        var bar = (android.widget.ProgressBar) panel.getChildAt(2);
+        var status = (android.widget.TextView) panel.getChildAt(0);
+        panel.update(1284096);
+        assertEquals(168, bar.getProgress());
+        assertEquals(app.getString(R.string.update_install_downloading), status.getText().toString());
+        panel.update(0);
+        assertEquals(0, bar.getProgress());
+        panel.update(7621393);
+        assertEquals(bar.getMax(), bar.getProgress());
+        assertEquals(app.getString(R.string.update_verifying), status.getText().toString());
+    }
+
+    @Test public void hiddenTransferRetainsProgressWithoutRestarting() throws Exception {
+        shadowOf(app.getPackageManager()).setCanRequestPackageInstalls(true);
+        var asset = new GitHubReleases.Release("9.0.0", new URL(
+                "https://github.com/owner/project/releases/download/v9.0.0/wa-aqimu-al-salah.apk"), 100);
+        var client = new GitHubReleases("owner/project", url -> new HttpURLConnection(url) {
+            @Override public void disconnect() {}
+            @Override public boolean usingProxy() { return false; }
+            @Override public void connect() {}
+            @Override public int getResponseCode() { return HTTP_OK; }
+            @Override public InputStream getInputStream() {
+                return new ByteArrayInputStream(new byte[100]) {
+                    @Override public int read(byte[] bytes, int off, int len) {
+                        if (pos == 40) {
+                            shadowOf(Looper.getMainLooper()).idle();
+                            assertTrue(install.hidden());
+                            assertEquals(40, install.downloadedBytes());
+                            install.reveal();
+                            assertEquals(100, install.totalBytes());
+                            assertEquals(AppUpdateInstall.State.DOWNLOADING, install.state());
+                            install.start(releases, release);
+                            assertTrue(jobs.isEmpty());
+                        }
+                        return super.read(bytes, off, pos == 0 ? 40 : len);
+                    }
+                };
+            }
+        });
+        install.start(client, asset);
+        install.hide();
+        jobs.remove().run();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(install.hidden());
+        assertEquals(100, install.downloadedBytes());
+        assertEquals(AppUpdateInstall.State.INVALID, install.state());
+    }
+
     @Test public void permissionReturnRechecksTheGrantAndStartsExactlyOnce() {
         install.start(releases, release);
         assertEquals(AppUpdateInstall.State.PERMISSION, install.state());

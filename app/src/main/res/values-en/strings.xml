@@ -132,7 +132,9 @@
     <string name="update_install_permission">Allow this app to install updates, then return to it.</string>
     <string name="update_open_settings">Open settings</string>
     <string name="update_install_settings_unavailable">Could not open the update permission settings.</string>
-    <string name="update_install_downloading">Downloading and verifying the update…</string>
+    <string name="update_install_downloading">Downloading update</string>
+    <string name="update_verifying">Download complete, verifying…</string>
+    <string name="update_amount">%1$s of %2$s MB</string>
     <string name="update_install_working">Android is installing the update. It may ask you to confirm.</string>
     <string name="update_hide">Hide</string>
     <string name="update_install_invalid">Could not verify the update’s identity or signature. Installation stopped.</string>

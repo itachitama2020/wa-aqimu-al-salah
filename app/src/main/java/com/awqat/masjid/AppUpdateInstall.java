@@ -33,6 +33,33 @@ final class AppUpdateInstall {
     private final Executor worker;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Runnable observer;
+    private long downloaded;
+
+    long downloadedBytes() { return downloaded; }
+    long totalBytes() { return release == null ? 0 : release.size(); }
+
+    // Network callbacks are serialized by the download worker. Publish only useful samples.
+    private final class Samples implements java.util.function.LongConsumer {
+        private final long size;
+        private long previous = -1;
+        private long lastTime;
+
+        Samples(long size) { this.size = size; }
+
+        @Override public void accept(long bytes) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (bytes == previous || (previous > 0 && bytes > previous && bytes < size && now - lastTime < 250)) return;
+            previous = bytes;
+            lastTime = now;
+            main.post(() -> {
+                if (state != State.DOWNLOADING || samples != this || downloaded == bytes) return;
+                downloaded = bytes;
+                if (observer != null && !hidden) observer.run();
+            });
+        }
+    }
+
+    private Samples samples;
     private State state = State.IDLE;
     private int failureMessage;
     private Intent confirmation;
@@ -215,6 +242,9 @@ final class AppUpdateInstall {
     private void download(AutomaticCheck run) {
         GitHubReleases selectedSource = source;
         GitHubReleases.Release selectedRelease = release;
+        downloaded = 0;
+        Samples current = new Samples(selectedRelease.size());
+        samples = current;
         report(State.DOWNLOADING);
         worker.execute(() -> {
             File archive = new File(app.getCacheDir(), "github-app-update.apk");
@@ -225,7 +255,7 @@ final class AppUpdateInstall {
                 }
                 try {
                     Files.deleteIfExists(archive.toPath());
-                    selectedSource.download(selectedRelease, archive, () -> automaticAllowed(run));
+                    selectedSource.download(selectedRelease, archive, () -> automaticAllowed(run), current);
                 } catch (IOException | RuntimeException failure) {
                     // Network exceptions can include temporary signed download URLs in their messages.
                     android.util.Log.w("AppUpdateInstall", "Update download failed: " + failure.getClass().getSimpleName());

@@ -27,6 +27,7 @@ final class ReleaseActions {
     private final Runnable installObserver = this::showInstall;
     private AlertDialog activeCheck;
     private AlertDialog installDialog;
+    private UpdateProgressView progress;
     private AppUpdateInstall.State displayed;
     private boolean checkingInBackground;
 
@@ -190,7 +191,11 @@ final class ReleaseActions {
     private void showInstall() {
         if (activity.isDestroyed() || activity.isFinishing()) return;
         AppUpdateInstall.State state = install.state();
-        if (state == displayed && installDialog != null && installDialog.isShowing()) return;
+        if (!install.hidden() && state == displayed && installDialog != null && installDialog.isShowing()) {
+            if (progress != null) progress.update(install.downloadedBytes());
+            return;
+        }
+        progress = null;
         if (installDialog != null) {
             installDialog.dismiss();
             installDialog = null;
@@ -215,13 +220,18 @@ final class ReleaseActions {
                     .setPositiveButton(R.string.update_open_settings, (dialog, which) -> openInstallSettings())
                     .setNegativeButton(android.R.string.cancel, (dialog, which) -> install.dismiss())
                     .setOnCancelListener(dialog -> install.dismiss());
-            case CHECKING, DOWNLOADING, INSTALLING -> detail.setMessage(switch (state) {
-                        case CHECKING -> R.string.update_checking;
-                        case DOWNLOADING -> R.string.update_install_downloading;
-                        default -> R.string.update_install_working;
-                    })
-                    .setNegativeButton(R.string.update_hide, (dialog, which) -> install.hide())
-                    .setOnCancelListener(dialog -> install.hide());
+            case CHECKING, DOWNLOADING, INSTALLING -> {
+                if (state == AppUpdateInstall.State.DOWNLOADING) {
+                    progress = new UpdateProgressView(activity, install.totalBytes());
+                    progress.update(install.downloadedBytes());
+                    detail.setView(progress);
+                } else {
+                    detail.setMessage(state == AppUpdateInstall.State.CHECKING
+                            ? R.string.update_checking : R.string.update_install_working);
+                }
+                detail.setNegativeButton(R.string.update_hide, (dialog, which) -> install.hide())
+                        .setOnCancelListener(dialog -> install.hide());
+            }
             case INVALID, DONE -> detail.setMessage(state == AppUpdateInstall.State.INVALID
                             ? R.string.update_install_invalid : R.string.update_install_done)
                     .setPositiveButton(android.R.string.ok, (dialog, which) -> install.dismiss())

@@ -134,7 +134,9 @@
     <string name="update_install_permission">اسمح لهذا التطبيق بتثبيت التحديثات، ثم ارجع إليه.</string>
     <string name="update_open_settings">فتح الإعدادات</string>
     <string name="update_install_settings_unavailable">تعذّر فتح إعدادات السماح بتثبيت التحديثات.</string>
-    <string name="update_install_downloading">جارٍ تنزيل التحديث والتحقق منه…</string>
+    <string name="update_install_downloading">جارٍ تنزيل التحديث</string>
+    <string name="update_verifying">اكتمل التنزيل، جارٍ التحقق…</string>
+    <string name="update_amount">%1$s من %2$s م.ب.</string>
     <string name="update_install_working">يتولّى Android تثبيت التحديث. قد يطلب تأكيدك.</string>
     <string name="update_hide">إخفاء</string>
     <string name="update_install_invalid">تعذّر التحقق من هوية التحديث أو توقيعه. أُوقف التثبيت.</string>
