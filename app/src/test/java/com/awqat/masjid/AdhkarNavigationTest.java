@@ -75,6 +75,48 @@ public class AdhkarNavigationTest {
         }
     }
 
+    @Test public void autoOpenQuietModeAndResumeKeepReaderControlsAvailable() {
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        var lib = new DhikrLibrary(app);
+        lib.preferences().edit().putBoolean("autoPrayer", true).putBoolean("quietReader", true).apply();
+        var session = new DhikrResume(app);
+        var prayer = session.current();
+        var first = lib.prayers.entries(prayer, false).get(0);
+        session.save(prayer.name(), prayer, first.id(), 0, 2);
+        try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
+            var activity = controller.get();
+            View root = layout(activity);
+            String title = activity.getString(R.string.post_title, prayer.label);
+            assertNotNull(find(root, v -> v instanceof TextView t && title.contentEquals(t.getText())));
+            String value = activity.getString(R.string.dhikr_count_goal, DisplayFormat.digits(2), DisplayFormat.digits(3));
+            assertNotNull(find(root, v -> v instanceof TextView t && value.contentEquals(t.getText())));
+            String edit = activity.getString(R.string.dhikr_edit) + " · " + first.title();
+            assertNull(find(root, v -> v.getContentDescription() != null && edit.contentEquals(v.getContentDescription())));
+            description(root, activity.getString(R.string.dhikr_exit_quiet)).performClick();
+            description(layout(activity), edit);
+            activity.onBackPressed();
+            assertEquals(2, session.load(prayer.name(), prayer).count());
+        }
+    }
+
+    @Test public void sortSurvivesBackupAndLeavesOtherPrayersAlone() throws Exception {
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        var lib = new DhikrLibrary(app);
+        var order = new DhikrOrder(lib.preferences());
+        var items = lib.prayers.entries(PrayerEngine.Prayer.ASR, false);
+        var second = items.get(1);
+        order.save("ASR", java.util.Arrays.asList(second.id(), items.get(0).id()));
+        var encoded = BackupData.capture(app).encode();
+        lib.preferences().edit().clear().apply();
+        BackupData.decode(encoded).restore(app);
+        order.sort("DHUHR", items, DhikrCatalog.Entry::id);
+        assertEquals(second, items.get(1));
+        order.sort("ASR", items, DhikrCatalog.Entry::id);
+        assertEquals(second, items.get(0));
+        assertFalse(DhikrOrder.valid("dhikrOrder.ASR", "[\"x\",\"x\"]"));
+        assertFalse(DhikrOrder.valid("dhikrOrder.SUNRISE", "[]"));
+    }
+
     private static View layout(AdhkarActivity activity) {
         View view = activity.findViewById(android.R.id.content);
         view.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),

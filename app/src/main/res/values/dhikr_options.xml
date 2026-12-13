@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dhikr_auto_next">الانتقال للذِّكر التالي عند اكتمال العدّ</string>
+    <string name="dhikr_haptic">اهتزاز خفيف عند اكتمال العدّ</string>
+    <string name="dhikr_reorder">ترتيب الأذكار</string>
+    <string name="dhikr_auto_prayer">فتح معقّبات آخر صلاة تلقائيًا</string>
+    <string name="dhikr_quiet">القراءة الهادئة</string>
+    <string name="dhikr_resume">متابعة القراءة من حيث توقفت</string>
+    <string name="dhikr_exit_quiet">إنهاء القراءة الهادئة</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dhikr_reorder_title">ترتيب الأذكار</string>
+    <string name="dhikr_reorder_hint">اضغط مطوّلًا على الذكر واسحبه، أو استخدم السهمين.</string>
+    <string name="dhikr_reorder_up">رفع %1$s</string>
+    <string name="dhikr_reorder_down">خفض %1$s</string>
+    <string name="dhikr_reorder_position">%1$s، الموضع %2$s من %3$s</string>
+</resources>

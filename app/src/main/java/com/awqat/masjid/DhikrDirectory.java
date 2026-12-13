@@ -41,9 +41,8 @@ final class DhikrDirectory {
         header.addView(hands, new LinearLayout.LayoutParams(ui.dp(46), ui.dp(TOUCH_TARGET_DP)));
         TextView heading = ui.text(activity.getString(R.string.post_prayers), 17, ACCENT, true);
         ui.weighted(header, heading);
-        header.setContentDescription(heading.getText() + " · "
-                + activity.getString(R.string.post_title, L10n.tr(Prayer.FAJR.label)));
-        ui.action(header, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> openPrayer.accept(Prayer.FAJR));
+        header.setContentDescription(heading.getText());
+        ui.action(header, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> openPrayer.accept(new DhikrResume(activity).current()));
         card.addView(header);
         ui.line(card);
         prayerTabs(card, null);

@@ -90,6 +90,7 @@ final class DhikrLibrary {
 
     boolean deleteReadingList(String id) {
         if (!readingLists.delete(id)) return false;
+        new DhikrOrder(preferences).clear(id);
         saveReadingLists();
         return true;
     }
@@ -114,6 +115,7 @@ final class DhikrLibrary {
             Entry available = entry(entryId);
             if (available != null) result.add(available);
         }
+        new DhikrOrder(preferences).sort(id, result, Entry::id);
         return result;
     }
 
@@ -384,7 +386,16 @@ final class DhikrLibrary {
         return next;
     }
 
-    void reset(Entry entry, Category category) { counts.remove(countKey(entry, category)); }
+    void reset(Entry entry, Category category) { counts.put(countKey(entry, category), 0); }
+
+    void restoreCount(Entry entry, Category category, int value) {
+        int maximum = entry.repeats() == 0 ? Integer.MAX_VALUE : entry.repeats();
+        counts.putIfAbsent(countKey(entry, category), Math.max(0, Math.min(maximum, value)));
+    }
+
+    void clearPrayerCounts(Prayer prayer) {
+        counts.keySet().removeIf(key -> key.startsWith("prayer-" + prayer.name() + ":"));
+    }
 
     void countWithin(PrayerEngine.Prayer prayer) { counterPrayer = prayer; }
 
@@ -512,7 +523,7 @@ final class DhikrLibrary {
 
     static boolean validPreference(String key, Object value) {
         return switch (key) {
-            case "meanings", "tapCount" -> value instanceof Boolean;
+            case "meanings", "tapCount", "autoNext", "completionHaptic", "autoPrayer", "quietReader", "resumeReader" -> value instanceof Boolean;
             case "font" -> value instanceof Integer font && font >= 17 && font <= 34;
             case "group" -> value instanceof Integer group && group >= 0 && group <= 3;
             case "filter" -> value instanceof String stored && Filter.fromStored(stored).name().equals(stored);
@@ -523,7 +534,7 @@ final class DhikrLibrary {
             case HIDDEN -> value instanceof String stored
                     && readEntryIds(stored, new LinkedHashSet<>(), MAX_HIDDEN, true);
             case DhikrLists.PREFERENCE -> value instanceof String stored && DhikrLists.validPreference(stored);
-            default -> validGoal(key, value);
+            default -> validGoal(key, value) || DhikrOrder.valid(key, value);
         };
     }
 }

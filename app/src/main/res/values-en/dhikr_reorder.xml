@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dhikr_reorder_title">Reorder dhikr</string>
+    <string name="dhikr_reorder_hint">Touch and hold a dhikr to drag it, or use the arrows.</string>
+    <string name="dhikr_reorder_up">Move %1$s up</string>
+    <string name="dhikr_reorder_down">Move %1$s down</string>
+    <string name="dhikr_reorder_position">%1$s, position %2$s of %3$s</string>
+</resources>

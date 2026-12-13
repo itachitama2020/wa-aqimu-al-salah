@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dhikr_auto_next">Go to the next dhikr when the count is complete</string>
+    <string name="dhikr_haptic">Vibrate gently when the count is complete</string>
+    <string name="dhikr_reorder">Reorder adhkar</string>
+    <string name="dhikr_auto_prayer">Automatically open adhkar for the most recent prayer</string>
+    <string name="dhikr_quiet">Focus mode</string>
+    <string name="dhikr_resume">Resume where I left off</string>
+    <string name="dhikr_exit_quiet">Exit focus mode</string>
+</resources>
