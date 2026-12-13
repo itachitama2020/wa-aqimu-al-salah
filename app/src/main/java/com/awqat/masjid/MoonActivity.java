@@ -17,7 +17,6 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.time.Instant;
@@ -30,6 +29,7 @@ public final class MoonActivity extends LocalizedActivity {
     private Ui ui;
     private LocalDate focus;
     private boolean month;
+    private PageScroll scroll;
     private boolean dark;
 
     @Override protected void onCreate(Bundle state) {
@@ -41,11 +41,13 @@ public final class MoonActivity extends LocalizedActivity {
         focus = state == null ? today : LocalDate.ofEpochDay(state.getLong("day", today.toEpochDay()));
         month = state != null && state.getBoolean("month");
         render();
+        if (state != null) scroll.restore(state.getInt("moonY"));
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLong("day", focus.toEpochDay());
         state.putBoolean("month", month);
+        state.putInt("moonY", scroll.position());
         super.onSaveInstanceState(state);
     }
 
@@ -59,7 +61,9 @@ public final class MoonActivity extends LocalizedActivity {
         ui.weighted(header, ui.text(tr("الهلال والقمر"), 25, INK, true));
         header.addView(ui.button(tr("عودة"), false, this::finish));
         root.addView(header);
-        ScrollView scroll = new ScrollView(this);
+        int y = scroll == null ? 0 : scroll.position();
+        scroll = new PageScroll(this);
+        scroll.restore(y);
         scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
         LinearLayout page = ui.column();

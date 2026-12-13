@@ -24,6 +24,7 @@ public final class WidgetSettingsActivity extends LocalizedActivity {
     private TextView saveButton;
     private View saveGap;
     private boolean dark;
+    private PageScroll scroll;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -51,7 +52,8 @@ public final class WidgetSettingsActivity extends LocalizedActivity {
         ui.pad(header, 12, 4, 4);
         root.addView(header);
 
-        ScrollView scroll = new ScrollView(this);
+        scroll = new PageScroll(this);
+        if (state != null) scroll.restore(state.getInt("widgetY"));
         scroll.setFillViewport(true);
         root.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1f));
         LinearLayout page = ui.column();
@@ -222,6 +224,7 @@ public final class WidgetSettingsActivity extends LocalizedActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("widgetY", scroll.position());
         state.putString(STATE_SAVED_ACTION, savedAction.name());
         state.putString(STATE_SELECTED_ACTION, selectedAction.name());
         super.onSaveInstanceState(state);

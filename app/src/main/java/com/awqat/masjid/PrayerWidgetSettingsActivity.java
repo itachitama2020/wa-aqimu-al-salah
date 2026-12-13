@@ -42,7 +42,7 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
     private int backgroundColor;
     private int opacity;
     private WidgetInteractionSettings.TapAction tapAction;
-    private ScrollView scroll;
+    private PageScroll scroll;
     private FrameLayout preview;
     private TextView saveButton;
     private View saveGap;
@@ -120,7 +120,7 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
         previewSize.setMargins(ui.dp(20), ui.dp(4), ui.dp(20), ui.dp(10));
         root.addView(preview, previewSize);
 
-        scroll = new ScrollView(this);
+        scroll = new PageScroll(this);
         scroll.setFillViewport(true);
         root.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1f));
         LinearLayout page = ui.column();
@@ -155,7 +155,7 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
         setContentView(root);
         renderPreview();
         updateSaveVisibility();
-        if (state != null) scroll.post(() -> scroll.scrollTo(0, state.getInt(STATE_SCROLL, 0)));
+        if (state != null) scroll.restore(state.getInt(STATE_SCROLL, 0));
     }
 
     private void addVisibility(LinearLayout page, Bundle state) {
@@ -410,7 +410,7 @@ public final class PrayerWidgetSettingsActivity extends LocalizedActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
-        state.putInt(STATE_SCROLL, scroll == null ? 0 : scroll.getScrollY());
+        state.putInt(STATE_SCROLL, scroll == null ? 0 : scroll.position());
         state.putInt(STATE_COLOR, backgroundColor);
         state.putInt(STATE_OPACITY, opacityValue());
         state.putString(STATE_ACTION, tapAction.name());

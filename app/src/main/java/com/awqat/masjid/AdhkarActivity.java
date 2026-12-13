@@ -58,6 +58,9 @@ public final class AdhkarActivity extends LocalizedActivity {
     private DhikrDirectory directory;
     private LinearLayout index;
     private int homeTop;
+    // Transient return points per navigation level, independent of the resume preference.
+    private Bundle beforeManagement, beforeSearch, beforeTopic;
+    private android.window.OnBackInvokedCallback systemBack;
 
     private Ui ui;
     private DhikrLibrary library;
@@ -80,6 +83,11 @@ public final class AdhkarActivity extends LocalizedActivity {
     @Override protected void onCreate(Bundle state) {
         dark = applyAppearance(new AppSettings(this));
         super.onCreate(state);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            systemBack = this::goBack;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, systemBack);
+        }
         library = new DhikrLibrary(this);
         library.restoreSession(state);
         var preferences = library.preferences();
@@ -105,6 +113,10 @@ public final class AdhkarActivity extends LocalizedActivity {
         if (state != null) {
             home = state.getBoolean("home", true);
             homeTop = state.getInt("homeTop");
+            beforeManagement = state.getBundle("beforeManagement");
+            beforeSearch = state.getBundle("beforeSearch");
+            beforeTopic = state.getBundle("beforeTopic");
+            activeEntry = state.getString("activeEntry");
             filter = Filter.fromStored(state.getString("screen"));
             prayer = (Prayer) state.getSerializable("prayer");
             topic = (DhikrTopic) state.getSerializable("topic");
@@ -143,6 +155,10 @@ public final class AdhkarActivity extends LocalizedActivity {
         state.putBundle("deadlines", deadlines);
         state.putBoolean("home", home);
         state.putInt("homeTop", homeTop);
+        state.putBundle("beforeManagement", beforeManagement);
+        state.putBundle("beforeSearch", beforeSearch);
+        state.putBundle("beforeTopic", beforeTopic);
+        state.putString("activeEntry", activeEntry);
         state.putString("screen", filter.name());
         state.putSerializable("prayer", prayer);
         state.putSerializable("topic", topic);
@@ -161,6 +177,8 @@ public final class AdhkarActivity extends LocalizedActivity {
     }
 
     @Override protected void onDestroy() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && systemBack != null)
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(systemBack);
         if (editor != null) editor.dialog.dismiss();
         timer.removeCallbacks(checkTime);
         reorder.dismiss();
@@ -187,6 +205,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         if (prayer == null) return;
         if (expired()) {
             activeEntry = null;
+            beforeManagement = null;
             library.clearPrayerCounts(prayer);
             progress.clear(scope());
             deadlines.remove(prayer.name());
@@ -273,7 +292,9 @@ public final class AdhkarActivity extends LocalizedActivity {
         ui.pad(list, PAGE_MARGIN, 0, PAGE_MARGIN);
         LinearLayout controls = ui.column();
         renderControls(controls);
-        list.addHeaderView(controls, null, false);
+        // Header and cards must be selectable for Android to restore scroll offsets
+        // after leaving touch mode (keyboard, remote or accessibility navigation).
+        list.addHeaderView(controls, null, true);
         entryAdapter = new Entries();
         list.setAdapter(entryAdapter);
         pane.addView(list, new LinearLayout.LayoutParams(MATCH, 0, 1));
@@ -284,14 +305,72 @@ public final class AdhkarActivity extends LocalizedActivity {
     }
 
     private int listTop() { return list.getChildCount() == 0 ? 0 : list.getChildAt(0).getTop() - list.getPaddingTop(); }
+    private Bundle position() {
+        Bundle point = new Bundle();
+        int first = list.getFirstVisiblePosition();
+        point.putInt("first", first);
+        point.putInt("top", listTop());
+        int index = first - list.getHeaderViewsCount();
+        if (index >= 0 && index < entryAdapter.rows.size())
+            point.putString("row", entryAdapter.rows.get(index).anchor());
+        return point;
+    }
+
+    private void restorePosition(Bundle point) {
+        if (point == null) return;
+        int first = point.getInt("first");
+        String row = point.getString("row");
+        if (row != null) {
+            for (int i = 0; i < entryAdapter.rows.size(); i++) {
+                if (!row.equals(entryAdapter.rows.get(i).anchor())) continue;
+                first = i + list.getHeaderViewsCount();
+                break;
+            }
+        }
+        list.setSelectionFromTop(Math.min(first, list.getCount() - 1), point.getInt("top"));
+    }
+
+    private void startManagement(boolean pick) {
+        remember();
+        beforeManagement = position();
+        beforeManagement.putString("search", searchText);
+        beforeManagement.putBundle("beforeSearch", beforeSearch);
+        beforeSearch = beforeTopic = null;
+        managing = !pick;
+        picking = pick;
+        browseTopic = null;
+        searchText = "";
+        render(0, 0);
+    }
+
+    private void finishManagement() {
+        picking = managing = false;
+        browseTopic = null;
+        beforeSearch = beforeTopic = null;
+        searchText = "";
+        if (expired()) checkTime();
+        Bundle point = beforeManagement;
+        beforeManagement = null;
+        if (point == null) {
+            enterReader();
+            return;
+        }
+        searchText = point.getString("search", "");
+        beforeSearch = point.getBundle("beforeSearch");
+        render(0, 0);
+        restorePosition(point);
+    }
+
     private void refresh() {
         if (selectedListId != null && library.readingList(selectedListId) == null) {
             showDirectory();
             return;
         }
+        Bundle point = position();
         updateCollections();
         entryAdapter.rebuild();
         entryAdapter.notifyDataSetChanged();
+        restorePosition(point);
     }
 
     private LinearLayout toolbar() {
@@ -318,13 +397,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         } else if (!picking && !managing && !viewingHidden) row.addView(iconAction("add", R.string.dhikr_add, ACCENT, SOFT,
                 () -> {
                     if (prayer == null && selectedListId == null) showEditor(null, null);
-                    else {
-                        remember();
-                        picking = true;
-                        searchText = "";
-                        browseTopic = null;
-                        render(0, 0);
-                    }
+                    else startManagement(true);
                 }));
         return row;
     }
@@ -355,12 +428,12 @@ public final class AdhkarActivity extends LocalizedActivity {
                 LinearLayout browse = ui.row();
                 ui.weighted(browse, ui.quietButton(getString(browseTopic == null
                         ? R.string.dhikr_choose_section : browseTopic.label), this::chooseSection));
-                browse.addView(ui.quietButton(getString(R.string.dhikr_done), this::goBack));
+                browse.addView(ui.quietButton(getString(R.string.dhikr_done), this::finishManagement));
                 page.addView(browse);
             } else ui.title(page, getString(R.string.post_choose));
         } else if (managing) {
             LinearLayout actions = ui.row();
-            ui.weighted(actions, ui.quietButton(getString(R.string.dhikr_done), this::goBack));
+            ui.weighted(actions, ui.quietButton(getString(R.string.dhikr_done), this::finishManagement));
             if (prayer != null) ui.weighted(actions, ui.quietButton(getString(R.string.post_reset), this::confirmRestore));
             page.addView(actions);
             page.addView(ui.text(getString(filter == Filter.FAVORITES ? R.string.dhikr_favorites_hint
@@ -379,13 +452,8 @@ public final class AdhkarActivity extends LocalizedActivity {
             index.addView(heading);
         } else if (!picking && !managing && !viewingHidden) {
             LinearLayout utilities = ui.row();
-            TextView manage = ui.quietButton(getString(R.string.dhikr_manage), () -> {
-                remember();
-                if (selectedListId != null) { picking = true; browseTopic = null; }
-                else managing = true;
-                searchText = "";
-                render(0, 0);
-            });
+            TextView manage = ui.quietButton(getString(R.string.dhikr_manage),
+                    () -> startManagement(selectedListId != null));
             manage.setTextSize(Ui.readableSize(13));
             ui.weighted(utilities, manage);
             Switch counter = new Switch(this);
@@ -446,10 +514,15 @@ public final class AdhkarActivity extends LocalizedActivity {
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                if (searchText.isEmpty() && value.length() > 0) beforeSearch = position();
                 searchText = value.toString();
                 clear.setVisibility(searchText.isEmpty() ? View.INVISIBLE : View.VISIBLE);
                 entryAdapter.rebuild();
                 entryAdapter.notifyDataSetChanged();
+                if (searchText.isEmpty()) {
+                    restorePosition(beforeSearch);
+                    beforeSearch = null;
+                }
             }
             @Override public void afterTextChanged(Editable value) {}
         });
@@ -462,6 +535,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         activeEntry = null;
         if (home && list.getFirstVisiblePosition() == 0) homeTop = listTop();
         home = false;
+        beforeManagement = beforeSearch = beforeTopic = null;
         managing = false;
         browseTopic = null;
         picking = false;
@@ -560,13 +634,22 @@ public final class AdhkarActivity extends LocalizedActivity {
     }
 
     private void goBack() {
-        if (picking || managing) {
-            picking = managing = false;
-            browseTopic = null;
+        if (!searchText.isEmpty()) {
             searchText = "";
-            enterReader();
-        }
-        else if (!home || !searchText.isEmpty()) showDirectory();
+            render(0, 0);
+            restorePosition(beforeSearch);
+            beforeSearch = null;
+        } else if (picking && browseTopic != null) {
+            browseTopic = null;
+            render(0, 0);
+            restorePosition(beforeTopic);
+            beforeTopic = null;
+        } else if (picking || managing) {
+            finishManagement();
+        } else if (viewingHidden) {
+            showDirectory();
+            lists.manage();
+        } else if (!home) showDirectory();
         else finish();
     }
 
@@ -579,6 +662,8 @@ public final class AdhkarActivity extends LocalizedActivity {
         for (int i = 0; i < topics.length; i++) labels[i + 1] = getString(topics[i].label);
         ui.showDialog(new AlertDialog.Builder(this).setTitle(R.string.dhikr_choose_section)
                 .setItems(labels, (dialog, position) -> {
+                    if (browseTopic == null) beforeTopic = beforeSearch == null ? position() : beforeSearch;
+                    beforeSearch = null;
                     browseTopic = position == 0 ? null : topics[position - 1];
                     searchText = "";
                     render(0, 0);
@@ -687,7 +772,6 @@ public final class AdhkarActivity extends LocalizedActivity {
             order.save(scope(), ids);
             progress.clear(scope());
             refresh();
-            list.setSelection(0);
         });
     }
 
@@ -748,8 +832,6 @@ public final class AdhkarActivity extends LocalizedActivity {
         }
         @Override public ReaderRow getItem(int position) { return rows.isEmpty() ? null : rows.get(position); }
         @Override public long getItemId(int position) { return position; }
-        @Override public boolean isEnabled(int position) { return false; }
-        @Override public boolean areAllItemsEnabled() { return false; }
 
         @Override public View getView(int position, View reusable, ViewGroup parent) {
             ReaderRow row = getItem(position);
@@ -788,6 +870,7 @@ public final class AdhkarActivity extends LocalizedActivity {
 
     private record ReaderRow(DhikrTopic topic, Entry entry) {
         String key() { return topic.category.name() + ":" + entry.id(); }
+        String anchor() { return topic.name() + ":" + (entry == null ? "" : entry.id()); }
     }
 
     private View managementRow(Entry entry) {
@@ -1186,6 +1269,11 @@ public final class AdhkarActivity extends LocalizedActivity {
             }
             if (filter == Filter.FAVORITES && !library.favorite(saved) && !library.toggleFavorite(saved))
                 toast(R.string.dhikr_library_full);
+            if (original != null) {
+                // Keep the edited card in place, including a prayer-specific replacement.
+                refresh();
+                return;
+            }
             if (prayer == null && selectedListId == null
                     && (home || (filter == Filter.FAVORITES && !library.favorite(saved)) || topic != null)) {
                 clearScreen();
@@ -1220,6 +1308,8 @@ public final class AdhkarActivity extends LocalizedActivity {
     private void showSaved(Entry entry) {
         if (picking) {
             picking = false;
+            browseTopic = null;
+            beforeSearch = beforeManagement = beforeTopic = null;
             searchText = "";
         }
         if (!DhikrLibrary.matchesSearch(entry, DhikrLibrary.searchKey(searchText))) searchText = "";

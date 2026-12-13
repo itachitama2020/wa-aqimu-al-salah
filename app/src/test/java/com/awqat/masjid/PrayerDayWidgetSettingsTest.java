@@ -301,7 +301,8 @@ public class PrayerDayWidgetSettingsTest {
             assertTrue(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
             NumberControl hue = picker.findViewById(R.id.widget_color_hue);
             hue.field().setText("٩٩٩");
-            assertFalse(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
+            assertEquals(Integer.valueOf(359), hue.value());
+            assertTrue(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
             code.setText("#A64FCF");
             assertTrue(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
             code.setText("#A64FCE");
@@ -394,14 +395,11 @@ public class PrayerDayWidgetSettingsTest {
             assertFalse(hijri.getText().toString().contains("/"));
             textSize(activity, R.string.widget_day_prayer_names_size).setText("٩٢");
             textSize(activity, R.string.widget_day_prayer_times_size).setText("١٠١");
-            assertFalse(control(activity, R.string.settings_save).isEnabled());
-            String range = activity.getString(R.string.prayer_inline_number_range,
-                    DisplayFormat.digits(1), DisplayFormat.digits(100));
-            assertNotNull(find(activity.getWindow().getDecorView(), view -> view instanceof TextView text
-                    && range.contentEquals(text.getText()) && view.getVisibility() == View.VISIBLE));
+            assertTrue(control(activity, R.string.settings_save).isEnabled());
+            assertEquals("١٠٠", textSize(activity, R.string.widget_day_prayer_times_size).getText().toString());
             controller.recreate();
             activity = controller.get();
-            assertEquals("١٠١", textSize(activity, R.string.widget_day_prayer_times_size).getText().toString());
+            assertEquals("١٠٠", textSize(activity, R.string.widget_day_prayer_times_size).getText().toString());
             textSize(activity, R.string.widget_day_prayer_times_size).setText("٢١");
             TextView labels = activity.findViewById(R.id.widget_day_fajr_label);
             TextView times = activity.findViewById(R.id.widget_day_fajr_time);
@@ -520,13 +518,14 @@ public class PrayerDayWidgetSettingsTest {
             assertEquals(Integer.valueOf(100), percentage.value());
             enterNumber(activity, 60);
             percentage.field().setText("١٥٠");
-            assertFalse(control(activity, R.string.settings_save).isEnabled());
+            assertEquals(Integer.valueOf(100), percentage.value());
+            assertEquals(View.GONE, control(activity, R.string.settings_save).getVisibility());
             controller.recreate();
             activity = controller.get();
             percentage = numberControl(activity);
-            assertEquals("١٥٠", percentage.text());
-            assertEquals(60, percentage.lastValidValue());
-            assertFalse(control(activity, R.string.settings_save).isEnabled());
+            assertEquals("١٠٠", percentage.text());
+            assertEquals(100, percentage.lastValidValue());
+            assertEquals(View.GONE, control(activity, R.string.settings_save).getVisibility());
             percentage.field().setText("٧٠");
             assertEquals(Integer.valueOf(70), percentage.value());
             assertEquals(70, percentage.lastValidValue());

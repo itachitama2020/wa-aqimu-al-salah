@@ -120,6 +120,8 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
 
     private void createLayout() {
         ScrollView scroll = new ScrollView(this);
+        // A stable view id lets Android keep the reader's scroll on recreation.
+        scroll.setId(android.R.id.list);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(background);
         scroll.setLayoutDirection(L10n.layout());

@@ -73,17 +73,21 @@ public class PrayerSettingsTest {
             assertSame(root, content(activity));
             assertSame(early, prayerNumber(root, activity.getString(R.string.compact_early_time)));
             assertTrue(early.field().isEnabled());
-            assertEquals(-15, early.lastValidValue());
+            assertEquals(15, early.lastValidValue());
             early.field().setText("−١");
             tapText(early, "+");
             assertEquals(0, activity.settings.earlyOffsetFor(FAJR));
             assertTrue(activity.settings.earlyEnabledFor(FAJR));
             tapText(early, "+");
-            assertEquals(1, activity.settings.earlyOffsetFor(FAJR));
+            assertEquals(-1, activity.settings.earlyOffsetFor(FAJR));
+            assertEquals(activity.getString(R.string.relative_before_adhan, DisplayFormat.digits(1)),
+                    early.field().getStateDescription());
             tapText(early, "−");
             assertEquals(0, activity.settings.earlyOffsetFor(FAJR));
             early.field().setText("−٥");
-            assertEquals(-5, activity.settings.earlyOffsetFor(FAJR));
+            assertEquals(5, activity.settings.earlyOffsetFor(FAJR));
+            assertEquals(activity.getString(R.string.relative_after_adhan, DisplayFormat.digits(5)),
+                    early.field().getStateDescription());
 
             View adhan = findDescribedAction(root, "صوت الأذان ·");
             Switch fade = (Switch) findDescribedAction(root, activity.getString(R.string.compact_fade));
@@ -466,6 +470,7 @@ public class PrayerSettingsTest {
             control.field().requestFocus();
             control.field().setText("١٤");
             control.field().setText("١٤٠٠");
+            assertEquals(Integer.valueOf(AppSettings.MAX_QUIET_DURATION), control.value());
             activity.settings.quietTarawih = true;
             activity.settings.save();
             assertEquals(15, new AppSettings(activity).quietDurationFor(FAJR));
@@ -521,13 +526,13 @@ public class PrayerSettingsTest {
             View minus = findAction(content(activity), "−");
             assertNotNull(plus);
             assertNotNull(minus);
-            assertTrue(plus.performClick());
-            assertSame(plus, findAction(content(activity), "+"));
+            assertTrue(minus.performClick());
+            assertSame(minus, findAction(content(activity), "−"));
             assertInlineSave(activity);
             assertEquals(activity.time(originalAdhan.plusMinutes(1)), centeredAdhanTime(activity));
-            assertTrue(plus.performClick());
-            assertFalse(plus.isEnabled());
-            assertTrue(minus.isEnabled());
+            assertTrue(minus.performClick());
+            assertFalse(minus.isEnabled());
+            assertTrue(plus.isEnabled());
             assertEquals(AppSettings.MAX_PRAYER_OFFSET - 2, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
 
@@ -535,7 +540,9 @@ public class PrayerSettingsTest {
             activity = controller.get();
             assertNotNull(findDescribedAction(content(activity), "صوت الأذان ·"));
             assertTrue(prayerNumber(content(activity), "مستوى صوت الأذان").field().isEnabled());
-            assertFalse(findText(content(activity), "+").isEnabled());
+            assertFalse(findText(content(activity), "−").isEnabled());
+            assertEquals(Integer.valueOf(-AppSettings.MAX_PRAYER_OFFSET),
+                    prayerNumber(content(activity), "تقديم أو تأخير الموعد").value());
             assertInlineSave(activity);
             assertEquals(activity.time(originalAdhan.plusMinutes(2)), centeredAdhanTime(activity));
             assertEquals(AppSettings.MAX_PRAYER_OFFSET - 2, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
@@ -547,11 +554,32 @@ public class PrayerSettingsTest {
             assertNotNull(findText(content(activity), "صلوات اليوم"));
             assertFalse(activity.isFinishing());
             tapText(activity, "الفجر");
-            tapText(activity, "−");
-            assertFalse(findText(content(activity), "−").isEnabled());
+            tapText(activity, "+");
+            assertFalse(findText(content(activity), "+").isEnabled());
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
             tapText(activity, "حفظ");
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+        }
+    }
+
+    @Test public void typedAdhanLeadsSurviveRotationWithoutReversingTheSavedClockTime() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            var scheduled = activity.settings.prayerTimes(activity.today()).get(ASR);
+            tapText(activity, "العصر");
+            NumberControl input = prayerNumber(content(activity), "تقديم أو تأخير الموعد");
+            input.field().setText("+٥");
+            assertEquals(activity.time(scheduled.minusMinutes(5)), centeredAdhanTime(activity));
+            controller.recreate();
+            activity = controller.get();
+            input = prayerNumber(content(activity), "تقديم أو تأخير الموعد");
+            assertEquals(Integer.valueOf(5), input.value());
+            assertEquals(activity.time(scheduled.minusMinutes(5)), centeredAdhanTime(activity));
+            input.field().setText("-7");
+            assertEquals(activity.time(scheduled.plusMinutes(7)), centeredAdhanTime(activity));
+            assertEquals(0, new AppSettings(activity).prayerOffset(ASR));
+            tapText(activity, "حفظ");
+            assertEquals(7, new AppSettings(activity).prayerOffset(ASR));
         }
     }
 
@@ -608,7 +636,7 @@ public class PrayerSettingsTest {
             assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertInlineSave(activity);
             tapText(activity, "حفظ");
-            assertEquals(1, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            assertEquals(-1, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertNoVisibleSave(activity);
         }
     }
@@ -650,10 +678,12 @@ public class PrayerSettingsTest {
             assertTrue(after.field().isEnabled());
             assertTrue(after.getAlpha() > .5f);
             assertEquals(Integer.valueOf(0), before.value());
-            tapText(before, "−");
+            tapText(before, "+");
             assertEquals(1, activity.settings.quietLeadFor(FAJR));
-            tapText(before, "+");
-            tapText(before, "+");
+            assertEquals(activity.getString(R.string.relative_before_adhan, DisplayFormat.digits(1)),
+                    before.field().getStateDescription());
+            tapText(before, "−");
+            tapText(before, "−");
             assertEquals(-1, activity.settings.quietLeadFor(FAJR));
             assertEquals(15, activity.settings.quietDurationFor(FAJR));
             after.field().setText("١٨");
@@ -748,7 +778,7 @@ public class PrayerSettingsTest {
             tapText(activity, "+");
             tapText(activity, "حفظ");
             AppSettings afterPrayerEdit = new AppSettings(activity);
-            assertEquals(1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
+            assertEquals(-1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
             assertEquals("مدينة محفوظة من جلسة أخرى", afterPrayerEdit.city);
         }
     }
@@ -1020,7 +1050,7 @@ public class PrayerSettingsTest {
             assertFixedSave(activity);
             tapText(activity, "حفظ");
             assertNoVisibleSave(activity);
-            assertEquals(1, new AppSettings(activity).prayerOffset(FAJR));
+            assertEquals(-1, new AppSettings(activity).prayerOffset(FAJR));
         }
     }
 
@@ -1150,7 +1180,7 @@ public class PrayerSettingsTest {
             assertFalse(backups.dirty());
             tapText(activity, activity.getString(R.string.settings_save));
             idle();
-            assertEquals(originalOffset + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+            assertEquals(originalOffset - 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
             assertTrue(backups.dirty());
 
             activity.openTab(3);
@@ -1358,7 +1388,7 @@ public class PrayerSettingsTest {
             NumberControl start = prayerNumber(content(activity), activity.getString(R.string.timing_friday_quiet_start));
             int previousStart = activity.settings.fridayQuietOffset(true);
             tapText(start, "+");
-            assertEquals(previousStart + 1, activity.settings.fridayQuietOffset(true));
+            assertEquals(previousStart - 1, activity.settings.fridayQuietOffset(true));
             tapText(start, "−");
             assertEquals(previousStart, activity.settings.fridayQuietOffset(true));
             assertTrue(duration.field().isEnabled());
@@ -1419,7 +1449,7 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void notificationOffsetControlsPreserveSavedTimesAndMoveChronologically() {
+    @Test public void notificationLeadsPreserveSavedTimesAndDisplayPositiveBefore() {
         AppSettings saved = new AppSettings(RuntimeEnvironment.getApplication());
         saved.suhoorMinutes = 35;
         saved.quietTarawih = true;
@@ -1434,19 +1464,25 @@ public class PrayerSettingsTest {
             NumberControl suhoor = prayerNumber(root, activity.getString(R.string.timing_suhoor_offset));
             NumberControl tarawih = prayerNumber(root, activity.getString(R.string.timing_tarawih_start));
             NumberControl quiet = prayerNumber(root, activity.getString(R.string.timing_tarawih_quiet_start));
-            assertEquals(Integer.valueOf(-35), suhoor.value());
-            assertEquals(Integer.valueOf(20), tarawih.value());
-            assertEquals(Integer.valueOf(-12), quiet.value());
+            assertEquals(Integer.valueOf(35), suhoor.value());
+            assertEquals(Integer.valueOf(-20), tarawih.value());
+            assertEquals(Integer.valueOf(12), quiet.value());
+            assertEquals(activity.getString(R.string.relative_before_fajr, DisplayFormat.digits(35)),
+                    suhoor.field().getStateDescription());
+            assertEquals(activity.getString(R.string.relative_after_isha, DisplayFormat.digits(20)),
+                    tarawih.field().getStateDescription());
+            assertEquals(activity.getString(R.string.relative_before_tarawih, DisplayFormat.digits(12)),
+                    quiet.field().getStateDescription());
             tapText(suhoor, "+");
             tapText(tarawih, "−");
             tapText(quiet, "+");
             tapText(activity, activity.getString(R.string.settings_save));
             AppSettings restored = new AppSettings(activity);
-            assertEquals(-34, restored.suhoorOffset());
-            assertEquals(19, restored.tarawihStartOffset());
-            assertEquals(-11, restored.tarawihQuietOffset(true));
-            assertEquals(35 - 1, restored.suhoorMinutes);
-            assertEquals(12 - 1, restored.tarawihQuietBeforeMinutes);
+            assertEquals(-36, restored.suhoorOffset());
+            assertEquals(21, restored.tarawihStartOffset());
+            assertEquals(-13, restored.tarawihQuietOffset(true));
+            assertEquals(36, restored.suhoorMinutes);
+            assertEquals(13, restored.tarawihQuietBeforeMinutes);
             assertEquals(saved.tarawihQuietDuration(), restored.tarawihQuietDuration());
         }
     }

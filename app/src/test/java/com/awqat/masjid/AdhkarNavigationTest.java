@@ -198,10 +198,60 @@ public class AdhkarNavigationTest {
             assertNotNull(box);
             box.performClick();
             activity.onBackPressed();
+            assertNotNull(text(layout(activity), R.string.dhikr_choose_section));
+            description(layout(activity), activity.getString(R.string.dhikr_back)).performClick();
             assertNotNull(text(layout(activity), R.string.dhikr_manage));
             var entries = new DhikrLibrary(activity).entriesInReadingList(section.id());
             assertEquals(1, entries.size());
             assertTrue(entries.get(0).categories().contains(DhikrCatalog.Category.EVENING));
+        }
+    }
+
+    @Test public void searchAndManagementRestoreTheirParentEvenWhenResumeIsOff() {
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        new DhikrLibrary(app).preferences().edit().putBoolean("resumeReader", false).apply();
+        try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
+            var activity = controller.get();
+            description(layout(activity), activity.getString(R.string.dhikr_all)).performClick();
+            var search = (android.widget.EditText)find(layout(activity), v -> v instanceof android.widget.EditText);
+            search.setText("الله");
+            text(layout(activity), R.string.dhikr_manage).performClick();
+            var field = (android.widget.EditText)find(layout(activity), v -> v instanceof android.widget.EditText);
+            field.setText("الليل");
+            controller.recreate();
+            activity = controller.get();
+            description(layout(activity), activity.getString(R.string.dhikr_back)).performClick();
+            assertNotNull(text(layout(activity), R.string.dhikr_done));
+            activity.onBackPressed();
+            search = (android.widget.EditText)find(layout(activity), v -> v instanceof android.widget.EditText);
+            assertEquals("الله", search.getText().toString());
+            activity.onBackPressed();
+            assertNotNull(text(layout(activity), R.string.dhikr_manage));
+            activity.onBackPressed();
+            assertNotNull(text(layout(activity), R.string.dhikr_list_new));
+            assertFalse(activity.isFinishing());
+            activity.onBackPressed();
+            assertTrue(activity.isFinishing());
+        }
+    }
+
+    @Test public void returningFromPickerRestoresScrolledPositionWithoutBookmark() {
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        new DhikrLibrary(app).preferences().edit().putBoolean("resumeReader", false).apply();
+        try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
+            var activity = controller.get();
+            description(layout(activity), activity.getString(R.string.post_title, PrayerEngine.Prayer.FAJR.label)).performClick();
+            var list = (android.widget.ListView)find(layout(activity), v -> v instanceof android.widget.ListView);
+            list.setSelectionFromTop(4, -17);
+            layout(activity);
+            assertEquals(4, list.getFirstVisiblePosition());
+            description(layout(activity), activity.getString(R.string.dhikr_add)).performClick();
+            controller.recreate();
+            activity = controller.get();
+            activity.onBackPressed();
+            list = (android.widget.ListView)find(layout(activity), v -> v instanceof android.widget.ListView);
+            assertEquals(4, list.getFirstVisiblePosition());
+            assertEquals(-17, list.getChildAt(0).getTop());
         }
     }
 

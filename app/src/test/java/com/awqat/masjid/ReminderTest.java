@@ -282,7 +282,8 @@ public class ReminderTest {
             assertNotNull(visibleLabel(form, activity.getString(R.string.reminder_unlimited)));
             findDescription(form, activity.getString(R.string.number_control_decrease)).performClick();
             assertEquals("999", DisplayFormat.asciiNumber(count.getText().toString()));
-            count.setText("٩٩٩");
+            count.setText("١٠٠٠");
+            assertEquals("999", DisplayFormat.asciiNumber(count.getText().toString()));
             View increase = findDescription(form, activity.getString(R.string.number_control_increase));
             increase.performClick();
             assertNotNull(visibleLabel(form, activity.getString(R.string.reminder_unlimited)));

@@ -82,7 +82,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
     private NumberControl horizontalMargin;
     private TapAction tapAction;
     private TextView touchNote;
-    private ScrollView scroll;
+    private PageScroll scroll;
     private NumberControl opacity;
     private TextView opacityError;
     private TextView saveButton;
@@ -117,7 +117,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         setTitle(R.string.widget_day_settings);
         showPage(dark, savedState == null ? Bundle.EMPTY : savedState);
         if (savedState != null) {
-            scroll.post(() -> scroll.scrollTo(0, savedState.getInt(SCROLL)));
+            scroll.restore(savedState.getInt(SCROLL));
             Bundle colorEdit = savedState.getBundle(COLOR_EDIT);
             if (colorEdit == null) {
                 opacity.restoreSelection(savedState.getInt(OPACITY_CURSOR_START, -1),
@@ -163,7 +163,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         preview.setFocusable(true);
         header.addView(preview, new LinearLayout.LayoutParams(Ui.MATCH, ui.dp(preview.heightDp)));
         root.addView(header, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-        scroll = new ScrollView(this);
+        scroll = new PageScroll(this);
         scroll.setFillViewport(true);
         root.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1f));
         LinearLayout page = ui.column();
@@ -756,7 +756,7 @@ public final class PrayerDayWidgetSettingsActivity extends LocalizedActivity {
         state.putBundle(PRAYER_TIMES, prayerTimes.state());
         state.putBundle(COUNTDOWN, countdownText.state());
         state.putString(TAP_ACTION, tapAction.name());
-        state.putInt(SCROLL, scroll.getScrollY());
+        state.putInt(SCROLL, scroll.position());
         state.putBoolean(SHOW_TITLE, showTitle.isChecked());
         state.putString(TITLE, customTitle.getText().toString());
         state.putInt(OPACITY, opacity.lastValidValue());

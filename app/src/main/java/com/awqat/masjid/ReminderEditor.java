@@ -282,7 +282,7 @@ final class ReminderEditor {
         Ui.numericInput(count, 19);
         count.setKeyListener(DigitsKeyListener.getInstance(numericKeyCharacters()));
         count.setRawInputType(InputType.TYPE_CLASS_NUMBER);
-        count.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
+        NumericBounds.attach(count, 1, AppSettings.Reminder.MAX_REPEAT_COUNT, false);
         count.setContentDescription(label);
         ui.field(count);
         String current = draft.getString("count", "");

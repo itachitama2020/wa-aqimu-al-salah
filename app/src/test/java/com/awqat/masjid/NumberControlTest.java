@@ -29,24 +29,62 @@ import java.util.List;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ-w384dp-h823dp-300dpi")
 public class NumberControlTest {
-    @Test public void localizedInputKeepsInvalidDraftAndAdjustsFromLastValidValue() {
+    @Test public void localizedOverflowClampsImmediatelyAndSurvivesRecreation() {
         NumberControl control = control(-15, 15, 4, "−۰۷");
         assertEquals(Integer.valueOf(-7), control.value());
         control.field().setText("+١٢");
         assertEquals(12, control.lastValidValue());
         assertEquals(Integer.valueOf(12), control.value());
         control.field().setText("١٢٢");
-        assertEquals("١٢٢", control.text());
-        assertNull(control.value());
-        assertEquals(12, control.lastValidValue());
+        assertEquals("١٥", control.text());
+        assertEquals(Integer.valueOf(15), control.value());
+        assertEquals(15, control.lastValidValue());
 
         NumberControl recreated = control(-15, 15, control.lastValidValue(), control.text());
-        assertEquals("١٢٢", recreated.text());
-        assertNull(recreated.value());
-        assertEquals(12, recreated.lastValidValue());
+        assertEquals("١٥", recreated.text());
+        assertEquals(Integer.valueOf(15), recreated.value());
+        assertEquals(15, recreated.lastValidValue());
         assertTrue(button(recreated, 0).performClick());
-        assertEquals("١١", recreated.text());
-        assertEquals(Integer.valueOf(11), recreated.value());
+        assertEquals("١٤", recreated.text());
+        assertEquals(Integer.valueOf(14), recreated.value());
+        recreated.field().setText("−");
+        assertNull(recreated.value());
+        recreated.field().append("۹۹۹۹۹۹۹۹۹۹۹۹۹۹۹۹۹۹");
+        assertEquals("−١٥", recreated.text());
+        assertFalse(button(recreated, 0).isEnabled());
+    }
+
+    @Test public void repeatedNinesStopAtSixtyAndPartialNumbersRemainEditable() {
+        NumberControl fade = control(3, 60, 7, null);
+        fade.field().setText("١");
+        assertEquals("١", fade.text());
+        fade.field().append("٨");
+        assertEquals(Integer.valueOf(18), fade.value());
+        fade.field().setText("٩");
+        for (int i = 0; i < 5; i++) {
+            fade.field().append("٩");
+            assertEquals("٦٠", fade.text());
+            assertEquals(2, fade.field().getSelectionStart());
+        }
+        NumberControl goal = control(0, DhikrLibrary.MAX_REPETITIONS, 1, null);
+        goal.field().setText("0");
+        assertEquals(Integer.valueOf(0), goal.value());
+        goal.field().setText("10000");
+        assertEquals(Integer.valueOf(DhikrLibrary.MAX_REPETITIONS), goal.value());
+    }
+
+    @Test public void decimalsPreserveFractionAndPartialSignUntilAnActualOverflow() {
+        var input = new android.widget.EditText(RuntimeEnvironment.getApplication());
+        NumericBounds.attach(input, -90, 90, false);
+        input.setText("−٠٫");
+        input.append("٥");
+        assertEquals("−٠٫٥", input.getText().toString());
+        input.setText("-90.1");
+        assertEquals("-90", DisplayFormat.asciiNumber(input.getText().toString()));
+        input.setText("+٨٩٫٩");
+        assertEquals("+٨٩٫٩", input.getText().toString());
+        input.setText("٩١");
+        assertEquals("90", DisplayFormat.asciiNumber(input.getText().toString()));
     }
 
     @Test public void buttonsHonorBoundsAndKeepTheEditableValueBetweenTheirTouchTargets() {

@@ -33,6 +33,7 @@ final class DhikrListDialogs {
     private Mode mode;
     private String listId;
     private String entryId;
+    private boolean fromDirectory;
 
     DhikrListDialogs(Activity activity, Ui ui, DhikrLibrary library, Runnable onChanged,
                      Consumer<String> openList, Consumer<String> shareList, Runnable openHidden) {
@@ -45,9 +46,13 @@ final class DhikrListDialogs {
         this.openHidden = openHidden;
     }
 
-    void createSection() { editName(null, null, null); }
+    void createSection() {
+        fromDirectory = false;
+        editName(null, null, null);
+    }
 
     void manage() {
+        fromDirectory = true;
         var lists = library.readingLists();
         var builder = new AlertDialog.Builder(activity).setCustomTitle(heading(activity.getString(R.string.dhikr_lists_title)))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -61,12 +66,17 @@ final class DhikrListDialogs {
                 var item = lists.get(i);
                 names[i] = item.pinned() ? activity.getString(R.string.dhikr_list_pinned_name, item.name()) : item.name();
             }
-            builder.setItems(names, (pressed, position) -> manage(lists.get(position).id()));
+            builder.setItems(names, (pressed, position) -> actions(lists.get(position).id()));
         }
         show(builder.create(), Mode.MANAGE, null, null);
     }
 
     void manage(String id) {
+        fromDirectory = false;
+        actions(id);
+    }
+
+    private void actions(String id) {
         var list = library.readingList(id);
         if (list == null) {
             manage();
@@ -78,15 +88,22 @@ final class DhikrListDialogs {
         addAction(actions, R.string.dhikr_list_rename, () -> editName(id, null, null), true);
         addAction(actions, list.pinned() ? R.string.dhikr_list_unpin : R.string.dhikr_list_pin, () -> {
             if (library.toggleReadingListPin(id)) onChanged.run();
-            manage(id);
+            actions(id);
         }, true);
         addAction(actions, R.string.dhikr_list_delete, () -> confirmDelete(id), true);
         var pane = new AlertDialog.Builder(activity).setCustomTitle(heading(list.name())).setView(scroll(actions))
-                .setNegativeButton(R.string.dhikr_lists_back, (pressed, which) -> manage()).create();
+                .setNegativeButton(fromDirectory ? R.string.dhikr_lists_back : android.R.string.cancel,
+                        (pressed, which) -> returnToDirectory()).create();
+        pane.setOnCancelListener(pressed -> returnToDirectory());
         show(pane, Mode.ACTIONS, id, null);
     }
 
+    private void returnToDirectory() {
+        if (fromDirectory) manage();
+    }
+
     void choose(DhikrCatalog.Entry entry) {
+        fromDirectory = false;
         var lists = library.readingLists();
         String id = entry.id();
         var builder = new AlertDialog.Builder(activity).setCustomTitle(heading(activity.getString(R.string.dhikr_list_choose)))
@@ -181,8 +198,8 @@ final class DhikrListDialogs {
     private void returnFromName(String id, String fromEntry) {
         DhikrCatalog.Entry entry = fromEntry == null ? null : library.entry(fromEntry);
         if (entry != null) choose(entry);
-        else if (id != null) manage(id);
-        else manage();
+        else if (id != null) actions(id);
+        else returnToDirectory();
     }
 
     private void confirmDelete(String id) {
@@ -193,19 +210,20 @@ final class DhikrListDialogs {
         }
         var pane = new AlertDialog.Builder(activity).setCustomTitle(heading(activity.getString(R.string.dhikr_list_delete)))
                 .setMessage(activity.getString(R.string.dhikr_list_delete_confirm, list.name()))
-                .setNegativeButton(android.R.string.cancel, (pressed, which) -> manage(id))
+                .setNegativeButton(android.R.string.cancel, (pressed, which) -> actions(id))
                 .setPositiveButton(R.string.dhikr_list_delete, (pressed, which) -> {
                     if (library.deleteReadingList(id)) onChanged.run();
-                    manage();
+                    returnToDirectory();
                 }).create();
         show(pane, Mode.DELETE, id, null);
-        pane.setOnCancelListener(pressed -> manage(id));
+        pane.setOnCancelListener(pressed -> actions(id));
     }
 
     Bundle saveState() {
         if (mode == null) return null;
         Bundle state = new Bundle();
         state.putString("mode", mode.name());
+        state.putBoolean("directory", fromDirectory);
         state.putString("list", listId);
         state.putString("entry", entryId);
         if (nameField != null) state.putString("name", nameField.getText().toString());
@@ -214,6 +232,7 @@ final class DhikrListDialogs {
 
     void restoreState(Bundle state) {
         if (state == null) return;
+        fromDirectory = state.getBoolean("directory");
         String id = state.getString("list");
         String entry = state.getString("entry");
         String restored = state.getString("mode", "");
@@ -221,7 +240,7 @@ final class DhikrListDialogs {
             if (!candidate.name().equals(restored)) continue;
             switch (candidate) {
                 case MANAGE -> manage();
-                case ACTIONS -> manage(id);
+                case ACTIONS -> actions(id);
                 case PICK -> {
                     DhikrCatalog.Entry selected = entry == null ? null : library.entry(entry);
                     if (selected != null) choose(selected);

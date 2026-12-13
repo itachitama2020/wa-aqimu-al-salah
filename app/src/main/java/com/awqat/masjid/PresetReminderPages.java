@@ -250,9 +250,9 @@ final class PresetReminderPages {
 
         private void renderFasting() {
             PresetReminders.Fasting value = draft.presetFasting;
-            check(R.string.preset_fasting_enabled, value.enabled(), next -> replaceFasting(value.withEnabled(next)));
+            check(R.string.preset_fasting_enabled, value.enabled(), next -> replaceFasting(draft.presetFasting.withEnabled(next)));
             if (!value.enabled()) return;
-            action(R.string.preset_anchor, fastingAnchorLabel(value.anchor()), () -> chooseFastingAnchor(value));
+            action(R.string.preset_anchor, fastingAnchorLabel(value.anchor()), () -> chooseFastingAnchor(draft.presetFasting));
             if (value.anchor() == PresetReminders.FastingAnchor.CLOCK) {
                 action(R.string.preset_fasting_time, clock(value.clock()), () -> time(null, value.clock()));
             } else {
@@ -314,9 +314,9 @@ final class PresetReminderPages {
         private void renderDaily(PresetReminders.Kind kind) {
             PresetReminders.Daily value = draft.presetDaily.get(kind);
             if (kind != PresetReminders.Kind.MORNING) ui.line(body);
-            check(kind.label, value.enabled(), enabled -> replaceDaily(kind, value.withEnabled(enabled)));
+            check(kind.label, value.enabled(), enabled -> replaceDaily(kind, draft.presetDaily.get(kind).withEnabled(enabled)));
             if (!value.enabled()) return;
-            action(R.string.preset_anchor, anchorLabel(value.anchor()), () -> chooseAnchor(kind, value));
+            action(R.string.preset_anchor, anchorLabel(value.anchor()), () -> chooseAnchor(kind, draft.presetDaily.get(kind)));
             if (value.anchor() == PresetReminders.Anchor.CLOCK) {
                 action(R.string.preset_clock, clock(value.clock()), () ->
                         time(kind, value.clock()));
@@ -330,7 +330,7 @@ final class PresetReminderPages {
                             updateSaveVisibility();
                         }));
             }
-            action(R.string.preset_weekdays, daysLabel(value.days()), () -> chooseDays(kind, value));
+            action(R.string.preset_weekdays, daysLabel(value.days()), () -> chooseDays(kind, draft.presetDaily.get(kind)));
             action(R.string.preset_sound, soundLabel(value.sound()), () -> chooseSound(kind, value.sound()));
             new AlertOptionControls(activity, body, value.alertOptions(), true, next -> {
                 draft.presetDaily.put(kind, draft.presetDaily.get(kind).withAlertOptions(next));

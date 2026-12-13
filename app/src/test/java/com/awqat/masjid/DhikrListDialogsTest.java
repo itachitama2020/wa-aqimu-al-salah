@@ -114,6 +114,30 @@ public final class DhikrListDialogsTest {
         }
     }
 
+    @Test public void dismissOnlyReturnsToAnActualParent() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            var library = new DhikrLibrary(activity);
+            var section = library.saveReadingList(null, "ورد");
+            var dialogs = dialogs(activity, library, new ArrayList<>());
+            dialogs.createSection();
+            press(AlertDialog.BUTTON_NEGATIVE);
+            assertNull(dialogs.saveState());
+            dialogs.manage();
+            var items = ShadowAlertDialog.getLatestAlertDialog().getListView();
+            items.performItemClick(items.getAdapter().getView(0, null, items), 0, 0);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals("ACTIONS", dialogs.saveState().getString("mode"));
+            ShadowAlertDialog.getLatestAlertDialog().cancel();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals("MANAGE", dialogs.saveState().getString("mode"));
+            dialogs.manage(section.id());
+            ShadowAlertDialog.getLatestAlertDialog().cancel();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertNull(dialogs.saveState());
+        }
+    }
+
     private static DhikrListDialogs dialogs(Activity activity, DhikrLibrary library, List<String> opened) {
         return new DhikrListDialogs(activity, new Ui(activity), library, () -> {}, opened::add, ignored -> {}, () -> {});
     }

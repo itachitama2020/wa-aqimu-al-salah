@@ -13,7 +13,6 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
@@ -35,7 +34,7 @@ public final class SoundLibraryActivity extends LocalizedActivity {
     private String previewKey;
     private long previewRequest;
     private boolean changed;
-    private ScrollView scroll;
+    private PageScroll scroll;
     private TextView importButton;
     private AudioQuotaUi quota;
     private int usageRequest;
@@ -71,8 +70,9 @@ public final class SoundLibraryActivity extends LocalizedActivity {
         ui.weighted(header, ui.text(getString(R.string.sound_library_title), 23, Ui.INK, true));
         page.addView(header);
 
-        scroll = new ScrollView(this);
+        scroll = new PageScroll(this);
         scroll.setFillViewport(true);
+        if (state != null) scroll.restore(state.getInt("soundY"));
         list = ui.column();
         LinearLayout body = ui.column();
         scroll.addView(body);
@@ -326,6 +326,7 @@ public final class SoundLibraryActivity extends LocalizedActivity {
     @Override public Object onRetainNonConfigurationInstance() { return pending; }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("soundY", scroll.position());
         state.putBoolean("soundLibraryChanged", changed);
         state.putBoolean("finishAfterSave", finishAfterSave);
         super.onSaveInstanceState(state);

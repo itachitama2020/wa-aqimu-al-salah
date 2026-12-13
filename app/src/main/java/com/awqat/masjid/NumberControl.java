@@ -91,6 +91,7 @@ final class NumberControl extends LinearLayout {
 
         lastValidValue = Math.max(minimum, Math.min(maximum, initialValue));
         field.setText(initialText == null ? format(lastValidValue) : initialText);
+        NumericBounds.attach(field, minimum, maximum, showPositiveSign);
         Integer entered = value();
         if (entered != null) lastValidValue = entered;
         updateButtons();

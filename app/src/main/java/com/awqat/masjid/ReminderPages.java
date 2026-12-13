@@ -90,6 +90,8 @@ final class ReminderPages {
         empty.addView(ui.text(message, 15, SUB, false));
     }
 
+    boolean showingHidden() { return showingHidden; }
+
     boolean closeHidden() {
         if (!showingHidden) return false;
         showingHidden = false;

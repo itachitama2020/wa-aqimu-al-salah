@@ -44,14 +44,15 @@ final class PrayerOffsetControl extends LinearLayout {
 
         LinearLayout buttons = ui.row();
         buttons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        earlier = ui.stepButton("−", R.string.prayer_offset_move_earlier, () -> change(value - 1));
-        later = ui.stepButton("+", R.string.prayer_offset_move_later, () -> change(value + 1));
+        // Keep the model chronological. Display positive leads and negative delays.
+        earlier = ui.stepButton("+", R.string.prayer_offset_move_earlier, () -> change(value - 1));
+        later = ui.stepButton("−", R.string.prayer_offset_move_later, () -> change(value + 1));
         duration = ui.button("", false, () -> restoreEditor(null));
         duration.setTextSize(Ui.readableSize(16));
         duration.setFontFeatureSettings("tnum");
-        buttons.addView(earlier, ui.stepSize());
-        buttons.addView(duration, new LayoutParams(0, WRAP, 1));
         buttons.addView(later, ui.stepSize());
+        buttons.addView(duration, new LayoutParams(0, WRAP, 1));
+        buttons.addView(earlier, ui.stepSize());
         addView(buttons, new LayoutParams(MATCH, WRAP));
 
         refreshValue(initial);
@@ -60,7 +61,7 @@ final class PrayerOffsetControl extends LinearLayout {
     static String label(Context context, int minutes) {
         if (minutes == 0) return context.getString(R.string.prayer_offset_exact);
         return context.getString(minutes < 0 ? R.string.prayer_offset_before : R.string.prayer_offset_after,
-                duration(context, minutes, minutes < 0 ? "−" : "+"));
+                duration(context, minutes, minutes < 0 ? "+" : "−"));
     }
 
     static String duration(Context context, int minutes) {

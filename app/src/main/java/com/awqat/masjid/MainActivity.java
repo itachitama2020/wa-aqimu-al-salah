@@ -61,11 +61,13 @@ public final class MainActivity extends LocalizedActivity {
     private TextView headerPlace;
     private View settingsSaveFooter;
     private FrameLayout scrollArea;
-    private ScrollView scroll;
+    private PageScroll scroll;
+    private final Bundle pagePositions = new Bundle();
+    private String renderedPage;
+    private boolean remindersFromNotifications;
     private int tab;
     private PrayerEngine.Prayer schedulePrayer;
     private LocalDate schedulePrayerDate;
-    private int scheduleScroll;
     private TextView countdown;
     private LocalDate homeDate;
     private PrayerExtras.Slot next;
@@ -113,7 +115,8 @@ public final class MainActivity extends LocalizedActivity {
             if (state.containsKey("schedulePrayerDate")) {
                 schedulePrayerDate = LocalDate.ofEpochDay(state.getLong("schedulePrayerDate"));
             }
-            scheduleScroll = state.getInt("scheduleScroll");
+            if (state.getBundle("pagePositions") != null) pagePositions.putAll(state.getBundle("pagePositions"));
+            remindersFromNotifications = state.getBoolean("remindersFromNotifications");
             schedules.restoreState(state);
             preferences.restoreState(state);
             backupPage.restoreState(state);
@@ -125,7 +128,7 @@ public final class MainActivity extends LocalizedActivity {
         }
         render(true);
         if (state != null) {
-            restoreScroll(state.getInt("scroll", 0));
+            scroll.restore(state.getInt("scroll", 0));
             preferences.reopenDraft();
         }
         schedules.resumeEditor();
@@ -133,11 +136,12 @@ public final class MainActivity extends LocalizedActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("tab", tab);
-        state.putInt("scroll", scroll == null ? 0 : scroll.getScrollY());
+        state.putInt("scroll", scroll == null ? 0 : scroll.position());
+        state.putBundle("pagePositions", new Bundle(pagePositions));
+        state.putBoolean("remindersFromNotifications", remindersFromNotifications);
         if (schedulePrayer != null) {
             state.putString("schedulePrayer", schedulePrayer.name());
             if (schedulePrayerDate != null) state.putLong("schedulePrayerDate", schedulePrayerDate.toEpochDay());
-            state.putInt("scheduleScroll", scheduleScroll);
         }
         schedules.saveState(state);
         preferences.saveState(state);
@@ -240,6 +244,11 @@ public final class MainActivity extends LocalizedActivity {
             return;
         }
         if (tab == 3 && preferences.goBack()) return;
+        if (tab == 1 && schedules.backToCalendarParent()) return;
+        if (tab == 2 && remindersFromNotifications) {
+            openTab(3, () -> preferences.openNotificationSettings(() -> {}));
+            return;
+        }
         openTab(0);
     }
 
@@ -366,6 +375,10 @@ public final class MainActivity extends LocalizedActivity {
         openTab(target);
     }
 
+    void openRemindersFromNotifications() {
+        openTab(2, () -> remindersFromNotifications = true);
+    }
+
     void openTab(int target) {
         openTab(target, () -> {});
     }
@@ -387,13 +400,14 @@ public final class MainActivity extends LocalizedActivity {
         }
         if (target != tab) preferences.cancelLocation();
         if (target != 3) backupPage.cancelPendingRestore();
+        if (target != 2) remindersFromNotifications = false;
+        if (target != 1) schedules.clearCalendarParent();
         tab = target;
         render(true);
         afterNavigation.run();
     }
 
     private void openSchedulePrayer(PrayerEngine.Prayer prayer, LocalDate calendarDate) {
-        scheduleScroll = scroll.getScrollY();
         schedulePrayer = prayer;
         schedulePrayerDate = calendarDate;
         render(true);
@@ -403,7 +417,6 @@ public final class MainActivity extends LocalizedActivity {
         preferences.leaveDirectPrayer(() -> {
             clearSchedulePrayer();
             render(true);
-            restoreScroll(scheduleScroll);
         });
     }
 
@@ -413,8 +426,24 @@ public final class MainActivity extends LocalizedActivity {
         schedulePrayerDate = null;
     }
 
-    void render(boolean resetScroll) {
-        int savedScroll = !resetScroll && scroll != null ? scroll.getScrollY() : 0;
+    // One position per parent page. Edits and sibling switches never push a history entry.
+    private String pageKey() {
+        if (schedulePrayer != null || schedules.hasEditor() || PresetReminderPages.hasForm(this)) return null;
+        return switch (tab) {
+            case 1 -> schedules.calendarKey();
+            case 2 -> schedules.reminderKey();
+            case 3 -> preferences.pageKey();
+            default -> "today";
+        };
+    }
+
+    void render(boolean navigation) {
+        int current = scroll == null ? 0 : scroll.position();
+        if (renderedPage != null) pagePositions.putInt(renderedPage, current);
+        String destination = pageKey();
+        int savedScroll = !navigation && java.util.Objects.equals(renderedPage, destination)
+                ? current : destination == null ? 0 : pagePositions.getInt(destination, 0);
+        renderedPage = destination;
         backupPage.leave();
         backupAccountSlot = null;
         headerPlace = null;
@@ -425,7 +454,7 @@ public final class MainActivity extends LocalizedActivity {
         root.setBackgroundColor(BG);
         Ui.insetPage(getWindow(), root, initialDark);
         if (schedulePrayer == null && !(tab == 3 && preferences.hasPrayerPage())) addHeader();
-        scroll = new ScrollView(this);
+        scroll = new PageScroll(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
         scrollArea = new FrameLayout(this);
@@ -459,7 +488,7 @@ public final class MainActivity extends LocalizedActivity {
         addNavigation();
         setContentView(root);
         root.requestApplyInsets();
-        restoreScroll(savedScroll);
+        scroll.restore(savedScroll);
         updateBackNavigation();
     }
 
@@ -483,12 +512,6 @@ public final class MainActivity extends LocalizedActivity {
         position.leftMargin = ui.dp(pageInset(20));
         position.bottomMargin = ui.dp(8);
         scrollArea.addView(save, position);
-    }
-
-    private void restoreScroll(int savedScroll) {
-        if (savedScroll <= 0) return;
-        ScrollView currentScroll = scroll;
-        currentScroll.post(() -> currentScroll.scrollTo(0, savedScroll));
     }
 
     private int pageInset(int normal) {

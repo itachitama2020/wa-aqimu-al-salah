@@ -39,6 +39,33 @@ final class SchedulePages {
     private boolean hijriMode = true;
     private boolean weekly;
     private ViewMode viewMode = ViewMode.CALENDAR;
+    private ViewMode calendarParent;
+    private LocalDate parentDate;
+
+    String calendarKey() { return "calendar." + viewMode.name(); }
+    String reminderKey() { return reminderPages.showingHidden() ? "reminders.hidden" : "reminders"; }
+
+    void clearCalendarParent() {
+        calendarParent = null;
+        parentDate = null;
+    }
+
+    boolean backToCalendarParent() {
+        if (calendarParent == null) return false;
+        viewMode = calendarParent;
+        focus = parentDate;
+        clearCalendarParent();
+        activity.render(true);
+        return true;
+    }
+
+    private void openDay(LocalDate selected) {
+        calendarParent = viewMode;
+        parentDate = focus;
+        focus = selected;
+        viewMode = ViewMode.CALENDAR;
+        activity.render(true);
+    }
     private LocalDate focus;
     static final int PICK_REMINDER_SOUND = 34;
     private final ReminderPages reminderPages;
@@ -54,6 +81,10 @@ final class SchedulePages {
         state.putBoolean("hijriMode", hijriMode);
         state.putBoolean("weekly", weekly);
         state.putInt("calendarView", viewMode.ordinal());
+        if (calendarParent != null) {
+            state.putString("calendarParent", calendarParent.name());
+            state.putLong("calendarParentDay", parentDate.toEpochDay());
+        }
         if (focus != null) state.putLong("calendarFocus", focus.toEpochDay());
         reminderPages.saveState(state);
     }
@@ -63,6 +94,10 @@ final class SchedulePages {
         weekly = state.getBoolean("weekly");
         viewMode = ViewMode.values()[state.getInt("calendarView", 0)];
         if (state.containsKey("calendarFocus")) focus = LocalDate.ofEpochDay(state.getLong("calendarFocus"));
+        if (state.containsKey("calendarParent")) {
+            calendarParent = ViewMode.valueOf(state.getString("calendarParent"));
+            parentDate = LocalDate.ofEpochDay(state.getLong("calendarParentDay"));
+        }
         reminderPages.restoreState(state);
     }
 
@@ -329,6 +364,7 @@ final class SchedulePages {
         for (int i = 0; i < modes.length; i++) {
             ViewMode mode = modes[i];
             TextView button = ui.segment(labels[i], viewMode == mode, () -> {
+                clearCalendarParent();
                 viewMode = mode;
                 activity.render(true);
             });
@@ -355,9 +391,7 @@ final class SchedulePages {
             row.addView(ui.text(occasion, 16, INK, true));
             row.addView(ui.text(hijriLabel(h) + "  •  " + gregorianLabel(day, settings), 12, SUB, false));
             ui.action(row, PAPER, 8, () -> {
-                focus = day;
-                viewMode = ViewMode.CALENDAR;
-                activity.render(true);
+                openDay(day);
             });
             card.addView(row);
         }
@@ -419,9 +453,7 @@ final class SchedulePages {
             }
             ui.line(card);
             ui.action(row, day.equals(activity.today()) ? SOFT : PAPER, 5, () -> {
-                focus = selected;
-                viewMode = ViewMode.CALENDAR;
-                activity.render(true);
+                openDay(selected);
             });
             row.setMinimumHeight(ui.dp(44));
             card.addView(row);

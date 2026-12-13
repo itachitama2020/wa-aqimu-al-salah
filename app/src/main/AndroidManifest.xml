@@ -44,7 +44,7 @@
         <activity android:name=".SoundLibraryActivity" android:exported="false"
             android:excludeFromRecents="true" android:label="@string/sound_library_title" />
         <activity android:name=".MoonActivity" android:exported="false" />
-        <activity android:name=".AdhkarActivity" android:exported="false" />
+        <activity android:name=".AdhkarActivity" android:exported="false" android:enableOnBackInvokedCallback="true" />
         <activity android:name=".PrayerDayWidgetSettingsActivity" android:exported="true"
             android:excludeFromRecents="true" android:label="@string/widget_day_default_title">
             <intent-filter>
