@@ -36,15 +36,19 @@ import java.util.Set;
 import com.awqat.masjid.DhikrCatalog.Category;
 import com.awqat.masjid.DhikrCatalog.Entry;
 import com.awqat.masjid.DhikrLibrary.Filter;
+import com.awqat.masjid.PrayerEngine.Prayer;
 
 public final class AdhkarActivity extends LocalizedActivity {
     private static final int PAGE_MARGIN = 16;
     private static final int PAGE_WIDTH = 640;
-    private static final Category[] SECTIONS = {
-        Category.BEFORE_PRAYER, Category.AFTER_PRAYER, Category.AFTER_ADHAN,
-        Category.MORNING, Category.EVENING, Category.BEDTIME, Category.GENERAL,
-        Category.IN_PRAYER, Category.TRAVEL, Category.OCCASIONS
-    };
+    private boolean home = true;
+    private boolean originals;
+    private boolean picking;
+    private Prayer prayer;
+    private DhikrTopic topic;
+    private DhikrDirectory directory;
+    private LinearLayout index;
+    private int homeTop;
 
     private Ui ui;
     private DhikrLibrary library;
@@ -60,7 +64,7 @@ public final class AdhkarActivity extends LocalizedActivity {
     private Entries entryAdapter;
     private Editor editor;
     private DhikrListDialogs lists;
-    private TextView[] filters;
+
     private LinearLayout collections;
     private LinearLayout collectionTitle;
 
@@ -70,27 +74,44 @@ public final class AdhkarActivity extends LocalizedActivity {
         library = new DhikrLibrary(this);
         library.restoreSession(state);
         var preferences = library.preferences();
-        Filter initial = preferences.contains("group")
-                ? preferences.getInt("group", 0) == 2 ? Filter.PRAYER : Filter.DAILY
-                : Filter.ALL;
-        filter = Filter.fromStored(preferences.getString("filter", initial.name()));
+        filter = Filter.ALL;
+        ui = new Ui(this);
+        directory = new DhikrDirectory(this, ui, this::openPrayer, this::openTopic);
         meanings = preferences.getBoolean("meanings", L10n.english());
         tapCount = preferences.getBoolean("tapCount", true);
         font = Math.max(17, Math.min(34, preferences.getInt("font", 22)));
         if (state != null) {
+            home = state.getBoolean("home", true);
+            homeTop = state.getInt("homeTop");
+            filter = Filter.fromStored(state.getString("screen"));
+            prayer = (Prayer) state.getSerializable("prayer");
+            topic = (DhikrTopic) state.getSerializable("topic");
+            originals = state.getBoolean("originals");
+            picking = state.getBoolean("picking");
             searchText = state.getString("search", "");
             selectedListId = state.getString("readingList");
             viewingHidden = state.getBoolean("viewingHidden");
         }
-        ui = new Ui(this);
+
         lists = new DhikrListDialogs(this, ui, library, this::refresh, this::openList, this::shareList, this::openHidden);
         render(state == null ? 0 : state.getInt("first"), state == null ? 0 : state.getInt("top"));
         Bundle draft = state == null ? null : state.getBundle("editor");
-        if (draft != null) showEditor(library.entry(draft.getString("id")), draft);
+        if (draft != null) {
+            String id = draft.getString("id");
+            showEditor(prayer == null || id == null ? library.entry(id)
+                    : library.withGoal(library.prayers.original(prayer, id), prayer), draft);
+        }
         else if (state != null) lists.restoreState(state.getBundle("listDialog"));
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("home", home);
+        state.putInt("homeTop", homeTop);
+        state.putString("screen", filter.name());
+        state.putSerializable("prayer", prayer);
+        state.putSerializable("topic", topic);
+        state.putBoolean("originals", originals);
+        state.putBoolean("picking", picking);
         state.putInt("first", list.getFirstVisiblePosition());
         state.putInt("top", listTop());
         state.putString("search", searchText);
@@ -109,6 +130,7 @@ public final class AdhkarActivity extends LocalizedActivity {
     }
 
     private void render(int first, int top) {
+        library.countWithin(prayer);
         Ui.applyColors(this, dark);
         LinearLayout root = ui.column();
         root.setBackgroundColor(BG);
@@ -142,7 +164,10 @@ public final class AdhkarActivity extends LocalizedActivity {
 
     private int listTop() { return list.getChildCount() == 0 ? 0 : list.getChildAt(0).getTop() - list.getPaddingTop(); }
     private void refresh() {
-        if (selectedListId != null && library.readingList(selectedListId) == null) selectedListId = null;
+        if (selectedListId != null && library.readingList(selectedListId) == null) {
+            showDirectory();
+            return;
+        }
         updateCollections();
         entryAdapter.rebuild();
         entryAdapter.notifyDataSetChanged();
@@ -153,12 +178,23 @@ public final class AdhkarActivity extends LocalizedActivity {
         ui.pad(row, 8, 4, 5);
         row.addView(iconAction(L10n.english() ? "back-ltr" : "back-rtl", R.string.dhikr_back, INK,
                 Color.TRANSPARENT, this::goBack));
-        TextView title = ui.text(getString(R.string.dhikr_toolbar_title), 21, INK, true);
-        title.setContentDescription(getString(R.string.dhikr_title));
+        String pageTitle = getString(R.string.dhikr_toolbar_title);
+        if (prayer != null) pageTitle = getString(picking ? R.string.post_add : R.string.post_title, L10n.tr(prayer.label));
+        else if (topic != null) pageTitle = getString(topic.label);
+        else if (!home && !viewingHidden && selectedListId == null)
+            pageTitle = getString(filter == Filter.FAVORITES ? R.string.dhikr_favorites : R.string.dhikr_all);
+        TextView title = ui.text(pageTitle, home ? 21 : 17, INK, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         ui.weighted(row, title);
         row.addView(iconAction("settings", R.string.dhikr_reader_settings, SUB, Color.TRANSPARENT, this::readerSettings));
-        row.addView(iconAction("add", R.string.dhikr_add, ACCENT, SOFT, () -> showEditor(null, null)));
+        if (!picking && !originals && !viewingHidden) row.addView(iconAction("add", R.string.dhikr_add, ACCENT, SOFT,
+                () -> {
+                    if (prayer == null) showEditor(null, null);
+                    else {
+                        picking = true;
+                        render(0, 0);
+                    }
+                }));
         return row;
     }
 
@@ -179,16 +215,32 @@ public final class AdhkarActivity extends LocalizedActivity {
     }
 
     private void renderControls(LinearLayout page) {
-        page.addView(searchRow());
-        ui.gap(page, 9);
-        page.addView(filterPanel());
+        if (picking) {
+            page.addView(ui.button(getString(R.string.post_new), false, () -> showEditor(null, null)),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            ui.gap(page, 8);
+            page.addView(searchRow());
+            ui.title(page, getString(R.string.post_choose));
+        } else if (prayer != null) {
+            directory.prayerTabs(page, prayer);
+            LinearLayout restore = ui.row();
+            TextView toggle = ui.quietButton(getString(originals ? R.string.post_current : R.string.post_original),
+                    () -> { originals = !originals; searchText = ""; render(0, 0); });
+            toggle.setTextSize(Ui.readableSize(13));
+            ui.weighted(restore, toggle);
+            if (originals) ui.weighted(restore, ui.quietButton(getString(R.string.post_reset), this::confirmRestore));
+            page.addView(restore);
+        } else page.addView(searchRow());
+        index = ui.column();
+        page.addView(index);
+        if (home) {
+            ui.gap(index, 9);
+            directory.shortcuts(index, () -> openFilter(Filter.FAVORITES), () -> openFilter(Filter.ALL));
+        }
         LinearLayout utilities = ui.row();
         TextView myLists = ui.quietButton(getString(R.string.dhikr_lists_title), lists::manage);
         myLists.setTextSize(Ui.readableSize(13));
         utilities.addView(myLists);
-        utilities.addView(iconAction("beads", R.string.dhikr_tasbih, SUB, Color.TRANSPARENT,
-                () -> startActivity(new Intent(this, CompanionActivity.class).putExtra("page", "dhikr")
-                        .putExtra("fromAdhkar", true))));
         Switch counter = new Switch(this);
         counter.setText(getString(R.string.dhikr_counter_toggle));
         counter.setTextColor(SUB);
@@ -203,16 +255,19 @@ public final class AdhkarActivity extends LocalizedActivity {
             entryAdapter.notifyDataSetChanged();
         });
         ui.weighted(utilities, counter);
-        page.addView(utilities);
+        if (!picking && !originals && !viewingHidden) (home ? index : page).addView(utilities);
 
         collections = ui.row();
         collections.setId(View.generateViewId());
         HorizontalScrollView strip = new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
         strip.addView(collections, new android.widget.FrameLayout.LayoutParams(WRAP, WRAP));
-        page.addView(strip);
+        if (home) index.addView(strip);
         collectionTitle = ui.row();
         page.addView(collectionTitle);
+        if (home) directory.topics(index, () -> startActivity(new Intent(this, CompanionActivity.class)
+                .putExtra("page", "dhikr").putExtra("fromAdhkar", true)));
+        if (topic == DhikrTopic.TASBIH) page.addView(ui.text(getString(R.string.post_variant), 13, SUB, false));
         updateCollections();
     }
 
@@ -222,7 +277,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         View icon = ui.icon("search", SUB, 18);
         row.addView(icon, new LinearLayout.LayoutParams(ui.dp(38), ui.dp(TOUCH_TARGET_DP)));
         EditText search = new EditText(this);
-        search.setHint(R.string.dhikr_search);
+        search.setHint(getString(R.string.dhikr_search));
         search.setHintTextColor(SUB);
         search.setTextColor(INK);
         search.setTextSize(Ui.readableSize(14));
@@ -230,7 +285,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         search.setInputType(InputType.TYPE_CLASS_TEXT);
         search.setFilters(new InputFilter[]{new InputFilter.LengthFilter(DhikrLibrary.MAX_TITLE)});
         search.setText(searchText);
-        search.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        search.setTextDirection(L10n.direction());
         search.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         search.setBackgroundColor(Color.TRANSPARENT);
         search.setPaddingRelative(0, ui.dp(5), 0, ui.dp(5));
@@ -258,46 +313,44 @@ public final class AdhkarActivity extends LocalizedActivity {
         return row;
     }
 
-    private LinearLayout filterPanel() {
-        var config = getResources().getConfiguration();
-        Filter[] choices = Filter.values();
-        int columns = config.screenWidthDp / Math.max(1f, config.fontScale) >= 340 ? 4 : 2;
-        filters = new TextView[choices.length];
-        LinearLayout panel = ui.column();
-        panel.setBackground(ui.shape(PAPER, CARD_RADIUS_DP));
-        ui.pad(panel, 3, 3, 3);
-        for (int index = 0; index < choices.length;) {
-            LinearLayout row = ui.row();
-            for (int column = 0; column < columns; column++, index++) {
-                Filter choice = choices[index];
-                TextView button = ui.segment(getString(filterName(choice)), false, () -> selectFilter(choice));
-                button.setTextSize(Ui.readableSize(12));
-                button.setContentDescription(getString(filterDescription(choice)));
-                ui.weighted(row, button);
-                filters[index] = button;
-            }
-            panel.addView(row);
-        }
-        return panel;
+    private void clearScreen() {
+        if (home && list.getFirstVisiblePosition() == 0) homeTop = listTop();
+        home = false;
+        originals = false;
+        picking = false;
+        viewingHidden = false;
+        topic = null;
+        prayer = null;
+        selectedListId = null;
+        filter = Filter.ALL;
+        searchText = "";
     }
 
-    private void selectFilter(Filter choice) {
-        if (filter == choice && selectedListId == null && !viewingHidden) return;
+    private void openFilter(Filter choice) {
+        clearScreen();
         filter = choice;
-        selectedListId = null;
-        viewingHidden = false;
-        library.preferences().edit().putString("filter", filter.name()).apply();
-        refresh();
-        list.setSelection(0);
+        render(0, 0);
+    }
+
+    private void openTopic(DhikrTopic choice) {
+        clearScreen();
+        topic = choice;
+        render(0, 0);
+    }
+
+    private void openPrayer(Prayer choice) {
+        clearScreen();
+        prayer = choice;
+        render(0, 0);
+    }
+
+    private void showDirectory() {
+        clearScreen();
+        home = true;
+        render(0, homeTop);
     }
 
     private void updateCollections() {
-        Filter[] choices = Filter.values();
-        for (int index = 0; index < choices.length; index++) {
-            Filter choice = choices[index];
-            ui.styleSegment(filters[index], selectedListId == null && !viewingHidden && choice == filter,
-                    () -> selectFilter(choice));
-        }
         collections.removeAllViews();
         for (var collection : library.readingLists()) {
             if (!collection.pinned()) continue;
@@ -310,7 +363,7 @@ public final class AdhkarActivity extends LocalizedActivity {
             name.setContentDescription(getString(R.string.dhikr_list_pinned_name, collection.name()));
             collections.addView(name);
         }
-        ((View) collections.getParent()).setVisibility(collections.getChildCount() > 0 ? View.VISIBLE : View.GONE);
+        if (home) ((View) collections.getParent()).setVisibility(collections.getChildCount() > 0 ? View.VISIBLE : View.GONE);
         collectionTitle.removeAllViews();
         if (viewingHidden) {
             collectionTitle.setVisibility(View.VISIBLE);
@@ -333,33 +386,57 @@ public final class AdhkarActivity extends LocalizedActivity {
 
     private void openList(String id) {
         if (library.readingList(id) == null) return;
+        clearScreen();
         selectedListId = id;
-        viewingHidden = false;
-        searchText = "";
         render(0, 0);
     }
 
     private void openHidden() {
-        selectedListId = null;
+        clearScreen();
         viewingHidden = true;
-        searchText = "";
         render(0, 0);
     }
 
     private void goBack() {
-        if (selectedListId == null && !viewingHidden) finish();
-        else selectFilter(filter);
+        if (picking || originals) openPrayer(prayer);
+        else if (!home || !searchText.isEmpty()) showDirectory();
+        else finish();
     }
 
     @Override public void onBackPressed() { goBack(); }
 
-    private static int filterDescription(Filter filter) {
-        return switch (filter) {
-            case ALL -> R.string.dhikr_all;
-            case PRAYER -> R.string.dhikr_prayer;
-            case DAILY -> R.string.dhikr_daily;
-            case FAVORITES -> R.string.dhikr_favorites;
-        };
+    private void confirmRestore() {
+        ui.showDialog(new AlertDialog.Builder(this)
+                .setMessage(getString(R.string.post_confirm, L10n.tr(prayer.label)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.post_reset, (dialog, which) -> {
+                    library.prayers.restoreAll(prayer);
+                    openPrayer(prayer);
+                }).create());
+    }
+
+    private View choice(Entry entry, DhikrTopic section) {
+        LinearLayout item = ui.column();
+        ui.pad(item, 12, 9, 9);
+        String title = digits(displayTitle(entry));
+        if (library.isPersonal(entry)) title = getString(R.string.dhikr_personal) + " · " + title;
+        item.addView(ui.text(title, 14, INK, true));
+        TextView excerpt = ui.text(entry.arabic(), 13, SUB, false);
+        excerpt.setMaxLines(2);
+        excerpt.setEllipsize(TextUtils.TruncateAt.END);
+        excerpt.setTextDirection(View.TEXT_DIRECTION_RTL);
+        item.addView(excerpt);
+        ui.action(item, PAPER, CONTROL_RADIUS_DP, () -> {
+            Entry added = library.addToPrayer(prayer, entry);
+            if (added == null) toast(R.string.dhikr_library_full);
+            else showSaved(added);
+        });
+        item.setContentDescription(getString(R.string.post_add, L10n.tr(prayer.label)) + " · "
+                + title + " · " + getString(section.label));
+        LinearLayout wrapper = ui.column();
+        wrapper.addView(item);
+        ui.gap(wrapper, 6);
+        return wrapper;
     }
 
     private void readerSettings() {
@@ -392,28 +469,40 @@ public final class AdhkarActivity extends LocalizedActivity {
         private void rebuild() {
             rows.clear();
             String key = DhikrLibrary.searchKey(searchText);
-            if (viewingHidden) {
-                for (Entry entry : library.hiddenEntries()) {
-                    if (DhikrLibrary.matchesSearch(entry, key)) rows.add(new ReaderRow(DhikrLibrary.firstCategory(entry), entry));
+            index.setVisibility(home && key.isEmpty() ? View.VISIBLE : View.GONE);
+            if (home && key.isEmpty()) return;
+            if (prayer != null && !picking) {
+                for (Entry entry : library.prayers.entries(prayer, originals)) {
+                    rows.add(new ReaderRow(DhikrTopic.AFTER, entry));
                 }
                 return;
             }
-            if (selectedListId != null) {
-                for (Entry entry : library.entriesInReadingList(selectedListId)) {
-                    if (DhikrLibrary.matchesSearch(entry, key)) rows.add(new ReaderRow(DhikrLibrary.firstCategory(entry), entry));
+            if (viewingHidden || selectedListId != null) {
+                List<Entry> items = viewingHidden ? library.hiddenEntries() : library.entriesInReadingList(selectedListId);
+                for (Entry entry : items) {
+                    if (DhikrLibrary.matchesSearch(entry, key))
+                        rows.add(new ReaderRow(library.topic(entry, DhikrLibrary.firstCategory(entry)), entry));
                 }
                 return;
             }
-            for (Category category : SECTIONS) {
-                List<Entry> section = library.entries(filter, category);
-                section.removeIf(entry -> !DhikrLibrary.matchesSearch(entry, key));
-                if (section.isEmpty()) continue;
-                rows.add(new ReaderRow(category, null));
-                for (Entry entry : section) rows.add(new ReaderRow(category, entry));
+            var groups = picking ? library.availableForPrayer(prayer) : library.byTopic(filter);
+            for (var group : groups.entrySet()) {
+                DhikrTopic section = group.getKey();
+                if (topic != null && section != topic) continue;
+                boolean matchesTopic = DhikrLibrary.searchKey(getString(section.label)).contains(key);
+                boolean first = true;
+                for (Entry entry : group.getValue()) {
+                    if (!matchesTopic && !DhikrLibrary.matchesSearch(entry, key)) continue;
+                    if (first && topic == null) rows.add(new ReaderRow(section, null));
+                    rows.add(new ReaderRow(section, entry));
+                    first = false;
+                }
             }
         }
 
-        @Override public int getCount() { return Math.max(1, rows.size()); }
+        @Override public int getCount() {
+            return home && DhikrLibrary.searchKey(searchText).isEmpty() ? 0 : Math.max(1, rows.size());
+        }
         @Override public ReaderRow getItem(int position) { return rows.isEmpty() ? null : rows.get(position); }
         @Override public long getItemId(int position) { return position; }
         @Override public boolean isEnabled(int position) { return false; }
@@ -437,17 +526,18 @@ public final class AdhkarActivity extends LocalizedActivity {
                 View marker = new View(AdhkarActivity.this);
                 marker.setBackground(ui.shape(ACCENT, 2));
                 divider.addView(marker, new LinearLayout.LayoutParams(ui.dp(3), ui.dp(15)));
-                TextView heading = ui.text(getString(categoryName(row.category())), 17, INK, true);
+                TextView heading = ui.text(getString(row.topic().label), 17, INK, true);
                 if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
                 ui.pad(heading, 8, 8, 8);
                 ui.weighted(divider, heading);
                 return divider;
             }
-            return renderEntry(row.entry(), row.category());
+            if (picking) return choice(row.entry(), row.topic());
+            return renderEntry(row.entry(), row.topic().category);
         }
     }
 
-    private record ReaderRow(Category category, Entry entry) {}
+    private record ReaderRow(DhikrTopic topic, Entry entry) {}
 
     private View renderEntry(Entry entry, Category category) {
         LinearLayout row = ui.column();
@@ -462,7 +552,33 @@ public final class AdhkarActivity extends LocalizedActivity {
         TextView title = ui.text(digits(displayTitle(entry)), 15, ACCENT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         ui.weighted(legend, title);
-        if (viewingHidden || (selectedListId == null && filter != Filter.FAVORITES)) {
+        if (prayer != null) {
+            String name = L10n.tr(prayer.label);
+            if (originals) {
+                boolean changed = library.prayers.needsRestore(prayer, entry);
+                TextView restore = ui.quietButton(getString(changed ? R.string.post_restore : R.string.post_present),
+                        () -> {
+                            library.prayers.restore(prayer, entry);
+                            refresh();
+                            android.widget.Toast.makeText(this, getString(R.string.post_restored, name),
+                                    android.widget.Toast.LENGTH_SHORT).show();
+                        });
+                restore.setEnabled(changed);
+                restore.setTextColor(changed ? ACCENT : SUB);
+                restore.setTextSize(Ui.readableSize(12));
+                restore.setContentDescription(restore.getText() + " · " + displayTitle(entry));
+                legend.addView(restore);
+            } else {
+                View remove = iconAction("eye-off", R.string.dhikr_hide, SUB, Color.TRANSPARENT, () -> {
+                    library.prayers.remove(prayer, entry);
+                    refresh();
+                    android.widget.Toast.makeText(this, getString(R.string.post_removed, name),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                });
+                remove.setContentDescription(getString(R.string.post_remove, name) + " · " + displayTitle(entry));
+                legend.addView(remove);
+            }
+        } else if (viewingHidden || (selectedListId == null && filter != Filter.FAVORITES)) {
             int visibilityLabel = viewingHidden ? R.string.dhikr_unhide : R.string.dhikr_hide;
             View visibility = iconAction(viewingHidden ? "eye" : "eye-off", visibilityLabel, SUB, Color.TRANSPARENT, () -> {
                 if (library.setHidden(entry, !viewingHidden)) {
@@ -475,6 +591,8 @@ public final class AdhkarActivity extends LocalizedActivity {
         }
         touchArea.addView(legend);
         if (personal) touchArea.addView(ui.text(getString(R.string.dhikr_personal), 11, SUB, false));
+        else if (!originals && library.originalGoal(entry, prayer) != entry.repeats())
+            touchArea.addView(ui.text(getString(R.string.dhikr_custom_goal), 11, SUB, false));
         ui.gap(touchArea, 5);
         TextView arabic = ui.text(entry.arabic(), font, INK, false);
         arabic.setTextDirection(View.TEXT_DIRECTION_RTL);
@@ -490,12 +608,12 @@ public final class AdhkarActivity extends LocalizedActivity {
             ui.gap(touchArea, 5);
             touchArea.addView(latin(entry.meaning(), SUB));
         }
-        if (tapCount && !viewingHidden) installCounter(touchArea, entry, category);
+        if (tapCount && !viewingHidden && !originals) installCounter(touchArea, entry, category);
         else if (entry.repeats() > 0) {
             touchArea.addView(ui.text(getString(R.string.dhikr_target, digits(entry.repeats())), 13, ACCENT, true));
         }
         ui.pad(touchArea, 16, 13, 5);
-        if (viewingHidden) {
+        if (viewingHidden || originals) {
             ui.gap(row, 12);
             return row;
         }
@@ -511,7 +629,7 @@ public final class AdhkarActivity extends LocalizedActivity {
             else toast(R.string.dhikr_library_full);
         });
         favoriteButton.setSelected(favorite);
-        int edit = personal ? R.string.dhikr_edit : R.string.dhikr_edit_copy;
+        int edit = R.string.dhikr_edit;
         ui.weighted(actions, favoriteButton);
         ui.weighted(actions, entryAction("edit", edit, edit, entry, SUB, () -> showEditor(entry, null)));
         if (selectedListId == null) {
@@ -524,7 +642,7 @@ public final class AdhkarActivity extends LocalizedActivity {
                     }));
         }
         ui.weighted(actions, entryAction("share", R.string.dhikr_share, R.string.dhikr_share,
-                entry, SUB, () -> shareText(displayTitle(entry), entryText(entry))));
+                entry, SUB, () -> shareText(displayTitle(entry), entryText(entry, prayer))));
         card.addView(actions);
         if (!entry.link().isEmpty()) {
             boolean fromHisn = entry.id().startsWith("hisn-");
@@ -557,8 +675,10 @@ public final class AdhkarActivity extends LocalizedActivity {
         return button;
     }
 
-    private String entryText(Entry entry) {
+    private String entryText(Entry entry, Prayer scope) {
         String text = digits(displayTitle(entry)) + "\n" + entry.arabic();
+        boolean custom = !library.isPersonal(entry) && library.originalGoal(entry, scope) != entry.repeats();
+        if (custom) text += "\n" + getString(R.string.dhikr_custom_goal);
         if (entry.repeats() > 0) text += "\n" + getString(R.string.dhikr_target, digits(entry.repeats()));
         if (!entry.source().isEmpty()) text += "\n" + digits(entry.source());
         if (!entry.link().isEmpty()) text += "\n" + entry.link();
@@ -574,7 +694,7 @@ public final class AdhkarActivity extends LocalizedActivity {
             return;
         }
         StringBuilder text = new StringBuilder(collection.name());
-        for (Entry entry : entries) text.append("\n\n").append(entryText(entry));
+        for (Entry entry : entries) text.append("\n\n").append(entryText(entry, null));
         shareText(collection.name(), text.toString());
     }
 
@@ -656,13 +776,15 @@ public final class AdhkarActivity extends LocalizedActivity {
         private final NumberControl repetitions;
         private final boolean personal;
         private final AlertDialog dialog;
+        private final int initialCategory;
         private int categoryIndex;
 
         Editor(Entry original, Bundle draft) {
             this.original = original;
             personal = original != null && library.isPersonal(original);
-            Category initial = original == null ? Category.GENERAL : DhikrLibrary.firstCategory(original);
-            int editorTitle = original == null ? R.string.dhikr_add : personal ? R.string.dhikr_edit : R.string.dhikr_edit_copy;
+            DhikrTopic initial = prayer != null ? DhikrTopic.AFTER : topic != null ? topic
+                    : original == null ? DhikrTopic.SUPPLICATION : library.topic(original, DhikrLibrary.firstCategory(original));
+            int editorTitle = original == null ? R.string.dhikr_add : R.string.dhikr_edit_title;
             LinearLayout form = ui.column();
             ui.pad(form, 18, 12, 12);
             TextView formTitle = ui.text(getString(editorTitle), 19, INK, true);
@@ -670,9 +792,25 @@ public final class AdhkarActivity extends LocalizedActivity {
             form.addView(formTitle);
             ui.gap(form, 9);
             if (original != null && !personal) {
-                form.addView(ui.text(getString(R.string.dhikr_copy_note), 13, SUB, false));
+                form.addView(ui.text(getString(prayer == null ? R.string.dhikr_copy_note
+                        : R.string.dhikr_prayer_copy_note), 12, SUB, false));
                 ui.gap(form, 8);
             }
+            String target = getString(R.string.dhikr_repeat_goal);
+            repetitions = new NumberControl(AdhkarActivity.this, ui, target, 0, DhikrLibrary.MAX_REPETITIONS,
+                    original == null ? 0 : original.repeats(), draft == null ? null : draft.getString("repetitions"));
+            form.addView(repetitions.withLabel(ui, target));
+            form.addView(ui.text(getString(R.string.dhikr_open_goal, digits(0)), 12, SUB, false));
+
+            if (original != null && !personal) {
+                int baseline = library.originalGoal(original, prayer);
+                if (original.repeats() != baseline) {
+                    TextView restore = ui.quietButton(getString(R.string.dhikr_restore_goal, digits(baseline)),
+                            () -> repetitions.setValue(baseline));
+                    form.addView(restore, new LinearLayout.LayoutParams(MATCH, WRAP));
+                }
+            }
+            ui.gap(form, 7);
             title = textField(form, R.string.dhikr_field_title, DhikrLibrary.MAX_TITLE,
                     draft != null ? draft.getString("title") : original == null ? "" : displayTitle(original), false);
             text = textField(form, R.string.dhikr_field_text, DhikrLibrary.MAX_TEXT,
@@ -680,27 +818,23 @@ public final class AdhkarActivity extends LocalizedActivity {
 
             String categoryLabel = getString(R.string.dhikr_category);
             TextView heading = ui.text(categoryLabel, 14, INK, true);
-            int index = java.util.Arrays.asList(SECTIONS).indexOf(initial);
-            categoryIndex = draft == null ? index : draft.getInt("category", index);
-            category = ui.selector(getString(categoryName(SECTIONS[categoryIndex])), this::chooseCategory);
+            initialCategory = initial.ordinal();
+            categoryIndex = draft == null ? initialCategory : draft.getInt("category", initialCategory);
+            category = ui.selector(getString(DhikrTopic.values()[categoryIndex].label), this::chooseCategory);
             category.setId(View.generateViewId());
             heading.setLabelFor(category.getId());
-            form.addView(heading);
-            form.addView(category, new LinearLayout.LayoutParams(MATCH, WRAP));
+            if (prayer == null) {
+                form.addView(heading);
+                form.addView(category, new LinearLayout.LayoutParams(MATCH, WRAP));
+            }
             ui.gap(form, 6);
-
-            String target = getString(R.string.dhikr_repeat_goal);
-            repetitions = new NumberControl(AdhkarActivity.this, ui, target, 0, DhikrLibrary.MAX_REPETITIONS,
-                    original == null ? 0 : original.repeats(), draft == null ? null : draft.getString("repetitions"));
-            form.addView(repetitions.withLabel(ui, target));
-            form.addView(ui.text(getString(R.string.dhikr_open_goal, digits(0)), 12, SUB, false));
 
             ScrollView scroll = new ScrollView(AdhkarActivity.this);
             scroll.addView(form);
             AlertDialog.Builder builder = new AlertDialog.Builder(AdhkarActivity.this).setView(scroll)
                     .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(original != null && !personal ? R.string.dhikr_save_copy : R.string.settings_save, null);
-            if (personal) builder.setNeutralButton(R.string.dhikr_delete, null);
+                    .setPositiveButton(R.string.settings_save, null);
+            if (personal && prayer == null) builder.setNeutralButton(R.string.dhikr_delete, null);
             dialog = builder.create();
         }
 
@@ -710,7 +844,7 @@ public final class AdhkarActivity extends LocalizedActivity {
                 if (editor == this) editor = null;
             });
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> save());
-            if (personal) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> confirmDelete());
+            if (personal && prayer == null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> confirmDelete());
         }
 
         Bundle draft() {
@@ -742,10 +876,22 @@ public final class AdhkarActivity extends LocalizedActivity {
                 repetitions.field().requestFocus();
                 return;
             }
-            Category selected = SECTIONS[categoryIndex];
-            Set<Category> categories = original != null && selected == DhikrLibrary.firstCategory(original)
-                    ? original.categories() : EnumSet.of(selected);
-            Entry saved = library.save(original, enteredTitle, enteredText, count, categories);
+            if (original != null && categoryIndex == initialCategory
+                    && enteredTitle.trim().equals(displayTitle(original).trim())
+                    && enteredText.trim().equals(original.arabic().trim())) {
+                if (original.repeats() != count) {
+                    if (personal) library.save(original, enteredTitle, enteredText, count, original.categories());
+                    else library.setGoal(original, prayer, count);
+                    refresh();
+                }
+                dialog.dismiss();
+                return;
+            }
+            DhikrTopic selected = DhikrTopic.values()[categoryIndex];
+            Set<Category> categories = original != null && selected == library.topic(original, DhikrLibrary.firstCategory(original))
+                    ? original.categories() : EnumSet.of(selected.category);
+            DhikrTopic override = categories.size() > 1 ? null : selected;
+            Entry saved = library.save(original, enteredTitle, enteredText, count, categories, override, prayer);
             if (saved == null) {
                 toast(R.string.dhikr_library_full);
                 return;
@@ -758,12 +904,12 @@ public final class AdhkarActivity extends LocalizedActivity {
                 toast(R.string.dhikr_list_entries_full);
                 selectedListId = null;
             }
-            if (selectedListId == null
-                    && ((filter == Filter.FAVORITES && !library.favorite(saved)) || !filter.includes(selected))) {
-                filter = Filter.ALL;
-                library.preferences().edit().putString("filter", filter.name()).apply();
+            if (prayer == null && selectedListId == null
+                    && (home || (filter == Filter.FAVORITES && !library.favorite(saved)) || topic != null)) {
+                clearScreen();
+                topic = selected;
             }
-            showSaved(saved, selected);
+            showSaved(saved);
         }
 
         private void confirmDelete() {
@@ -778,8 +924,8 @@ public final class AdhkarActivity extends LocalizedActivity {
         }
 
         private void chooseCategory() {
-            String[] labels = new String[SECTIONS.length];
-            for (int index = 0; index < SECTIONS.length; index++) labels[index] = getString(categoryName(SECTIONS[index]));
+            String[] labels = new String[DhikrTopic.values().length];
+            for (int index = 0; index < DhikrTopic.values().length; index++) labels[index] = getString(DhikrTopic.values()[index].label);
             ui.showDialog(new AlertDialog.Builder(AdhkarActivity.this).setTitle(R.string.dhikr_category)
                     .setSingleChoiceItems(labels, categoryIndex, (picker, selected) -> {
                         categoryIndex = selected;
@@ -789,13 +935,16 @@ public final class AdhkarActivity extends LocalizedActivity {
         }
     }
 
-    private void showSaved(Entry entry, Category category) {
+    private void showSaved(Entry entry) {
+        if (picking) {
+            picking = false;
+            searchText = "";
+        }
         if (!DhikrLibrary.matchesSearch(entry, DhikrLibrary.searchKey(searchText))) searchText = "";
         render(0, 0);
-        if (selectedListId != null || filter == Filter.FAVORITES) category = DhikrLibrary.firstCategory(entry);
         for (int index = 0; index < entryAdapter.rows.size(); index++) {
             ReaderRow row = entryAdapter.rows.get(index);
-            if (row.entry() != null && row.category() == category && row.entry().id().equals(entry.id())) {
+            if (row.entry() != null && row.entry().id().equals(entry.id())) {
                 list.setSelectionFromTop(index + list.getHeaderViewsCount(), 0);
                 return;
             }
@@ -824,30 +973,6 @@ public final class AdhkarActivity extends LocalizedActivity {
         form.addView(input, new LinearLayout.LayoutParams(MATCH, WRAP));
         ui.gap(form, 10);
         return input;
-    }
-
-    private static int filterName(Filter filter) {
-        return switch (filter) {
-            case ALL -> R.string.dhikr_filter_all;
-            case PRAYER -> R.string.dhikr_filter_prayer;
-            case DAILY -> R.string.dhikr_filter_daily;
-            case FAVORITES -> R.string.dhikr_favorites;
-        };
-    }
-
-    private static int categoryName(Category category) {
-        return switch (category) {
-            case BEFORE_PRAYER -> R.string.dhikr_before_prayer;
-            case AFTER_PRAYER -> R.string.dhikr_after_prayer;
-            case AFTER_ADHAN -> R.string.dhikr_after_adhan;
-            case MORNING -> R.string.preset_dhikr_morning;
-            case EVENING -> R.string.preset_dhikr_evening;
-            case BEDTIME -> R.string.dhikr_bedtime;
-            case GENERAL -> R.string.dhikr_general;
-            case IN_PRAYER -> R.string.dhikr_in_prayer;
-            case TRAVEL -> R.string.dhikr_travel;
-            case OCCASIONS -> R.string.dhikr_occasions;
-        };
     }
 
     private String displayTitle(Entry entry) {

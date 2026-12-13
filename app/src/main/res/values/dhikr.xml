@@ -48,9 +48,11 @@
     <string name="dhikr_remove_favorite">إزالة من المفضلة</string>
     <string name="dhikr_personal">ذكر شخصي</string>
     <string name="dhikr_edit">تعديل</string>
-    <string name="dhikr_edit_copy">تعديل كنسخة</string>
-    <string name="dhikr_copy_note">يُحفظ التعديل في ذكر شخصي وتبقى صيغة الذكر الأصلي.</string>
-    <string name="dhikr_save_copy">حفظ نسخة</string>
+    <string name="dhikr_edit_title">تعديل الذكر</string>
+    <string name="dhikr_copy_note">يُحفظ العدد على الذكر نفسه. تغيير الاسم أو النص أو القسم يُنشئ نسخة.</string>
+    <string name="dhikr_prayer_copy_note">يُحفظ العدد لهذه الصلاة فقط. تغيير الاسم أو النص يُنشئ نسخة.</string>
+    <string name="dhikr_custom_goal">عدد مخصّص</string>
+    <string name="dhikr_restore_goal">استعادة العدد الأصلي (%1$s)</string>
     <string name="dhikr_delete">حذف الذكر</string>
     <string name="dhikr_field_title">اسم الذكر</string>
     <string name="dhikr_field_text">نص الذكر أو الدعاء</string>

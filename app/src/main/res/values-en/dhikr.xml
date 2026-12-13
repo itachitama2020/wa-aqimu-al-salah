@@ -48,9 +48,11 @@
     <string name="dhikr_remove_favorite">Remove from favorites</string>
     <string name="dhikr_personal">Personal dhikr</string>
     <string name="dhikr_edit">Edit</string>
-    <string name="dhikr_edit_copy">Edit a copy</string>
-    <string name="dhikr_copy_note">Your edits are saved in a personal copy and the original wording stays available.</string>
-    <string name="dhikr_save_copy">Save copy</string>
+    <string name="dhikr_edit_title">Edit dhikr</string>
+    <string name="dhikr_copy_note">The count stays on this dhikr. Changing its name, text or topic saves a copy.</string>
+    <string name="dhikr_prayer_copy_note">The count applies only to this prayer. Changing the name or text saves a copy.</string>
+    <string name="dhikr_custom_goal">Personal count</string>
+    <string name="dhikr_restore_goal">Restore original count (%1$s)</string>
     <string name="dhikr_delete">Delete dhikr</string>
     <string name="dhikr_field_title">Dhikr title</string>
     <string name="dhikr_field_text">Dhikr or supplication</string>
