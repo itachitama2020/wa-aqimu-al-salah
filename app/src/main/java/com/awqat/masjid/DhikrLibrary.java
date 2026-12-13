@@ -88,9 +88,25 @@ final class DhikrLibrary {
         return list;
     }
 
+    boolean moveSection(String id, int delta) {
+        if (!readingLists.move(id, delta)) return false;
+        saveReadingLists();
+        return true;
+    }
+
+    boolean sectionCounting(String scope) {
+        return preferences.getBoolean("tapCount." + scope, true);
+    }
+
+    void sectionCounting(String scope, boolean enabled) {
+        if (!DhikrOrder.validScope(scope)) throw new IllegalArgumentException("Invalid reading section");
+        preferences.edit().putBoolean("tapCount." + scope, enabled).apply();
+    }
+
     boolean deleteReadingList(String id) {
         if (!readingLists.delete(id)) return false;
         new DhikrOrder(preferences).clear(id);
+        preferences.edit().remove("tapCount." + id).apply();
         saveReadingLists();
         return true;
     }
@@ -176,7 +192,7 @@ final class DhikrLibrary {
         var choices = byTopic(Filter.ALL);
         Set<String> excluded = new LinkedHashSet<>();
         Set<String> existing = new LinkedHashSet<>();
-        for (Entry current : prayers.entries(prayer, false)) {
+        for (Entry current : prayers.manageable(prayer)) {
             excluded.add(current.id());
             existing.add(textKey(current));
         }
@@ -191,8 +207,11 @@ final class DhikrLibrary {
     }
 
     Entry addToPrayer(PrayerEngine.Prayer prayer, Entry item) {
-        for (Entry current : prayers.entries(prayer, false)) {
-            if (current.id().equals(item.id()) || textKey(current).equals(textKey(item))) return current;
+        for (Entry current : prayers.manageable(prayer)) {
+            if (current.id().equals(item.id()) || textKey(current).equals(textKey(item))) {
+                if (!prayers.visible(prayer, current)) prayers.setVisible(prayer, current, true);
+                return current;
+            }
         }
         for (Entry base : prayers.entries(prayer, true)) {
             if (base.id().equals(item.id())) {
@@ -215,6 +234,17 @@ final class DhikrLibrary {
         for (Category category : Category.values()) {
             for (Entry entry : entries(filter, category)) {
                 groups.computeIfAbsent(topic(entry, category), ignored -> new ArrayList<>()).add(entry);
+            }
+        }
+        return groups;
+    }
+
+    Map<DhikrTopic,List<Entry>> includingHidden() {
+        var groups = byTopic(Filter.ALL);
+        for (Entry entry : hiddenEntries()) {
+            for (Category category : entry.categories()) {
+                var items = groups.computeIfAbsent(topic(entry, category), ignored -> new ArrayList<>());
+                if (items.stream().noneMatch(item -> item.id().equals(entry.id()))) items.add(entry);
             }
         }
         return groups;
@@ -447,7 +477,7 @@ final class DhikrLibrary {
         return array.toString();
     }
 
-    private static boolean readEntryIds(String raw, Set<String> into, int limit, boolean strict) {
+    static boolean readEntryIds(String raw, Set<String> into, int limit, boolean strict) {
         if (raw.length() > limit * 84 + 2) return false;
         try {
             JSONArray list = new JSONArray(raw);
@@ -522,6 +552,10 @@ final class DhikrLibrary {
     private static boolean validRepeats(int value) { return value >= 0 && value <= MAX_REPETITIONS; }
 
     static boolean validPreference(String key, Object value) {
+        if (key.startsWith("tapCount.")) return value instanceof Boolean && DhikrOrder.validScope(key.substring(9));
+        if (key.startsWith(PrayerDhikr.HIDDEN_PREFIX)) return value instanceof String raw
+                && PrayerDhikr.PRAYERS.stream().anyMatch(p -> key.equals(PrayerDhikr.HIDDEN_PREFIX + p.name()))
+                && readEntryIds(raw, new LinkedHashSet<>(), MAX_HIDDEN, true);
         return switch (key) {
             case "meanings", "tapCount", "autoNext", "completionHaptic", "autoPrayer", "quietReader", "resumeReader" -> value instanceof Boolean;
             case "font" -> value instanceof Integer font && font >= 17 && font <= 34;

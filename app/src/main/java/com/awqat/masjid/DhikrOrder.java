@@ -18,12 +18,16 @@ final class DhikrOrder {
     static boolean valid(String key, Object value) {
         if (!key.startsWith(PREFIX) || !(value instanceof String json) || json.length() > 84002) return false;
         String scope = key.substring(PREFIX.length());
-        if (!scope.matches("list-[a-f0-9-]{36}|ALL|FAVORITES")
+        return validScope(scope) && ranks(json) != null;
+    }
+
+    static boolean validScope(String scope) {
+        if (!DhikrLists.validId(scope) && !scope.equals("ALL") && !scope.equals("FAVORITES")
                 && PrayerDhikr.PRAYERS.stream().noneMatch(p -> p.name().equals(scope))) {
             try { DhikrTopic.valueOf(scope); }
             catch (IllegalArgumentException invalid) { return false; }
         }
-        return ranks(json) != null;
+        return true;
     }
 
     private static Map<String,Integer> ranks(String json) {

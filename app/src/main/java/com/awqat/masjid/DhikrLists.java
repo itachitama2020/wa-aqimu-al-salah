@@ -62,6 +62,21 @@ final class DhikrLists {
         return result;
     }
 
+    static boolean validId(String id) { return ID.matcher(id).matches(); }
+
+    boolean move(String id, int delta) {
+        if (delta != 1 && delta != -1) return false;
+        var ordered = all();
+        int from = ordered.indexOf(get(id));
+        int to = from + delta;
+        if (from < 0 || to < 0 || to >= ordered.size()
+                || ordered.get(from).pinned() != ordered.get(to).pinned()) return false;
+        Collections.swap(ordered, from, to);
+        lists.clear();
+        for (ReadingList item : ordered) lists.put(item.id(), item);
+        return true;
+    }
+
     boolean delete(String id) { return lists.remove(id) != null; }
 
     boolean togglePin(String id) {

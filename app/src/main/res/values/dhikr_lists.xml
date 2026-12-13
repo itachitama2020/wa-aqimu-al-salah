@@ -1,21 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="dhikr_lists_title">قوائمي</string>
-    <string name="dhikr_lists_back">رجوع إلى قوائمي</string>
-    <string name="dhikr_lists_empty">لا توجد قوائم شخصية بعد.</string>
-    <string name="dhikr_list_new">قائمة جديدة</string>
-    <string name="dhikr_list_name">اسم القائمة</string>
-    <string name="dhikr_list_name_required">أدخل اسم القائمة.</string>
-    <string name="dhikr_lists_full">بلغت الحد الأقصى للقوائم.</string>
-    <string name="dhikr_list_open">فتح القائمة</string>
-    <string name="dhikr_list_options">خيارات القائمة</string>
-    <string name="dhikr_list_share">مشاركة القائمة</string>
+    <string name="dhikr_lists_title">أقسامي</string>
+    <string name="dhikr_lists_back">رجوع إلى أقسامي</string>
+    <string name="dhikr_lists_empty">لا توجد أقسام خاصة بعد.</string>
+    <string name="dhikr_list_new">قسم جديد</string>
+    <string name="dhikr_list_name">اسم القسم</string>
+    <string name="dhikr_list_name_required">أدخل اسم القسم.</string>
+    <string name="dhikr_lists_full">بلغت الحد الأقصى للأقسام.</string>
+    <string name="dhikr_list_open">فتح القسم</string>
+    <string name="dhikr_list_options">خيارات القسم</string>
+    <string name="dhikr_list_share">مشاركة القسم</string>
     <string name="dhikr_list_rename">تغيير الاسم</string>
-    <string name="dhikr_list_pin">تثبيت القائمة</string>
-    <string name="dhikr_list_unpin">إلغاء تثبيت القائمة</string>
-    <string name="dhikr_list_delete">حذف القائمة</string>
-    <string name="dhikr_list_delete_confirm">هل تريد حذف قائمة «%1$s»؟ ستبقى أذكارها في المكتبة.</string>
-    <string name="dhikr_list_choose">اختيار قوائم الذكر</string>
-    <string name="dhikr_list_entries_full">تعذّر إضافة الذكر إلى هذه القائمة.</string>
-    <string name="dhikr_list_pinned_name">%1$s · مثبّتة</string>
+    <string name="dhikr_list_pin">تثبيت القسم</string>
+    <string name="dhikr_list_unpin">إلغاء تثبيت القسم</string>
+    <string name="dhikr_list_delete">حذف القسم</string>
+    <string name="dhikr_list_delete_confirm">هل تريد حذف قسم «%1$s»؟ ستبقى أذكاره في المكتبة.</string>
+    <string name="dhikr_list_choose">اختيار أقسام الذكر</string>
+    <string name="dhikr_list_entries_full">تعذّر إضافة الذكر إلى هذا القسم.</string>
+    <string name="dhikr_list_pinned_name">%1$s · مثبّت</string>
+    <string name="dhikr_manage">إدارة الأذكار</string>
+    <string name="dhikr_count_everywhere">السماح بالعدّ باللمس في جميع الأقسام</string>
+    <string name="dhikr_choose_section">تصفّح حسب القسم</string>
+    <string name="dhikr_done">تم</string>
+    <string name="dhikr_visible_hint">حدّد الأذكار التي تريد إظهارها</string>
+    <string name="dhikr_favorites_hint">حدّد ما تريد إبقاءه في المفضلة</string>
+    <string name="dhikr_restore_entry">استعادة الأصل</string>
+    <string name="dhikr_destination">أضف إلى «%1$s»</string>
 </resources>

@@ -45,6 +45,8 @@ final class DhikrListDialogs {
         this.openHidden = openHidden;
     }
 
+    void createSection() { editName(null, null, null); }
+
     void manage() {
         var lists = library.readingLists();
         var builder = new AlertDialog.Builder(activity).setCustomTitle(heading(activity.getString(R.string.dhikr_lists_title)))

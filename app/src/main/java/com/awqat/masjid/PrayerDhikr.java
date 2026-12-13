@@ -26,10 +26,18 @@ final class PrayerDhikr {
     private static final int MAX_ROWS = 5 * (DhikrLibrary.MAX_CUSTOM + 500);
     private static final List<String> SURAHS = Arrays.asList("prayer-ikhlas", "prayer-falaq", "prayer-nas");
     private final Map<Prayer, Map<String,String>> changes = new EnumMap<>(Prayer.class);
+    static final String HIDDEN_PREFIX = "hiddenPrayer.";
+    private final Map<Prayer,Set<String>> hidden = new EnumMap<>(Prayer.class);
     private final DhikrLibrary library;
 
     PrayerDhikr(DhikrLibrary library) {
         this.library = library;
+        for (Prayer prayer : PRAYERS) {
+            Set<String> ids = new HashSet<>();
+            DhikrLibrary.readEntryIds(library.preferences().getString(HIDDEN_PREFIX + prayer.name(), "[]"),
+                    ids, DhikrLibrary.MAX_HIDDEN, false);
+            hidden.put(prayer, ids);
+        }
         if (!decode(library.preferences().getString(KEY, "[]"), changes)) changes.clear();
     }
 
@@ -61,6 +69,37 @@ final class PrayerDhikr {
     }
 
     List<Entry> entries(Prayer prayer, boolean originals) {
+        var result = originals ? collect(prayer, true) : manageable(prayer);
+        if (!originals) result.removeIf(entry -> !visible(prayer, entry));
+        return result;
+    }
+
+    List<Entry> manageable(Prayer prayer) { return collect(prayer, false); }
+
+    boolean visible(Prayer prayer, Entry entry) {
+        String ref = slots(prayer).get(entry.id());
+        return !hidden.get(prayer).contains(entry.id()) && !"".equals(ref)
+                && (!library.isHidden(entry) || entry.id().equals(ref) || slots(prayer).containsValue(entry.id()));
+    }
+
+    boolean setVisible(Prayer prayer, Entry entry, boolean show) {
+        var ids = hidden.get(prayer);
+        var edit = library.preferences().edit();
+        if (show) {
+            ids.remove(entry.id());
+            if (!visible(prayer, entry)) {
+                slots(prayer).put(entry.id(), entry.id());
+                edit.putString(KEY, encode());
+            }
+        } else {
+            if (ids.size() >= DhikrLibrary.MAX_HIDDEN && !ids.contains(entry.id())) return false;
+            ids.add(entry.id());
+        }
+        edit.putString(HIDDEN_PREFIX + prayer.name(), new JSONArray(ids).toString()).apply();
+        return true;
+    }
+
+    private List<Entry> collect(Prayer prayer, boolean originals) {
         List<Entry> result = new ArrayList<>();
         Map<String,String> edits = slots(prayer);
         List<String> ids = defaults(prayer);
@@ -72,10 +111,10 @@ final class PrayerDhikr {
                 continue;
             }
             String ref = edits.get(id);
-            if ("".equals(ref)) continue;
+            if ("".equals(ref)) ref = null;
             Entry current = ref == null || ref.equals(id) ? base : library.entry(ref);
             if (current == null) current = base;
-            if (current != null && (!library.isHidden(current) || current.id().equals(ref))) result.add(library.withGoal(current, prayer));
+            if (current != null) result.add(library.withGoal(current, prayer));
         }
         return result;
     }
@@ -94,6 +133,13 @@ final class PrayerDhikr {
         transaction.putString(KEY, encode()).apply();
     }
 
+    Entry restorable(Prayer prayer, Entry current) {
+        String slot = slotFor(prayer, current.id());
+        if (!defaults(prayer).contains(slot)) return null;
+        if (slot.equals(current.id()) && !library.preferences().contains(DhikrLibrary.goalKey(prayer, slot))) return null;
+        return original(prayer, slot);
+    }
+
     boolean replaced(Prayer prayer, Entry base) {
         String ref = slots(prayer).get(base.id());
         return ref != null && DhikrLibrary.personalId(ref) && library.entry(ref) != null;
@@ -107,9 +153,12 @@ final class PrayerDhikr {
 
     void restore(Prayer prayer, Entry base) {
         if (!defaults(prayer).contains(base.id())) return;
-        slots(prayer).remove(base.id());
+        String previous = slots(prayer).remove(base.id());
+        hidden.get(prayer).remove(base.id());
+        if (previous != null) hidden.get(prayer).remove(previous);
         if (library.isHidden(base)) slots(prayer).put(base.id(), base.id());
         var transaction = library.preferences().edit();
+        transaction.putString(HIDDEN_PREFIX + prayer.name(), new JSONArray(hidden.get(prayer)).toString());
         resetGoal(prayer, base.id(), transaction);
         transaction.putString(KEY, encode()).apply();
     }
@@ -125,6 +174,8 @@ final class PrayerDhikr {
         var transaction = library.preferences().edit();
         for (String id : edits.keySet()) resetGoal(prayer, id, transaction);
         edits.clear();
+        hidden.get(prayer).clear();
+        transaction.remove(HIDDEN_PREFIX + prayer.name());
         for (Entry entry : entries(prayer, true)) {
             resetGoal(prayer, entry.id(), transaction);
             if (library.isHidden(entry)) edits.put(entry.id(), entry.id());
@@ -150,6 +201,9 @@ final class PrayerDhikr {
     }
 
     void onDelete(String id, SharedPreferences.Editor transaction) {
+        hidden.forEach((prayer, ids) -> {
+            if (ids.remove(id)) transaction.putString(HIDDEN_PREFIX + prayer.name(), new JSONArray(ids).toString());
+        });
         boolean changed = false;
         for (var edits : changes.values()) changed |= edits.values().removeIf(id::equals);
         if (changed) transaction.putString(KEY, encode());

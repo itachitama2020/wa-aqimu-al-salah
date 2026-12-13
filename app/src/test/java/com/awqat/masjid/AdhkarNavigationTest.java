@@ -16,6 +16,10 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ-w360dp-h800dp-night-mdpi")
 public class AdhkarNavigationTest {
+    private static View text(View root, int id) {
+        return find(root, v -> v instanceof TextView label && v.getContext().getString(id).contentEquals(label.getText()));
+    }
+
     @Test public void separatePrayerPagesAndOriginalSurviveRecreation() {
         try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
             var activity = controller.get();
@@ -32,18 +36,16 @@ public class AdhkarNavigationTest {
                 String remove = activity.getString(R.string.post_remove, prayer.label);
                 View hide = find(page, v -> v.getContentDescription() != null
                         && v.getContentDescription().toString().startsWith(remove));
-                assertNotNull(hide);
-                assertTrue(hide.performClick());
-                View original = find(layout(activity), v -> v instanceof TextView text
-                        && v.getContext().getString(R.string.post_original).contentEquals(text.getText()));
-                assertNotNull(original);
-                assertTrue(original.performClick());
+                assertNull(hide);
+                assertTrue(text(page,R.string.dhikr_manage).performClick());
+                var box = (android.widget.CheckBox)find(layout(activity), v -> v instanceof android.widget.CheckBox);
+                assertTrue(box.isChecked());
+                box.performClick();
                 controller.recreate();
                 activity = controller.get();
-                View restore = find(layout(activity), v -> v instanceof TextView text
-                        && v.getContext().getString(R.string.post_restore).contentEquals(text.getText()));
-                assertNotNull(restore);
-                assertTrue(restore.performClick());
+                var restore = (android.widget.CheckBox)find(layout(activity), v -> v instanceof android.widget.CheckBox);
+                assertFalse(restore.isChecked());
+                restore.performClick();
                 var reader = new DhikrLibrary(activity);
                 assertEquals(reader.prayers.entries(prayer, true), reader.prayers.entries(prayer, false));
                 activity.onBackPressed();
@@ -115,6 +117,92 @@ public class AdhkarNavigationTest {
         assertEquals(second, items.get(0));
         assertFalse(DhikrOrder.valid("dhikrOrder.ASR", "[\"x\",\"x\"]"));
         assertFalse(DhikrOrder.valid("dhikrOrder.SUNRISE", "[]"));
+    }
+
+    @Test public void scopedCountersAndCustomSectionsSurviveBackup() throws Exception {
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        var lib = new DhikrLibrary(app);
+        String first = lib.saveReadingList(null, "الأول").id();
+        String second = lib.saveReadingList(null, "الثاني").id();
+        assertTrue(lib.moveSection(second, -1));
+        assertFalse(lib.moveSection(second, -1));
+        lib.sectionCounting(first, false);
+        lib.sectionCounting("ASR", false);
+        var prayer = PrayerEngine.Prayer.FAJR;
+        var base = lib.prayers.entries(prayer, false).get(0);
+        var copy = lib.save(base, "ورد خاص", "أستغفر الله", 42, base.categories(), DhikrTopic.AFTER, prayer);
+        lib.prayers.setVisible(prayer, copy, false);
+        assertTrue(lib.toggleReadingListEntry(first, copy.id()));
+        assertTrue(lib.byTopic(DhikrLibrary.Filter.ALL).values().stream().anyMatch(items -> items.contains(copy)));
+        var data = BackupData.capture(app).encode();
+        lib.preferences().edit().clear().apply();
+        BackupData.decode(data).restore(app);
+        var restored = new DhikrLibrary(app);
+        assertEquals(second, restored.readingLists().get(0).id());
+        assertFalse(restored.sectionCounting(first));
+        assertTrue(restored.sectionCounting(second));
+        assertFalse(restored.sectionCounting("ASR"));
+        assertTrue(restored.sectionCounting("FAJR"));
+        assertFalse(restored.prayers.entries(prayer, false).contains(copy));
+        assertTrue(restored.prayers.manageable(prayer).contains(copy));
+        restored.prayers.setVisible(prayer, copy, true);
+        assertEquals(copy, restored.prayers.entries(prayer, false).get(0));
+        assertTrue(restored.setHidden(copy, true));
+        assertTrue(restored.entriesInReadingList(first).contains(copy));
+        assertFalse(DhikrLibrary.validPreference("tapCount.xyz", true));
+        assertFalse(DhikrLibrary.validPreference("hiddenPrayer.SUNRISE", "[]"));
+        assertTrue(restored.deleteReadingList(first));
+        assertFalse(restored.preferences().contains("tapCount." + first));
+    }
+
+    @Test public void homeHasNoCountSwitchAndMasterKeepsIndividualSetting() {
+        try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
+            var activity = controller.get();
+            assertNull(text(layout(activity), R.string.dhikr_counter_toggle));
+            String fajr = activity.getString(R.string.post_title, PrayerEngine.Prayer.FAJR.label);
+            description(layout(activity), fajr).performClick();
+            ((android.widget.Switch)text(layout(activity), R.string.dhikr_counter_toggle)).setChecked(false);
+            description(layout(activity), activity.getString(R.string.post_title, PrayerEngine.Prayer.DHUHR.label)).performClick();
+            assertTrue(((android.widget.Switch)text(layout(activity), R.string.dhikr_counter_toggle)).isChecked());
+            description(layout(activity), activity.getString(R.string.dhikr_reader_settings)).performClick();
+            var dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            ((android.widget.Switch)text(dialog.getWindow().getDecorView(), R.string.dhikr_count_everywhere)).setChecked(false);
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertFalse(text(layout(activity), R.string.dhikr_counter_toggle).isEnabled());
+            var lib = new DhikrLibrary(activity);
+            assertFalse(lib.sectionCounting("FAJR"));
+            assertTrue(lib.sectionCounting("DHUHR"));
+        }
+    }
+
+    @Test public void pickByTopicAndReturnToPersonalSection() {
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        var library = new DhikrLibrary(app);
+        var section = library.saveReadingList(null, "ورد اليوم");
+        try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
+            var activity = controller.get();
+            View shortcut = find(layout(activity), v -> v instanceof TextView label
+                    && section.name().contentEquals(label.getText()));
+            assertTrue(shortcut.performClick());
+            text(layout(activity), R.string.dhikr_manage).performClick();
+            text(layout(activity), R.string.dhikr_choose_section).performClick();
+            var dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            var items = dialog.getListView();
+            int index = DhikrTopic.EVENING.ordinal() + 1;
+            items.performItemClick(items.getAdapter().getView(index, null, items), index, index);
+            controller.recreate();
+            activity = controller.get();
+            assertNotNull(text(layout(activity), R.string.topic_evening));
+            View box = find(layout(activity), v -> v instanceof android.widget.CheckBox);
+            assertNotNull(box);
+            box.performClick();
+            activity.onBackPressed();
+            assertNotNull(text(layout(activity), R.string.dhikr_manage));
+            var entries = new DhikrLibrary(activity).entriesInReadingList(section.id());
+            assertEquals(1, entries.size());
+            assertTrue(entries.get(0).categories().contains(DhikrCatalog.Category.EVENING));
+        }
     }
 
     private static View layout(AdhkarActivity activity) {
