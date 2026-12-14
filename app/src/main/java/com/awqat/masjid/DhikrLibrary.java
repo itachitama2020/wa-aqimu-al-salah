@@ -56,10 +56,12 @@ final class DhikrLibrary {
     }
 
     final PrayerDhikr prayers;
+    final DhikrEdits edits;
     private final Map<String, DhikrTopic> topics = new LinkedHashMap<>();
     private PrayerEngine.Prayer counterPrayer;
     private final SharedPreferences preferences;
     private final List<Entry> hisn;
+    private final Map<String, Entry> catalogById = new java.util.HashMap<>();
     private final DhikrLists readingLists;
     private final Map<String, Entry> personal = new LinkedHashMap<>();
     private final Set<String> favorites = new LinkedHashSet<>();
@@ -69,14 +71,18 @@ final class DhikrLibrary {
     DhikrLibrary(Context context) {
         preferences = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
         hisn = HisnAlMuslim.entries(context.getResources());
+        for (Entry entry : DhikrCatalog.ENTRIES) catalogById.put(entry.id(), entry);
+        for (Entry entry : hisn) catalogById.put(entry.id(), entry);
         readingLists = new DhikrLists(preferences.getString(DhikrLists.PREFERENCE, "[]"));
         readPersonal(preferences.getString(PERSONAL, "[]"), personal, topics, false);
         prayers = new PrayerDhikr(this);
+        edits = new DhikrEdits(this);
         readEntryIds(preferences.getString(FAVORITES, "[]"), favorites, MAX_FAVORITES, false);
         readEntryIds(preferences.getString(HIDDEN, "[]"), hidden, MAX_HIDDEN, false);
     }
 
     SharedPreferences preferences() { return preferences; }
+    List<Entry> personalEntries() { return new ArrayList<>(personal.values()); }
 
     List<DhikrLists.ReadingList> readingLists() { return readingLists.all(); }
 
@@ -105,6 +111,8 @@ final class DhikrLibrary {
 
     boolean deleteReadingList(String id) {
         if (!readingLists.delete(id)) return false;
+        DhikrSectionOrder.onDelete(this, id);
+        edits.dropScope(id);
         new DhikrOrder(preferences).clear(id);
         preferences.edit().remove("tapCount." + id).apply();
         saveReadingLists();
@@ -113,6 +121,7 @@ final class DhikrLibrary {
 
     boolean toggleReadingListPin(String id) {
         if (!readingLists.togglePin(id)) return false;
+        DhikrSectionOrder.onPin(this, id);
         saveReadingLists();
         return true;
     }
@@ -149,7 +158,9 @@ final class DhikrLibrary {
                 addMatching(entry, filter, category, result);
             }
         }
-        for (Entry entry : personal.values()) addMatching(entry, filter, category, result);
+        for (Entry entry : personal.values()) {
+            if (filter == Filter.FAVORITES || !edits.isCopy(entry)) addMatching(entry, filter, category, result);
+        }
         return result;
     }
 
@@ -220,13 +231,9 @@ final class DhikrLibrary {
                 return base;
             }
         }
-        if (!isPersonal(item)) {
-            prayers.addSource(prayer, item);
-            return item;
-        }
-        // A private copy keeps edits local even if the source is another prayer's personal dhikr.
-        return save(null, item.title(), item.arabic(), item.repeats(),
-                EnumSet.of(Category.AFTER_PRAYER), DhikrTopic.AFTER, prayer);
+        // Membership uses one stable ID. Edits are scoped separately by DhikrEdits.
+        prayers.addSource(prayer, item);
+        return item;
     }
 
     Map<DhikrTopic, List<Entry>> byTopic(Filter filter) {
@@ -242,6 +249,7 @@ final class DhikrLibrary {
     Map<DhikrTopic,List<Entry>> includingHidden() {
         var groups = byTopic(Filter.ALL);
         for (Entry entry : hiddenEntries()) {
+            if (edits.isCopy(entry)) continue;
             for (Category category : entry.categories()) {
                 var items = groups.computeIfAbsent(topic(entry, category), ignored -> new ArrayList<>());
                 if (items.stream().noneMatch(item -> item.id().equals(entry.id()))) items.add(entry);
@@ -263,15 +271,7 @@ final class DhikrLibrary {
     }
 
     Entry source(String id) {
-        Entry custom = personal.get(id);
-        if (custom != null) return custom;
-        for (Entry candidate : DhikrCatalog.ENTRIES) {
-            if (candidate.id().equals(id)) return candidate;
-        }
-        for (Entry candidate : hisn) {
-            if (candidate.id().equals(id)) return candidate;
-        }
-        return null;
+        return personal.getOrDefault(id, catalogById.get(id));
     }
 
     private static final String GOAL = "dhikrGoal.";
@@ -290,8 +290,9 @@ final class DhikrLibrary {
     }
 
     Entry withGoal(Entry base, Prayer prayer) {
-        if (base == null || isPersonal(base)) return base;
-        int goal = preferences.getInt(goalKey(prayer, base.id()), base.repeats());
+        if (base == null) return null;
+        int goal = isPersonal(base) ? base.repeats() : preferences.getInt(goalKey(prayer, base.id()), base.repeats());
+        if (prayer != null) goal = edits.prayerGoal(prayer, base, goal);
         if (!validRepeats(goal) || goal == base.repeats()) return base;
         return new Entry(base.id(), base.title(), base.englishTitle(), base.arabic(), base.pronunciation(),
                 base.meaning(), goal, base.source(), base.link(), base.categories());
@@ -364,6 +365,14 @@ final class DhikrLibrary {
 
     Entry save(Entry original, String title, String arabic, int repetitions, Set<Category> categories,
                DhikrTopic topic, PrayerEngine.Prayer prayer) {
+        var transaction = preferences.edit();
+        Entry saved = stageSave(original, title, arabic, repetitions, categories, topic, prayer, transaction);
+        transaction.apply();
+        return saved;
+    }
+
+    Entry stageSave(Entry original, String title, String arabic, int repetitions, Set<Category> categories,
+                    DhikrTopic topic, PrayerEngine.Prayer prayer, SharedPreferences.Editor transaction) {
         title = title.trim();
         arabic = arabic.trim();
         if (!validText(title, MAX_TITLE) || !validText(arabic, MAX_TEXT) || !validRepeats(repetitions)
@@ -384,9 +393,8 @@ final class DhikrLibrary {
         }
         personal.put(id, entry);
         if (topic != null) topics.put(id, topic);
-        var transaction = preferences.edit().putString(PERSONAL, encodedPersonal());
+        transaction.putString(PERSONAL, encodedPersonal());
         if (prayer != null) prayers.replace(prayer, original, entry, transaction);
-        transaction.apply();
         return entry;
     }
 
@@ -398,6 +406,7 @@ final class DhikrLibrary {
         var changes = preferences.edit().putString(PERSONAL, encodedPersonal())
                 .putString(FAVORITES, encodedFavorites());
         prayers.onDelete(entry.id(), changes);
+        edits.onDelete(entry.id(), changes);
         if (readingLists.removeEntry(entry.id())) changes.putString(DhikrLists.PREFERENCE, readingLists.encode());
         if (hidden.remove(entry.id())) changes.putString(HIDDEN, new JSONArray(hidden).toString());
         changes.apply();
@@ -552,11 +561,13 @@ final class DhikrLibrary {
     private static boolean validRepeats(int value) { return value >= 0 && value <= MAX_REPETITIONS; }
 
     static boolean validPreference(String key, Object value) {
+        if (key.startsWith(DhikrEdits.PREFIX)) return DhikrEdits.valid(key, value);
         if (key.startsWith("tapCount.")) return value instanceof Boolean && DhikrOrder.validScope(key.substring(9));
         if (key.startsWith(PrayerDhikr.HIDDEN_PREFIX)) return value instanceof String raw
                 && PrayerDhikr.PRAYERS.stream().anyMatch(p -> key.equals(PrayerDhikr.HIDDEN_PREFIX + p.name()))
                 && readEntryIds(raw, new LinkedHashSet<>(), MAX_HIDDEN, true);
         return switch (key) {
+            case DhikrSectionOrder.KEY -> DhikrSectionOrder.valid(value);
             case "meanings", "tapCount", "autoNext", "completionHaptic", "autoPrayer", "quietReader", "resumeReader" -> value instanceof Boolean;
             case "font" -> value instanceof Integer font && font >= 17 && font <= 34;
             case "group" -> value instanceof Integer group && group >= 0 && group <= 3;

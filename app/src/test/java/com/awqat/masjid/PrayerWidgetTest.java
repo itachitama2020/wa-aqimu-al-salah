@@ -316,6 +316,50 @@ public class PrayerWidgetTest {
         assertTrue(highlighted(nextDay, R.id.widget_day_fajr));
     }
 
+    @Test public void dayCountdownSharesTheRailCenterOnResizeAndDuringIqama() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(context);
+        settings.iqamaMinutes = 20;
+        Instant adhan = settings.prayerTimes(LocalDate.of(2026, 12, 7)).get(PrayerEngine.Prayer.ASR).toInstant();
+        var base = PrayerDayWidgetOptions.load(context, 720);
+        View widget = null;
+        for (boolean english : new boolean[]{false, true}) {
+            settings.english = english;
+            settings.save();
+            for (int width : new int[]{124, 231, 480}) {
+                boolean bold = width != 231;
+                int font = width == 480 ? 36 : 13;
+                var options = new PrayerDayWidgetOptions(base.palette(), base.fontSize(), false, "",
+                        base.hijri(), base.gregorian(), 0, base.baseColor(), 14, 14, base.gregorianMonthFormat(),
+                        base.hijriMonthFormat(), base.tapAction(), base.fontWeights(), 0, 4, font, bold);
+                for (Instant at : new Instant[]{adhan.minusSeconds(2400), adhan.minusSeconds(900), adhan}) {
+                    var views = PrayerDayWidget.render(context, settings, at, width, 360, 720, options);
+                    if (widget == null) widget = views.apply(context, null);
+                    else views.reapply(context, widget);
+                    int w = new Ui(context).dp(width);
+                    int h = new Ui(context).dp(360);
+                    widget.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                    widget.layout(0, 0, w, h);
+                    View rail = widget.findViewById(R.id.widget_day_asr_progress);
+                    Chronometer counter = widget.findViewById(bold
+                            ? R.id.widget_day_asr_countdown_bold : R.id.widget_day_asr_countdown);
+                    View frame = (View) counter.getParent();
+                    assertEquals(View.VISIBLE, counter.getVisibility());
+                    assertEquals(english ? View.LAYOUT_DIRECTION_LTR : View.LAYOUT_DIRECTION_RTL,
+                            widget.findViewById(R.id.widget_day_content).getLayoutDirection());
+                    assertTrue(rail.getWidth() > 0);
+                    assertEquals(rail.getWidth(), counter.getWidth());
+                    assertEquals(rail.getLeft() + rail.getRight(),
+                            frame.getLeft() * 2 + counter.getLeft() + counter.getRight());
+                    assertEquals(rail.getBottom(), frame.getTop() + counter.getTop());
+                    assertEquals(View.TEXT_ALIGNMENT_CENTER, counter.getTextAlignment());
+                    assertEquals(at.equals(adhan), counter.getFormat() != null);
+                }
+            }
+        }
+    }
+
     @Test public void placedDayWidgetHasItsOwnNonWakingProgressSchedule() {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings settings = new AppSettings(context);

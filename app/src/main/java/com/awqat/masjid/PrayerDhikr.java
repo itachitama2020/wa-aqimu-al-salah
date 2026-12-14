@@ -239,7 +239,7 @@ final class PrayerDhikr {
                 Prayer prayer = Prayer.valueOf(name);
                 if (!PRAYERS.contains(prayer)) return false;
                 boolean personal = DhikrLibrary.personalId(id);
-                if (personal && !copies.add(id)) return false;
+                if (personal && !copies.add(name + ":" + id)) return false;
                 if (defaults(prayer).contains(slot)) {
                     if (!id.isEmpty() && !id.equals(slot) && !personal) return false;
                 } else if (!id.equals(slot) || !DhikrLibrary.validEntryId(id)

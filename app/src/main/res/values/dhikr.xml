@@ -11,11 +11,11 @@
     <string name="dhikr_list_empty">اضغط + لاختيار أذكار لهذا القسم أو كتابة ذكر جديد.</string>
     <string name="dhikr_share">مشاركة</string>
     <string name="dhikr_tasbih">التسبيح</string>
-    <string name="dhikr_hidden_title">الأذكار المخفية</string>
-    <string name="dhikr_hidden_empty">لا توجد أذكار مخفية.</string>
+    <string name="dhikr_hidden_title">الأذكار المحجوبة</string>
+    <string name="dhikr_hidden_empty">لا توجد أذكار محجوبة.</string>
     <string name="dhikr_hide">إخفاء الذكر</string>
     <string name="dhikr_unhide">إظهار الذكر</string>
-    <string name="dhikr_hidden">تجده في «أقسامي» ضمن «الأذكار المخفية».</string>
+    <string name="dhikr_hidden">تجده ضمن «المحجوبة».</string>
     <string name="dhikr_no_visible_entries">لا توجد أذكار ظاهرة في هذا القسم.</string>
     <string name="dhikr_restored">عاد الذكر إلى المكتبة.</string>
     <string name="dhikr_share_unavailable">تعذّرت المشاركة.</string>

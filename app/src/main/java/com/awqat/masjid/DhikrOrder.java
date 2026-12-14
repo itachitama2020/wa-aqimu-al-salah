@@ -22,7 +22,7 @@ final class DhikrOrder {
     }
 
     static boolean validScope(String scope) {
-        if (!DhikrLists.validId(scope) && !scope.equals("ALL") && !scope.equals("FAVORITES")
+        if (!DhikrLists.validId(scope) && !scope.equals("MINE") && !scope.equals("ALL") && !scope.equals("FAVORITES")
                 && PrayerDhikr.PRAYERS.stream().noneMatch(p -> p.name().equals(scope))) {
             try { DhikrTopic.valueOf(scope); }
             catch (IllegalArgumentException invalid) { return false; }

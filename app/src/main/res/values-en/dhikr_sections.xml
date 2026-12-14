@@ -1,0 +1,24 @@
+<resources>
+    <string name="dhikr_mine">My adhkar</string>
+    <string name="dhikr_short_all">All</string>
+    <string name="dhikr_blocked">Hidden</string>
+    <string name="dhikr_origin">Classification</string>
+    <string name="dhikr_origins">All sources</string>
+    <string name="dhikr_prophetic">Prophetic remembrances</string>
+    <string name="dhikr_quran">Quranic remembrances</string>
+    <string name="dhikr_prophetic_dua">Prophetic prayers</string>
+    <string name="dhikr_quran_dua">Quranic prayers</string>
+    <string name="dhikr_companions">Prayers and remembrances of the Companions</string>
+    <string name="dhikr_other">Other</string>
+    <string name="dhikr_here">Edit here</string>
+    <string name="dhikr_everywhere">Edit everywhere</string>
+    <string name="dhikr_reset_section">Reset section</string>
+    <string name="dhikr_reset_explain">Reset text, counts, visibility and order in this section only? Your copies will remain in My adhkar.</string>
+    <string name="dhikr_delete_everywhere">Delete “%1$s” from My adhkar and every section using it?</string>
+    <string name="dhikr_replacement">Your copy replaces the original. Restore it from Hidden.</string>
+    <string name="dhikr_empty_mine">Adhkar you add or rewrite will appear here.</string>
+    <string name="dhikr_restore_in">Show in %1$s</string>
+    <string name="dhikr_all_sections">All sections</string>
+    <string name="dhikr_mine_note">Editing your copy updates sections using that copy. Edit everywhere replaces the original in all sections.</string>
+    <string name="dhikr_confirm_scope">“%1$s” · %2$s\nUnsaved changes will be discarded. Continue?</string>
+</resources>

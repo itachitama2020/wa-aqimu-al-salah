@@ -36,7 +36,7 @@ public final class PrayerDayWidget extends PrayerWidget {
     private record Hours(String[] names, String[] times) {}
 
     private record TextSizes(float prayer, float clock, float lunar, float solar, float title, float status,
-                             int rowMinimum, int activeRowMinimum, int countdownWidthDp) {}
+                             int rowMinimum, int activeRowMinimum) {}
 
 
     private static final Row[] ROWS = {
@@ -72,8 +72,6 @@ public final class PrayerDayWidget extends PrayerWidget {
     private static final int ICON_DP = 14;
     private static final int PRAYER_GLYPH_MIN_WIDTH_DP = 178;
     private static final int MIN_ROW_CONTENT_WIDTH_DP = 112;
-    private static final int COUNTDOWN_MIN_WIDTH_DP = 44;
-    private static final int COUNTDOWN_MAX_WIDTH_DP = 92;
 
     static RemoteViews render(Context context, AppSettings settings, Instant now, int widthDp, int heightDp,
                               int widgetId) {
@@ -108,9 +106,7 @@ public final class PrayerDayWidget extends PrayerWidget {
         boolean showPrayerGlyphs = availableWidthDp >= PRAYER_GLYPH_MIN_WIDTH_DP;
         boolean iqama = window != null && window.iqama;
         String countdownFormat = iqama ? labels.getString(R.string.widget_day_phase_iqama) + " %s" : null;
-        String countdownSample = window == null ? null : iqama ? countdownFormat.replace("%s", "٠٠:٠٠:٠٠") : "٠٠:٠٠:٠٠";
-        TextSizes sizes = sizeText(context, options, widthDp, heightDp,
-                countdownSample);
+        TextSizes sizes = sizeText(context, options, heightDp, window != null);
         float density = context.getResources().getDisplayMetrics().density;
         int dateHeight = Math.round(Math.min(14, heightDp / 12f) * density);
         setText(views, R.id.widget_day_hijri, weighted(hijri, weights.hijri()), palette.title(), sizes.lunar);
@@ -184,9 +180,6 @@ public final class PrayerDayWidget extends PrayerWidget {
                 views.setImageViewBitmap(row.progress, PrayerProgressBar.remaining(window.progress, progressColor, track));
                 views.setInt(row.railBalance, "setHeight", countdownHeight);
                 views.setInt(countdownId, "setHeight", countdownHeight);
-                if (Build.VERSION.SDK_INT >= 31) {
-                    views.setViewLayoutWidth(countdownId, sizes.countdownWidthDp, TypedValue.COMPLEX_UNIT_DIP);
-                }
             }
             renderCountdown(views, options.countdownBold() ? row.countdownBold : row.countdown,
                     row.countdown, row.countdownBold, active ? window : null, now, countdownColor, sizes.status,
@@ -255,10 +248,22 @@ public final class PrayerDayWidget extends PrayerWidget {
         float horizontalFrame = 2f * density * options.horizontalExternalMarginDp();
         float columnWidth = maxWidth(textPaint(context, options.prayerNameSize(), weights.names(), false), hours.names)
                 + maxWidth(textPaint(context, options.prayerTimeSize(), weights.times(), true), hours.times);
-        float width = Math.max(viewportWidthDp * density, columnWidth + 112 * density + horizontalFrame);
-        float rows = ROWS.length * (Math.max(lineHeight(context, options.prayerNameSize()),
-                lineHeight(context, options.prayerTimeSize())));
-        float height = rows + 44 * density;
+        // The expanded preview can scroll, so allow the whole countdown (including iqama)
+        // to fit at the chosen size. Keep the active row balanced on both sides of its rail.
+        float railWidth = 0;
+        if (window != null) {
+            String prefix = window.iqama ? L10n.localized(context).getString(R.string.widget_day_phase_iqama) + " " : "";
+            Paint counter = textPaint(context, options.countdownTextSize(), options.countdownBold(), true);
+            // Reserve at least four em for six digits and two separators even if font metrics
+            // are unavailable. The measured label wins for wider scripts and the iqama prefix.
+            railWidth = Math.max(4f * counter.getTextSize(), Math.max(
+                    counter.measureText(prefix + "00:00:00"), counter.measureText(prefix + "٠٠:٠٠:٠٠")));
+        }
+        float width = Math.max(viewportWidthDp * density,
+                columnWidth + Math.max(112 * density, railWidth + 40 * density) + horizontalFrame);
+        float row = Math.max(lineHeight(context, options.prayerNameSize()), lineHeight(context, options.prayerTimeSize()));
+        float active = window == null ? row : Math.max(row, 2 * lineHeight(context, options.countdownTextSize()) + 4 * density);
+        float height = (ROWS.length - 1) * row + Math.max(active, row + 44 * density);
         if (options.hijri().visible()) {
             String label = options.hijriLabel(settings, HijriEngine.date(date, settings.calendar, settings.hijriAdjustment));
             width = Math.max(width, textPaint(context, options.hijri().textSize(), weights.hijri(), false)
@@ -278,8 +283,8 @@ public final class PrayerDayWidget extends PrayerWidget {
         return new Size((int) Math.ceil(width / density), Math.max(210, (int) Math.ceil(height / density)));
     }
 
-    private static TextSizes sizeText(Context context, PrayerDayWidgetOptions options, int widthDp, int heightDp,
-                                      String countdownSample) {
+    private static TextSizes sizeText(Context context, PrayerDayWidgetOptions options, int heightDp,
+                                      boolean hasCountdown) {
         float density = context.getResources().getDisplayMetrics().density;
         float prayer = options.prayerNameSize();
         float clock = options.prayerTimeSize();
@@ -287,8 +292,6 @@ public final class PrayerDayWidget extends PrayerWidget {
         float solar = options.gregorian().textSize();
         float title = heightDp < 200 ? 11 : 15;
         float status = options.countdownTextSize();
-        int countdownWidth = Build.VERSION.SDK_INT >= 31
-                ? Math.max(COUNTDOWN_MIN_WIDTH_DP, Math.min(COUNTDOWN_MAX_WIDTH_DP, widthDp / 3)) : COUNTDOWN_MIN_WIDTH_DP;
 
         // Give the unused height to the prayer rows, while leaving their requested text sizes untouched.
         float header = 0;
@@ -296,12 +299,12 @@ public final class PrayerDayWidget extends PrayerWidget {
         if (options.gregorian().visible()) header += lineHeight(context, solar);
         if (options.hasVisibleTitle()) header += lineHeight(context, title);
         float normalRow = Math.max(lineHeight(context, prayer), lineHeight(context, clock));
-        float activeRow = countdownSample == null ? normalRow
-                : Math.max(normalRow, 2 * lineHeight(context, status) + 4 * density);
+        float activeRow = hasCountdown ? Math.max(normalRow, 2 * lineHeight(context, status) + 4 * density)
+                : normalRow;
         float spare = Math.max(0, heightDp * density - header - (ROWS.length - 1) * normalRow - activeRow);
         float extraPerRow = spare / ROWS.length;
         return new TextSizes(prayer, clock, lunar, solar, title, status,
-                Math.round(normalRow + extraPerRow), Math.round(activeRow + extraPerRow), countdownWidth);
+                Math.round(normalRow + extraPerRow), Math.round(activeRow + extraPerRow));
     }
 
     private static float lineHeight(Context context, float size) {

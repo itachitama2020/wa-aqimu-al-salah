@@ -147,6 +147,22 @@ public class PrayerDayWidgetSettingsTest {
     private static final int WIDGET = 51;
     private static final int SECOND_WIDGET = 52;
 
+    @Test public void expandedPreviewReservesRoomForBiggerIqamaCountdown() {
+        Context app = RuntimeEnvironment.getApplication();
+        var settings = new AppSettings(app);
+        settings.iqamaMinutes = 20;
+        var now = settings.prayerTimes(java.time.LocalDate.of(2026, 12, 7)).get(PrayerEngine.Prayer.ASR).toInstant();
+        var base = withMargins(0, 4);
+        var large = new PrayerDayWidgetOptions(base.palette(), base.fontSize(), false, "", base.hijri(),
+                base.gregorian(), 0, base.baseColor(), base.prayerTimeSize(), base.prayerNameSize(),
+                base.gregorianMonthFormat(), base.hijriMonthFormat(), base.tapAction(), base.fontWeights(),
+                0, 4, 100, true);
+        var normalSize = PrayerDayWidget.expandedPreviewSize(app, settings, base, now, 124);
+        var largeSize = PrayerDayWidget.expandedPreviewSize(app, settings, large, now, 124);
+        assertTrue(largeSize.getHeight() > normalSize.getHeight());
+        assertTrue(largeSize.getWidth() > normalSize.getWidth());
+    }
+
     @Test public void widgetPreviewAndLauncherUseTheExactFontSizesInBothDirections() {
         Context app = RuntimeEnvironment.getApplication();
         bindWidget(app, WIDGET);

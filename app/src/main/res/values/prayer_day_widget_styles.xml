@@ -70,8 +70,11 @@
     </style>
 
     <style name="AwqatDayWidgetCountdown" parent="AwqatDayWidgetStatusLabel">
-        <item name="android:layout_width">44dp</item>
+        <!-- Use the exact rail width, including when the launcher resizes an existing widget. -->
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_gravity">center_horizontal</item>
         <item name="android:gravity">center</item>
+        <item name="android:textAlignment">center</item>
         <item name="android:maxLines">1</item>
         <item name="android:textDirection">firstStrong</item>
         <item name="android:fontFeatureSettings">tnum</item>

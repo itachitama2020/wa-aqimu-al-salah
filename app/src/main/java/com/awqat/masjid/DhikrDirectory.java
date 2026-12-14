@@ -3,10 +3,12 @@ package com.awqat.masjid;
 import static com.awqat.masjid.Ui.*;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import com.awqat.masjid.PrayerEngine.Prayer;
@@ -26,13 +28,14 @@ final class DhikrDirectory {
         this.openTopic = openTopic;
     }
 
-    void shortcuts(LinearLayout page, Runnable favorites, Runnable all) {
-        LinearLayout row = ui.row();
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        tile(row, R.string.dhikr_favorites, "star-filled", favorites);
-        tile(row, R.string.dhikr_all, "list", all);
-        page.addView(row);
-        ui.gap(page, 9);
+    void addMenu(Runnable create, Runnable add) {
+        String[] options = {activity.getString(R.string.dhikr_list_new), activity.getString(R.string.dhikr_add)};
+        ui.showDialog(new AlertDialog.Builder(activity).setTitle(R.string.dhikr_add_menu)
+                .setItems(options, (dialog, which) -> (which == 0 ? create : add).run())
+                .setNegativeButton(android.R.string.cancel, null).create());
+    }
+
+    private void post(LinearLayout page, DhikrSectionDrag drag) {
         LinearLayout card = ui.column();
         card.setBackground(ui.cardSurface());
         ui.pad(card, 5, 3, 4);
@@ -43,10 +46,12 @@ final class DhikrDirectory {
         ui.weighted(header, heading);
         header.setContentDescription(heading.getText());
         ui.action(header, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> openPrayer.accept(new DhikrResume(activity).current()));
+        TextView grip = grip(header);
         card.addView(header);
         ui.line(card);
         prayerTabs(card, null);
         page.addView(card);
+        drag.bind(page, header, grip, heading.getText().toString());
     }
 
     void prayerTabs(LinearLayout page, Prayer selected) {
@@ -69,22 +74,53 @@ final class DhikrDirectory {
         }
     }
 
-    void topics(LinearLayout page, Runnable tasbih) {
-        section(page, R.string.dhikr_daily, "sunrise", DhikrTopic.MORNING, DhikrTopic.WAKE);
-        section(page, R.string.topic_prayers, "prayer-hands", DhikrTopic.ADHAN, DhikrTopic.ISTIKHARA);
-        section(page, R.string.topic_general, "home", DhikrTopic.HOUSE, DhikrTopic.SUPPLICATION);
-        section(page, R.string.topic_events, "moon", DhikrTopic.DISTRESS, DhikrTopic.MANNERS);
-        ui.gap(page, 10);
-        page.addView(ui.quietButton(activity.getString(R.string.dhikr_tasbih), tasbih),
-                new LinearLayout.LayoutParams(MATCH, WRAP));
+    void sections(LinearLayout parent, ListView list, DhikrLibrary library, Consumer<String> openList, Runnable tasbih) {
+        parent.removeAllViews();
+        var ids = DhikrSectionOrder.current(library);
+        DhikrSectionDrag drag = new DhikrSectionDrag(library, ui, list, parent, ids);
+        for (String id : ids) {
+            LinearLayout page = ui.column();
+            parent.addView(page, new LinearLayout.LayoutParams(MATCH, WRAP));
+            ui.gap(page, 6);
+            switch (id) {
+                case DhikrSectionOrder.POST -> post(page, drag);
+                case DhikrSectionOrder.DAILY -> section(page, drag, R.string.dhikr_daily, "sunrise", DhikrTopic.MORNING, DhikrTopic.WAKE);
+                case DhikrSectionOrder.PRAYERS -> section(page, drag, R.string.topic_prayers, "prayer-hands", DhikrTopic.ADHAN, DhikrTopic.ISTIKHARA);
+                case DhikrSectionOrder.GENERAL -> section(page, drag, R.string.topic_general, "home", DhikrTopic.HOUSE, DhikrTopic.SUPPLICATION);
+                case DhikrSectionOrder.EVENTS -> section(page, drag, R.string.topic_events, "moon", DhikrTopic.DISTRESS, DhikrTopic.MANNERS);
+                case DhikrSectionOrder.COUNTER -> shortcut(page, drag, activity.getString(R.string.dhikr_tasbih), tasbih);
+                default -> {
+                    var item = library.readingList(id);
+                    String label = item.pinned() ? activity.getString(R.string.dhikr_list_pinned_name, item.name()) : item.name();
+                    shortcut(page, drag, label, () -> openList.accept(id));
+                }
+            }
+        }
     }
 
-    private void section(LinearLayout page, int title, String symbol, DhikrTopic first, DhikrTopic last) {
+    private TextView grip(LinearLayout heading) {
+        TextView handle = ui.text("≡", 19, SUB, true);
+        handle.setGravity(Gravity.CENTER);
+        heading.addView(handle, new LinearLayout.LayoutParams(ui.dp(TOUCH_TARGET_DP), ui.dp(TOUCH_TARGET_DP)));
+        return handle;
+    }
+
+    private void shortcut(LinearLayout page, DhikrSectionDrag drag, String label, Runnable open) {
+        LinearLayout row = ui.row();
+        row.setBackground(ui.cardSurface());
+        ui.weighted(row, ui.quietButton(label, open));
+        TextView handle = grip(row);
+        page.addView(row);
+        drag.bind(page, row, handle, label);
+    }
+
+    private void section(LinearLayout page, DhikrSectionDrag drag, int title, String symbol, DhikrTopic first, DhikrTopic last) {
         LinearLayout heading = ui.row();
         heading.addView(ui.icon(symbol, ACCENT, 19), new LinearLayout.LayoutParams(ui.dp(31), ui.dp(43)));
         TextView label = ui.text(activity.getString(title), 15, ACCENT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) label.setAccessibilityHeading(true);
         ui.weighted(heading, label);
+        TextView handle = grip(heading);
         page.addView(heading);
         LinearLayout group = ui.column();
         group.setBackground(ui.cardSurface());
@@ -108,20 +144,6 @@ final class DhikrDirectory {
             button.setTextSize(Ui.readableSize(13));
             ui.weighted(row, button);
         }
-    }
-
-    private void tile(LinearLayout row, int label, String icon, Runnable run) {
-        LinearLayout tile = ui.row();
-        tile.setLayoutDirection(L10n.layout());
-        tile.setGravity(Gravity.CENTER);
-        tile.addView(ui.icon(icon, ACCENT, 18), new LinearLayout.LayoutParams(ui.dp(28), ui.dp(48)));
-        TextView text = ui.text(activity.getString(label), 13, INK, true);
-        tile.addView(text);
-        tile.setContentDescription(text.getText());
-        ui.action(tile, PAPER, CONTROL_RADIUS_DP, run);
-        tile.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, WRAP, 1f);
-        if (row.getChildCount() != 0) row.addView(new View(activity), new LinearLayout.LayoutParams(ui.dp(8), 1));
-        row.addView(tile, size);
+        drag.bind(page, heading, handle, label.getText().toString());
     }
 }

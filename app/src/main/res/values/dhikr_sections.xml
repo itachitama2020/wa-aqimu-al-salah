@@ -1,0 +1,24 @@
+<resources>
+    <string name="dhikr_mine">أذكاري</string>
+    <string name="dhikr_short_all">الكل</string>
+    <string name="dhikr_blocked">المحجوبة</string>
+    <string name="dhikr_origin">التصنيف</string>
+    <string name="dhikr_origins">كل التصنيفات</string>
+    <string name="dhikr_prophetic">أذكار نبوية</string>
+    <string name="dhikr_quran">أذكار قرآنية</string>
+    <string name="dhikr_prophetic_dua">أدعية نبوية</string>
+    <string name="dhikr_quran_dua">أدعية قرآنية</string>
+    <string name="dhikr_companions">أدعية وأذكار الصحابة</string>
+    <string name="dhikr_other">أخرى</string>
+    <string name="dhikr_here">تعديل هنا</string>
+    <string name="dhikr_everywhere">تعديل للكل</string>
+    <string name="dhikr_reset_section">استعادة القسم</string>
+    <string name="dhikr_reset_explain">استعادة النصوص والتكرار والظهور والترتيب في هذا القسم فقط؟ ستبقى نسخك في «أذكاري».</string>
+    <string name="dhikr_delete_everywhere">حذف «%1$s» من أذكاري ومن جميع الأقسام التي تستخدمه؟</string>
+    <string name="dhikr_replacement">ستحلّ نسختك محلّ الأصل، ويمكنك استعادته من «المحجوبة».</string>
+    <string name="dhikr_empty_mine">ستجد هنا ما تضيفه أو تعدّل نصّه.</string>
+    <string name="dhikr_restore_in">إظهار في %1$s</string>
+    <string name="dhikr_all_sections">جميع الأقسام</string>
+    <string name="dhikr_mine_note">تعديل نسختك يحدّث الأقسام التي تستخدم هذه النسخة. اختر «تعديل للكل» لاستبدال الأصل في كل الأقسام.</string>
+    <string name="dhikr_confirm_scope">«%1$s» · %2$s\nلن تُحفظ التعديلات التي لم تعتمدها. هل تريد المتابعة؟</string>
+</resources>

@@ -255,6 +255,52 @@ public class AdhkarNavigationTest {
         }
     }
 
+    @Test public void textEditDefaultsToHereAndOriginalCanBeRecoveredFromBlocked() {
+        try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
+            var activity = controller.get();
+            var app = org.robolectric.RuntimeEnvironment.getApplication();
+            var base = new DhikrLibrary(app).entry("prayer-seek-forgiveness");
+            description(layout(activity), activity.getString(R.string.post_title, PrayerEngine.Prayer.FAJR.label)).performClick();
+            description(layout(activity), activity.getString(R.string.dhikr_edit) + " · " + base.title()).performClick();
+            var dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            var form = dialog.getWindow().getDecorView();
+            assertTrue(text(form, R.string.dhikr_here).isSelected());
+            assertFalse(text(form, R.string.dhikr_everywhere).isSelected());
+            var body = (android.widget.EditText) find(form, v -> v instanceof android.widget.EditText field
+                    && base.arabic().contentEquals(field.getText()));
+            assertNotNull(body);
+            body.setText("نص شخصي");
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            var lib = new DhikrLibrary(app);
+            assertEquals("نص شخصي", lib.edits.resolve("FAJR", base).arabic());
+            assertEquals(base, lib.edits.resolve("ASR", base));
+            assertEquals(1, lib.edits.mine().size());
+            activity.onBackPressed();
+            description(layout(activity), activity.getString(R.string.dhikr_blocked)).performClick();
+            description(layout(activity), activity.getString(R.string.dhikr_unhide) + " · " + base.title()).performClick();
+            var choices = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getListView();
+            choices.performItemClick(choices.getAdapter().getView(0, null, choices), 0, 0);
+            var fresh = new DhikrLibrary(app);
+            assertEquals(base, fresh.edits.resolve("FAJR", base));
+            assertTrue(fresh.edits.blocked().isEmpty());
+            assertEquals(1, fresh.edits.mine().size());
+        }
+    }
+
+    @Test public void allSourcesAndNewPersonalItemsAreAvailableInPicker() {
+        var app = org.robolectric.RuntimeEnvironment.getApplication();
+        var lib = new DhikrLibrary(app);
+        var added = lib.save(null, "دعاء", "نص شخصي", 3, java.util.Set.of(DhikrCatalog.Category.GENERAL));
+        assertEquals(DhikrOrigin.OTHER, DhikrOrigin.of(lib, added));
+        var groups = java.util.EnumSet.noneOf(DhikrOrigin.class);
+        for (var items : lib.includingHidden().values()) for (var item : items)
+            groups.add(DhikrOrigin.of(lib, item));
+        assertEquals(java.util.EnumSet.allOf(DhikrOrigin.class), groups);
+        assertEquals(DhikrOrigin.QURAN, DhikrOrigin.of(lib, lib.entry("prayer-kursi")));
+        assertEquals(DhikrOrigin.QURAN_DUA, DhikrOrigin.of(lib, lib.entry("parents")));
+        assertEquals(DhikrOrigin.COMPANIONS, DhikrOrigin.of(lib, lib.entry("hisn-63-1")));
+    }
+
     private static View layout(AdhkarActivity activity) {
         View view = activity.findViewById(android.R.id.content);
         view.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
