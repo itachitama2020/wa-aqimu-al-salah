@@ -1084,8 +1084,12 @@ final class SettingsPages {
         startGroup.addView(direction, new LinearLayout.LayoutParams(MATCH, WRAP));
         View durationGroup = captionedNumber(duration, durationTitle);
         if (settingsWidth() >= startWidth + durationWidth) {
-            row.addView(startGroup, new LinearLayout.LayoutParams(0, WRAP, 1));
-            row.addView(durationGroup, new LinearLayout.LayoutParams(durationWidth, WRAP));
+            LinearLayout.LayoutParams startPosition = new LinearLayout.LayoutParams(0, WRAP, 1);
+            startPosition.gravity = Gravity.TOP;
+            row.addView(startGroup, startPosition);
+            LinearLayout.LayoutParams durationPosition = new LinearLayout.LayoutParams(durationWidth, WRAP);
+            durationPosition.gravity = Gravity.TOP;
+            row.addView(durationGroup, durationPosition);
         } else {
             row.setOrientation(LinearLayout.VERTICAL);
             row.addView(startGroup, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1416,7 +1420,8 @@ final class SettingsPages {
             });
         }
         prayerNumberControls.put(key, control);
-        TextView caption = ui.text(activity.getString(R.string.prayer_adhan_time), 15, INK, true);
+        String timeLabel = prayer == Prayer.SUNRISE ? tr(prayer.label) : activity.getString(R.string.prayer_adhan_time);
+        TextView caption = ui.text(timeLabel, 15, INK, true);
         time.setId(View.generateViewId());
         caption.setLabelFor(time.getId());
         TextView hint = control.relativeValueHint(ui, R.string.compact_before_schedule,

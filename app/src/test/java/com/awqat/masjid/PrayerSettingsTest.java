@@ -562,6 +562,25 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void sunriseUsesItsOwnLabelAndChronologicalAdjustment() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            var sunrise = PrayerEngine.Prayer.SUNRISE;
+            var before = activity.settings.prayerTimes(activity.today()).get(sunrise);
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "الشروق");
+            View root = content(activity);
+            assertNull(findText(root, "الأذان"));
+            NumberControl number = prayerNumber(root, "تقديم أو تأخير الموعد");
+            tapText(number, "+");
+            assertEquals(1, activity.settings.prayerOffset(sunrise));
+            assertNotNull(findText(root, activity.time(before.plusMinutes(1))));
+            tapText(activity, "حفظ");
+            assertEquals(1, new AppSettings(activity).prayerOffset(sunrise));
+        }
+    }
+
     @Test public void typedAdhanOffsetsSurviveRotationWithoutReversingTheSavedClockTime() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
