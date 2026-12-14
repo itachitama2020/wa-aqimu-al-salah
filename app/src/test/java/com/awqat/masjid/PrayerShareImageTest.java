@@ -77,8 +77,9 @@ public final class PrayerShareImageTest {
             if (HijriEngine.date(after, settings.calendar, settings.hijriAdjustment).day != 1) after = after.plusDays(1);
             var plan = PrayerShareImage.period(context, settings, first, after, true, false);
             int length = plan.days().size();
-            assertTrue(plan.days().get(0).hijriNumeric().startsWith("01/"));
-            assertTrue(plan.days().get(length - 1).hijriNumeric().startsWith(length + "/"));
+            String month = L10n.tr(HijriEngine.date(first, settings.calendar, settings.hijriAdjustment).monthLabel);
+            assertTrue(plan.days().get(0).hijri().startsWith("1 " + month + " "));
+            assertTrue(plan.days().get(length - 1).hijri().startsWith(length + " " + month + " "));
             assertTrue(plan.subtitle().endsWith("AH"));
             saw29 |= length == 29;
             saw30 |= length == 30;

@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.function.Function;
 
 final class DhikrOrder {
+    static final String LOCKED = "dhikrOrderLocked";
     private static final String PREFIX = "dhikrOrder.";
     private final SharedPreferences prefs;
 
@@ -43,15 +44,23 @@ final class DhikrOrder {
         } catch (JSONException invalid) { return null; }
     }
 
-    void save(String scope, List<String> ids) {
+    boolean locked() { return prefs.getBoolean(LOCKED, false); }
+
+    boolean save(String scope, List<String> ids) {
+        if (locked()) return false;
         String json = new JSONArray(ids).toString();
         if (!valid(PREFIX + scope, json)) throw new IllegalArgumentException("Invalid dhikr order");
         prefs.edit().putString(PREFIX + scope, json).apply();
+        return true;
     }
 
     boolean has(String scope) { return prefs.contains(PREFIX + scope); }
 
-    void clear(String scope) { prefs.edit().remove(PREFIX + scope).apply(); }
+    void clear(String scope) {
+        if (!locked()) dropScope(scope);
+    }
+
+    void dropScope(String scope) { prefs.edit().remove(PREFIX + scope).apply(); }
 
     <T> void sort(String scope, List<T> items, Function<T,String> id) {
         if (!prefs.contains(PREFIX + scope)) return;

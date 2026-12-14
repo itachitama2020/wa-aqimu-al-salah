@@ -24,6 +24,41 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ-w360dp-h800dp-night-mdpi")
 public class DhikrSectionOrderTest {
+    @Test public void sortingLockProtectsEntriesSectionsAndPinningAcrossBackup() throws Exception {
+        var app = RuntimeEnvironment.getApplication();
+        var library = new DhikrLibrary(app);
+        String id = library.saveReadingList(null, "ورد الصبح").id();
+        library.saveReadingList(null, "دعاء السفر");
+        assertFalse(library.orderLocked());
+        assertFalse(DhikrLibrary.validPreference(DhikrOrder.LOCKED, "true"));
+        var ids = List.of("prayer-kursi", "prayer-seek-forgiveness");
+        assertTrue(library.order.save("FAJR", ids));
+        assertTrue(library.order.save(id, ids));
+        assertTrue(DhikrSectionOrder.move(library, id, 0));
+        var before = DhikrSectionOrder.current(library);
+        library.preferences().edit().putBoolean(DhikrOrder.LOCKED, true).apply();
+        var encoded = BackupData.capture(app).encode();
+        library.preferences().edit().clear().apply();
+        BackupData.decode(encoded).restore(app);
+        var restored = new DhikrLibrary(app);
+        assertTrue(restored.orderLocked());
+        assertFalse(restored.moveSection(id, 1));
+        assertFalse(restored.toggleReadingListPin(id));
+        assertFalse(DhikrSectionOrder.move(restored, id, 1));
+        assertEquals(before, DhikrSectionOrder.current(restored));
+        restored.order.clear("FAJR");
+        assertFalse(restored.order.save("FAJR", List.of(ids.get(1), ids.get(0))));
+        var rows = new java.util.ArrayList<>(List.of(ids.get(1), ids.get(0)));
+        restored.order.sort("FAJR", rows, value -> value);
+        assertEquals(ids, rows);
+        assertTrue(restored.deleteReadingList(id));
+        assertFalse(restored.order.has(id));
+        restored.preferences().edit().putBoolean(DhikrOrder.LOCKED, false).apply();
+        assertTrue(DhikrSectionOrder.move(restored, "daily", 0));
+        restored.order.clear("FAJR");
+        assertFalse(restored.order.has("FAJR"));
+    }
+
     @Test public void personalSectionsMoveAcrossBuiltInsAndSurviveBackup() throws Exception {
         var app = RuntimeEnvironment.getApplication();
         var library = new DhikrLibrary(app);
@@ -87,6 +122,11 @@ public class DhikrSectionOrderTest {
             assertSame(row, parent.getChildAt(1));
             ((ViewGroup) handle.getParent()).getChildAt(0).performClick();
             assertEquals(List.of(section.id()), opened);
+            library.preferences().edit().putBoolean(DhikrOrder.LOCKED, true).apply();
+            assertFalse(handle.performAccessibilityAction(R.id.dhikr_move_down, new Bundle()));
+            directory.sections(parent, list, library, opened::add, () -> {});
+            assertNull(handle(parent, activity.getString(R.string.dhikr_drag_section, section.name())));
+            assertFalse(parent.getChildAt(1).isLongClickable());
         }
     }
 

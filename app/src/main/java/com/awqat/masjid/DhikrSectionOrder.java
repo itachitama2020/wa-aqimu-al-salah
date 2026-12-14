@@ -54,6 +54,7 @@ final class DhikrSectionOrder {
     }
 
     static boolean move(DhikrLibrary library, String id, int to) {
+        if (library.orderLocked()) return false;
         List<String> ids = current(library);
         int from = ids.indexOf(id);
         if (from < 0 || from == to || to < 0 || to >= ids.size()) return false;
@@ -63,6 +64,7 @@ final class DhikrSectionOrder {
     }
 
     static void onPin(DhikrLibrary library, String id) {
+        if (library.orderLocked()) return;
         var ids = current(library);
         ids.remove(id);
         ids.add(library.readingList(id).pinned() ? 0 : ids.indexOf(POST) + 1, id);

@@ -105,14 +105,18 @@ public final class AdhanService extends Service {
         return launchQuietSound(context, sound, "quiet-preview", tr("معاينة الصوت"), tr("صوت الصامت"), 5_000L, false);
     }
 
-    static boolean playEarlyAlert(Context context, String key, String title, String body, String path) {
-        return launchClip(context, key, title, body, path, EARLY_CLIP_LIMIT_MS, true, null, null, 0);
-    }
-
     static boolean playTimedAlert(Context context, String key, String title, String body, Uri path,
                                   AlertOptions options, Bundle controls) {
-        return launchClip(context, key, title, body, path.toString(), options.durationMinutes() * 60_000L,
+        return launchClip(context, key, title, body, path.toString(),
+                options.timed() ? options.durationMinutes() * 60_000L : EARLY_CLIP_LIMIT_MS,
                 true, null, controls, options.fadeSeconds());
+    }
+
+    static void stopScreenPrayer(String key) {
+        AdhanService active = instance;
+        if (active != null && key != null && key.equals(active.key) && !active.clipOnly) {
+            active.finishPlayback(false);
+        }
     }
 
     static void stopTimedAlert(String token) {
@@ -278,7 +282,7 @@ public final class AdhanService extends Service {
         int fadeSeconds = intent.getIntExtra("fade", 0);
         fadeMillis = fadeSeconds > 0 ? 1000 * AppSettings.clampFadeSeconds(fadeSeconds) : 0;
         long clipTimeout = intent.getLongExtra("clipTimeout", 60_000L);
-        long timedDuration = timedAlert == null ? 0 : clipTimeout;
+        long timedDuration = timedAlert == null || !timedAlert.getBoolean("loop") ? 0 : clipTimeout;
         int generation = requestGeneration;
         if (intent.getBooleanExtra("flip", false)) phoneFlip = new PhoneFlip();
         audioHandler.post(() -> {

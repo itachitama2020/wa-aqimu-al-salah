@@ -658,19 +658,21 @@ public final class MainActivity extends LocalizedActivity {
         LocalDate displayedDate = homeDate;
         Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(homeDate);
         next = PrayerExtras.next(settings, Instant.now(), false, times);
-        addPrayerHero(screen);
+        addPrayerHero(screen, times.get(PrayerEngine.Prayer.FAJR));
         ui.gap(screen, 4);
         LinearLayout bar = ui.row();
         LinearLayout heading = ui.row();
-        TextView title = ui.text(tr("صلوات اليوم"), 19, INK, true);
+        TextView title = ui.text(tr("صلوات اليوم"), 16, INK, true);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         TextView date = ui.text(gregorianLabel(homeDate, settings), 11, SUB, false);
         boolean wide = wideHome();
         if (wide) {
             heading.addView(title);
             heading.addView(preferences.prayerLockControl());
-            ui.weighted(bar, heading);
-            bar.addView(date);
+            bar.addView(heading, new LinearLayout.LayoutParams(WRAP, WRAP));
+            date.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            date.setPaddingRelative(ui.dp(4), 0, 0, 0);
+            ui.weighted(bar, date);
         } else {
             screen.addView(title);
             bar.addView(preferences.prayerLockControl());
@@ -684,7 +686,6 @@ public final class MainActivity extends LocalizedActivity {
         if (HijriEngine.date(homeDate, settings.calendar, settings.hijriAdjustment).month == 9) {
             ramadan(screen, times);
         }
-        if (settings.showNightTimes) nightCard(screen, times.get(PrayerEngine.Prayer.FAJR));
         if (PrayerEngine.usesPolarEstimate(homeDate, settings.latitude, settings.longitude, settings.zone())) {
             note(screen, tr("تتضمن مواقيت هذا اليوم تقديرًا للظروف القطبية."));
         }
@@ -709,35 +710,28 @@ public final class MainActivity extends LocalizedActivity {
         return display.screenWidthDp / display.fontScale >= 320;
     }
 
-    private void nightCard(LinearLayout screen, ZonedDateTime dawnToday) {
+    private LinearLayout nightTimes(ZonedDateTime dawnToday) {
         PrayerExtras.Night night = PrayerExtras.nightForDisplay(settings, ZonedDateTime.now(settings.zone()), dawnToday);
-        ui.gap(screen, 6);
-        LinearLayout card = ui.card(screen);
-        ui.pad(card, 12, 4, 4);
-        TextView title = ui.text(getString(R.string.night_times_title), 14, INK, true);
-        title.setIncludeFontPadding(false);
-        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        LinearLayout row = ui.row();
-        if (wideHome()) {
-            title.setPaddingRelative(0, 0, ui.dp(6), 0);
-            ui.weighted(row, title);
-        } else card.addView(title);
-        ui.weighted(row, nightTime(getString(R.string.night_times_midpoint), night.middle));
-        ui.weighted(row, nightTime(getString(R.string.night_times_last_third), night.lastThird));
-        card.addView(row);
+        LinearLayout times = ui.column();
+        times.addView(nightTime(getString(R.string.night_times_midpoint), night.middle));
+        ui.gap(times, 2);
+        times.addView(nightTime(getString(R.string.night_times_last_third), night.lastThird));
+        return times;
     }
 
     private View nightTime(String label, ZonedDateTime value) {
-        LinearLayout slot = ui.column();
-        ui.pad(slot, 4, 0, 0);
-        TextView name = ui.text(label, 12, SUB, false);
+        LinearLayout slot = ui.row();
+        TextView name = ui.text(label, 12, getColor(R.color.panel_silver_text), false);
+        name.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        name.setPaddingRelative(0, 0, ui.dp(5), 0);
         String clock = time(value);
-        TextView time = ui.text(clock, 16, ACCENT, true);
+        TextView time = ui.text(clock, 13, GOLD, true);
         for (TextView text : new TextView[]{name, time}) {
             text.setIncludeFontPadding(false);
             text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            slot.addView(text);
         }
+        ui.weighted(slot, name);
+        slot.addView(time, new LinearLayout.LayoutParams(WRAP, WRAP));
         slot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         slot.setContentDescription(label + ". " + clock);
         return slot;
@@ -756,7 +750,7 @@ public final class MainActivity extends LocalizedActivity {
         ui.weighted(row, ui.text(tr("الإفطار  ") + time(sunset), 13, ACCENT, true));
     }
 
-    private void addPrayerHero(LinearLayout screen) {
+    private void addPrayerHero(LinearLayout screen, ZonedDateTime dawnToday) {
         LinearLayout words = ui.column();
         words.setBackground(new PrayerHeroArtwork(this, ui.dp(24), !L10n.english()));
         ui.pad(words, 16, 8, 8);
@@ -781,16 +775,32 @@ public final class MainActivity extends LocalizedActivity {
             words.addView(countdown);
         }
         updateCountdown(Instant.now());
-        String at = next == null ? tr("الموعد غير متاح") : tr("موعد الأذان  ") + time(next.at)
-            + (next.date.isAfter(homeDate) ? tr("  •  غدًا") : "");
+        LinearLayout details = words;
+        if (settings.showNightTimes) {
+            LinearLayout night = nightTimes(dawnToday);
+            if (wideHome()) {
+                LinearLayout metadata = ui.row();
+                details = ui.column();
+                details.setPaddingRelative(0, 0, ui.dp(4), 0);
+                ui.weighted(metadata, details);
+                ui.weighted(metadata, night);
+                words.addView(metadata);
+            } else {
+                words.addView(night);
+                ui.gap(words, 2);
+            }
+        }
+        String at = next == null ? tr("الموعد غير متاح")
+            : (settings.showNightTimes ? tr("الأذان") + "  " : tr("موعد الأذان  ")) + time(next.at)
+            + (next.date.isAfter(homeDate) ? (settings.showNightTimes ? " " + tr("  •  غدًا").replace("•", "").trim() : tr("  •  غدًا")) : "");
         TextView adhan = ui.text(at, 13, getColor(R.color.panel_silver_text), false);
         adhan.setIncludeFontPadding(false);
-        words.addView(adhan);
-        ui.gap(words, 2);
+        details.addView(adhan);
+        ui.gap(details, 2);
         HijriEngine.Date hijri = HijriEngine.date(homeDate, settings.calendar, settings.hijriAdjustment);
         TextView day = ui.text(hijriLabel(hijri), 13, GOLD, true);
         day.setIncludeFontPadding(false);
-        words.addView(day);
+        details.addView(day);
     }
 
     void prayerCard(LinearLayout target, Map<PrayerEngine.Prayer, ZonedDateTime> times,

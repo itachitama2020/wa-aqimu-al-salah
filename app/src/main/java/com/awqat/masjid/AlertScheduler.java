@@ -44,7 +44,7 @@ public final class AlertScheduler {
     static final String QUIET_CHANNEL = "prayer_quiet_notifications";
     private static final String STORE = "scheduled_prayer_alarms";
     private static final String DELIVERY_STORE = "delivered_prayer_alarms";
-    private static final int NOTIFICATION_ID = 700;
+    static final int NOTIFICATION_ID = 700;
     private static final int MAX_SCHEDULED_TIMES = 240;
     private static final long MINUTE_MS = 60_000L;
     private static final int EARLY = 1;
@@ -332,7 +332,7 @@ public final class AlertScheduler {
         if (original == null) return;
         for (Bundle event : original) {
             int type = event.getInt("type");
-            if ((type == EARLY || type == PRESET || type == REMINDER) && turn.key().equals(event.getString("key"))) {
+            if ((type == EARLY || type == PRESET || type == WAKE || type == REMINDER) && turn.key().equals(event.getString("key"))) {
                 LocalDate today = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
                 Plan quietPlan = settings.hasQuietWindows() ? plan(settings, today, false, false, false) : new Plan();
                 showAlert(context, settings, event, synchronizeQuiet(context, quietPlan, now),
@@ -373,23 +373,19 @@ public final class AlertScheduler {
                 LocalDate notificationDate = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
                 title = fastingTitle(context, fastingDate, notificationDate);
             }
-            return showPresetAlert(context, manager, settings, event, turn, title, body, quiet, timelyAudio, snooze != null);
+            return showPresetAlert(context, manager, settings, event, turn, title, body, quiet, timelyAudio);
         }
         boolean prayerAudio = type == ADHAN || type == IQAMA;
         String channel = channel(type);
         NotificationChannel selected = manager.getNotificationChannel(channel);
         if (selected == null || selected.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
         if (personal != null) {
-            if (snooze != null && !personal.alertOptions.timed()) return false;
             String personalChannel = quiet ? QUIET_CHANNEL : ReminderAudio.channel(context, personal.sound,
                     personal.customSound, channel, tr("التذكيرات"));
-            if (personal.alertOptions.timed()) {
-                Uri source = timelyAudio ? playableChannelSound(manager, selected, personalChannel) : null;
-                return TimedAlerts.present(context, turn, title, body, source,
-                        source == null ? null : personalChannel, personal.alertOptions);
-            }
-            notify(context, key, title, body, personalChannel);
-            return false;
+            Uri source = timelyAudio && personal.alertOptions.timed()
+                    ? playableChannelSound(manager, selected, personalChannel) : null;
+            return TimedAlerts.present(context, turn, title, body, source,
+                    source == null && personal.alertOptions.timed() ? null : personalChannel, personal.alertOptions);
         }
         PrayerEngine.Prayer prayer = null;
         AppSettings.Tone tone = AppSettings.Tone.ADHAN;
@@ -404,26 +400,20 @@ public final class AlertScheduler {
         if (type == EARLY) {
             String recording = settings.earlySoundFor(prayer);
             AlertOptions options = settings.earlyAlertOptions(prayer);
-            if (snooze != null && !options.timed()) return false;
-            if (options.timed()) {
-                Uri source = quiet || !timelyAudio || AppSettings.EARLY_NO_SOUND.equals(recording)
-                        ? null : playableChannelSound(manager, selected, channel);
-                if (source != null && !recording.isEmpty()) {
-                    String path = CueSounds.playbackPath(context, recording);
-                    if (!path.isEmpty()) source = Uri.parse(path);
-                }
-                return TimedAlerts.present(context, turn, title, body, source, source == null ? null : channel, options);
+            boolean silent = quiet || AppSettings.EARLY_NO_SOUND.equals(recording)
+                    || !timelyAudio && !recording.isEmpty();
+            Uri source = !silent && timelyAudio && (options.timed() || !recording.isEmpty())
+                    ? playableChannelSound(manager, selected, channel) : null;
+            if (source != null && !recording.isEmpty()) {
+                String path = CueSounds.playbackPath(context, recording);
+                if (!path.isEmpty()) source = Uri.parse(path);
             }
-            if (quiet || AppSettings.EARLY_NO_SOUND.equals(recording)
-                    || !timelyAudio && !recording.isEmpty()) {
-                notify(context, key, title, body, QUIET_CHANNEL);
-                return false;
-            }
-            if (!recording.isEmpty() && playableChannelSound(manager, selected, channel) != null
-                    && AdhanService.playEarlyAlert(context, key, title, body,
-                            CueSounds.playbackPath(context, recording))) return true;
-            notify(context, key, title, body, channel);
-            return false;
+            return TimedAlerts.present(context, turn, title, body, source,
+                    source == null && options.timed() ? null : silent ? QUIET_CHANNEL : channel, options);
+        }
+        if (type == WAKE || type == REMINDER) {
+            return TimedAlerts.present(context, turn, title, body, null,
+                    quiet || !timelyAudio ? QUIET_CHANNEL : channel, AlertOptions.LEGACY);
         }
         if (tone == AppSettings.Tone.OFF) return false;
         String recording = type == ADHAN ? settings.adhanUriFor(prayer) : settings.iqamaSoundFor(prayer);
@@ -461,7 +451,7 @@ public final class AlertScheduler {
 
     private static boolean showPresetAlert(Context context, NotificationManager manager, AppSettings settings,
                                            Bundle event, TimedAlerts.Turn turn, String title, String body,
-                                           boolean quiet, boolean timelyAudio, boolean replay) {
+                                           boolean quiet, boolean timelyAudio) {
         boolean wake = event.getBoolean("presetWake");
         boolean fasting = event.getBoolean("presetFasting");
         String base = wake ? WAKE_CHANNEL : fasting ? REMINDER_CHANNEL : DHIKR_CHANNEL;
@@ -473,15 +463,11 @@ public final class AlertScheduler {
         PresetReminders.Kind kind = AppSettings.readEnum(PresetReminders.Kind.SUNRISE, event.getString("presetKind", ""));
         AlertOptions options = fasting ? settings.presetFasting.alertOptions()
                 : event.containsKey("presetKind") ? settings.presetDaily.get(kind).alertOptions() : AlertOptions.LEGACY;
-        if (replay && !options.timed()) return false;
         String channel = quiet || wake && !timelyAudio || sound == AppSettings.ReminderSound.SILENT
                 ? QUIET_CHANNEL : ReminderAudio.channel(context, sound, customSound, base, fasting ? main.getName().toString() : title);
-        if (options.timed()) {
-            Uri source = timelyAudio ? playableChannelSound(manager, main, channel) : null;
-            return TimedAlerts.present(context, turn, title, body, source, source == null ? null : channel, options);
-        }
-        notify(context, turn.key(), title, body, channel);
-        return false;
+        Uri source = timelyAudio && options.timed() ? playableChannelSound(manager, main, channel) : null;
+        return TimedAlerts.present(context, turn, title, body, source,
+                source == null && options.timed() ? null : channel, options);
     }
 
     private static Uri playableChannelSound(NotificationManager manager, NotificationChannel base, String selected) {
@@ -491,7 +477,12 @@ public final class AlertScheduler {
     }
 
     static void clearAdhanScreen(Context context, String key) {
-        if (key != null) context.getSystemService(NotificationManager.class).cancel(key + "/screen", NOTIFICATION_ID);
+        if (key == null) return;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.cancel(key + "/screen", NOTIFICATION_ID);
+            manager.cancel(key, NOTIFICATION_ID);
+        }
     }
 
     private static String channel(int type) {
@@ -562,6 +553,11 @@ public final class AlertScheduler {
         timed.setSound(null, null);
         timed.enableVibration(false);
         channels.add(timed);
+        NotificationChannel alarm = new NotificationChannel(TimedAlerts.ALARM_CHANNEL,
+                L10n.localized(context).getString(R.string.swipe_channel), NotificationManager.IMPORTANCE_HIGH);
+        alarm.setSound(null, null);
+        alarm.enableVibration(false);
+        channels.add(alarm);
         NotificationChannel early = new NotificationChannel(EARLY_CHANNEL, tr("التنبيه المبكر"), NotificationManager.IMPORTANCE_DEFAULT);
         early.setSound(click, clickAttributes);
         channels.add(early);

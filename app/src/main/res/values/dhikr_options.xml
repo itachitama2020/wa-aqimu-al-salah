@@ -3,6 +3,8 @@
     <string name="dhikr_auto_next">الانتقال للذِّكر التالي عند اكتمال العدّ</string>
     <string name="dhikr_haptic">اهتزاز خفيف عند اكتمال العدّ</string>
     <string name="dhikr_reorder">ترتيب الأذكار</string>
+    <string name="dhikr_order_lock">قفل ترتيب الأذكار والأقسام</string>
+    <string name="dhikr_reset_locked">استعادة النصوص والتكرار والظهور في هذا القسم؟ سيبقى الترتيب مقفلًا وستبقى نسخك في «أذكاري».</string>
     <string name="dhikr_auto_prayer">فتح معقّبات آخر صلاة تلقائيًا</string>
     <string name="dhikr_quiet">القراءة الهادئة</string>
     <string name="dhikr_resume">متابعة القراءة من حيث توقفت</string>

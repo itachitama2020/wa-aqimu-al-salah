@@ -40,9 +40,9 @@ final class PrayerShareImage {
     private static final int LINE = 0xffe1d8c7;
     private static final Typeface DISPLAY = Typeface.create("serif", Typeface.BOLD);
     private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-    private static final int[] MONTH_COLUMNS = {247, 247, 179, 179, 179, 179, 179, 179};
+    private static final int[] MONTH_COLUMNS = {343, 235, 165, 165, 165, 165, 165, 165};
 
-    record Day(LocalDate date, String weekday, String hijri, String gregorian, String hijriNumeric,
+    record Day(LocalDate date, String weekday, String hijri, String gregorian,
                List<String> labels, List<String> times, boolean friday) {}
 
     record Plan(boolean singleDay, boolean rtl, String title, String subtitle, String city,
@@ -91,8 +91,6 @@ final class PrayerShareImage {
         for (LocalDate date = first; date.isBefore(after); date = date.plusDays(1)) {
             HijriEngine.Date h = hijri(date, settings);
             String weekday = date.getDayOfWeek().getDisplayName(TextStyle.FULL, locale);
-            String numeric = String.format(Locale.ROOT, "%02d/%02d/%04d", h.day, h.month, h.year);
-            String hijriNumeric = dateDirection(numeric, settings, english);
             List<String> labels = new ArrayList<>();
             List<String> times = new ArrayList<>();
             var schedule = settings.prayerTimes(date);
@@ -102,8 +100,8 @@ final class PrayerShareImage {
                 var at = schedule.get(prayer);
                 times.add(at == null ? "—" : ClockFormat.time(settings, at, english));
             }
-            days.add(new Day(date, weekday, namedHijriDate(context, h, settings, english), gregorianDate(date, settings, english),
-                    hijriNumeric, Collections.unmodifiableList(labels), Collections.unmodifiableList(times),
+            days.add(new Day(date, weekday, DisplayFormat.hijriLabel(h, settings.numberStyle, english),
+                    gregorianDate(date, settings, english), Collections.unmodifiableList(labels), Collections.unmodifiableList(times),
                     PrayerEngine.Prayer.DHUHR.isFridayPrayer(date)));
         }
         String city = english ? L10n.city(settings.city) : settings.city;
@@ -117,12 +115,6 @@ final class PrayerShareImage {
 
     private static HijriEngine.Date hijri(LocalDate date, AppSettings settings) {
         return HijriEngine.date(date, settings.calendar, settings.hijriAdjustment);
-    }
-
-    private static String namedHijriDate(Context context, HijriEngine.Date h, AppSettings settings, boolean english) {
-        String month = english ? L10n.tr(h.monthLabel) : h.monthLabel;
-        String date = DisplayFormat.digits(h.day + " " + month + " " + h.year, settings.numberStyle);
-        return (english ? date : "\u2066" + date + "\u2069") + context.getString(R.string.share_hijri_year_suffix);
     }
 
     private static String gregorianDate(LocalDate date, AppSettings settings, boolean english) {
@@ -194,7 +186,7 @@ final class PrayerShareImage {
             if (day.friday()) rectangle(canvas, brush, GUTTER + 2, top, width - GUTTER - 2,
                     top + MONTH_ROW_HEIGHT, 0, 0xfff3e8d3);
             horizontal(canvas, brush, GUTTER + 2, width - GUTTER - 2, top, LINE);
-            cell(canvas, plan, day.hijriNumeric(), 0, top, MONTH_ROW_HEIGHT, 35, INK);
+            cell(canvas, plan, day.hijri(), 0, top, MONTH_ROW_HEIGHT, 31, INK);
             cell(canvas, plan, day.gregorian(), 1, top, MONTH_ROW_HEIGHT, 35, INK);
             for (int prayer = 0; prayer < day.times().size(); prayer++) {
                 int column = prayer + 2;
@@ -246,7 +238,7 @@ final class PrayerShareImage {
             paint.setTextSize(size--);
             layout = StaticLayout.Builder.obtain(value, 0, value.length(), paint, right - left)
                     .setIncludePad(false).setAlignment(align).setTextDirection(direction).build();
-        } while (layout.getHeight() > height && size >= 19);
+        } while ((layout.getHeight() > height || layout.getLineCount() > 1) && size >= 19);
         canvas.save();
         canvas.clipRect(left, top, right, top + height);
         canvas.translate(left, top + Math.max(0, height - layout.getHeight()) / 2f);

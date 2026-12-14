@@ -89,7 +89,7 @@ final class DhikrListDialogs {
         addAction(actions, list.pinned() ? R.string.dhikr_list_unpin : R.string.dhikr_list_pin, () -> {
             if (library.toggleReadingListPin(id)) onChanged.run();
             actions(id);
-        }, true);
+        }, !library.orderLocked());
         addAction(actions, R.string.dhikr_list_delete, () -> confirmDelete(id), true);
         var pane = new AlertDialog.Builder(activity).setCustomTitle(heading(list.name())).setView(scroll(actions))
                 .setNegativeButton(fromDirectory ? R.string.dhikr_lists_back : android.R.string.cancel,

@@ -192,7 +192,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                            CalendarDisplay hijri, CalendarDisplay gregorian, int transparency, int baseColor) {
         this(palette, fontSize, showTitle, customTitle, hijri, gregorian, transparency, baseColor,
                 legacyTextSize(DEFAULT_CLOCK_SP, fontSize.level), legacyTextSize(DEFAULT_PRAYER_SP, fontSize.level),
-                MonthFormat.NUMBER, MonthFormat.NUMBER, TapAction.SETTINGS, FontWeights.DEFAULT, 0,
+                MonthFormat.NUMBER, MonthFormat.NAME, TapAction.SETTINGS, FontWeights.DEFAULT, 0,
                 DEFAULT_DATE_SP, false);
     }
 
@@ -219,7 +219,7 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
                 readTextSize(values, widgetId, PRAYER_NAME_SP, PRAYER_NAME_SIZE, DEFAULT_PRAYER_SP, font),
                 AppSettings.readEnum(usedGregorianName ? MonthFormat.NAME : MonthFormat.NUMBER,
                         values.getString(key(widgetId, GREGORIAN_MONTH), "")),
-                AppSettings.readEnum(MonthFormat.NUMBER, values.getString(key(widgetId, HIJRI_MONTH), "")),
+                AppSettings.readEnum(MonthFormat.NAME, values.getString(key(widgetId, HIJRI_MONTH), "")),
                 AppSettings.readEnum(WidgetInteractionSettings.tapAction(context) == WidgetInteractionSettings.TapAction.NONE
                                 ? TapAction.NONE : TapAction.SETTINGS,
                         values.getString(key(widgetId, TAP_ACTION), "")),
@@ -329,17 +329,8 @@ record PrayerDayWidgetOptions(Palette palette, FontSize fontSize, boolean showTi
     }
 
     String hijriLabel(AppSettings settings, HijriEngine.Date date) {
-        String monthName = L10n.tr(date.monthLabel);
-        String day = DisplayFormat.digits(Integer.toString(date.day), settings.numberStyle);
-        String year = DisplayFormat.digits(Integer.toString(date.year), settings.numberStyle);
-        String month = DisplayFormat.digits(String.format(Locale.ROOT, "%02d", date.month), settings.numberStyle);
-        String label = switch (hijriMonthFormat) {
-            case NUMBER -> day + "/" + month + "/" + year;
-            case NAME -> day + " " + monthName + " " + year;
-            case BOTH -> day + " " + monthName + " (" + month + ") " + year;
-        };
-        if (!settings.english) label = "\u2066" + label + "\u2069";
-        return label + (settings.english ? " AH" : " هـ");
+        return DisplayFormat.hijriLabel(date, settings.numberStyle, settings.english,
+                hijriMonthFormat != MonthFormat.NUMBER, hijriMonthFormat == MonthFormat.BOTH);
     }
 
     int backgroundOpacity() {

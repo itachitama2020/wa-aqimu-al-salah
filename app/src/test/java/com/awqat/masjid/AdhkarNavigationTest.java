@@ -16,6 +16,37 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, qualifiers = "ar-rIQ-w360dp-h800dp-night-mdpi")
 public class AdhkarNavigationTest {
+    @Test public void orderLockFromSettingsSurvivesRotationAndAllowsOpeningPrayer() {
+        try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
+            var activity = controller.get();
+            String settings = activity.getString(R.string.dhikr_reader_settings);
+            String title = activity.getString(R.string.post_title, PrayerEngine.Prayer.FAJR.label);
+            description(layout(activity), settings).performClick();
+            var dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            var toggle = (android.widget.Switch) text(dialog.getWindow().getDecorView(), R.string.dhikr_order_lock);
+            assertFalse(toggle.isChecked());
+            toggle.performClick();
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            controller.recreate();
+            activity = controller.get();
+            assertTrue(new DhikrLibrary(activity).orderLocked());
+            View prayer = description(layout(activity), title);
+            assertFalse(prayer.isLongClickable());
+            assertTrue(prayer.performClick());
+            description(layout(activity), settings).performClick();
+            dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            toggle = (android.widget.Switch) text(dialog.getWindow().getDecorView(), R.string.dhikr_order_lock);
+            assertTrue(toggle.isChecked());
+            assertNull(text(dialog.getWindow().getDecorView(), R.string.dhikr_reorder));
+            toggle.performClick();
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            activity.onBackPressed();
+            assertTrue(description(layout(activity), title).isLongClickable());
+        }
+    }
+
     private static View text(View root, int id) {
         return find(root, v -> v instanceof TextView label && v.getContext().getString(id).contentEquals(label.getText()));
     }

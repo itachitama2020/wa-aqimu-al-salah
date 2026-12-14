@@ -270,6 +270,7 @@ public final class AppSettings {
     boolean remindersGrid;
     boolean widgetGregorianMonthName;
     public boolean popupAdhan;
+    int stopMoves;
     public boolean ongoingPrayer;
     static final String OTHER_NOTIFICATIONS_KEY = "otherNotifications";
     boolean otherNotifications;
@@ -431,6 +432,7 @@ public final class AppSettings {
         showNightTimes = values.getBoolean("showNightTimes", false);
         remindersGrid = values.getBoolean("remindersGrid", true);
         widgetGregorianMonthName = values.getBoolean("widgetGregorianMonthName", false);
+        stopMoves = AlertGesture.limit(values.getInt("stopMoves", 2));
         popupAdhan = values.getBoolean("popupAdhan", false);
         ongoingPrayer = values.getBoolean("ongoingPrayer", true);
         otherNotifications = values.getBoolean(OTHER_NOTIFICATIONS_KEY, false);
@@ -529,6 +531,7 @@ public final class AppSettings {
         values.putBoolean("showNightTimes", showNightTimes);
         values.putBoolean("remindersGrid", remindersGrid);
         values.putBoolean("widgetGregorianMonthName", widgetGregorianMonthName);
+        values.putInt("stopMoves", AlertGesture.limit(stopMoves));
         values.putBoolean("popupAdhan", popupAdhan);
         values.putBoolean("ongoingPrayer", ongoingPrayer);
         values.putBoolean(OTHER_NOTIFICATIONS_KEY, otherNotifications);

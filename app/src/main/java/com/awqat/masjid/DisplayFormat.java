@@ -140,8 +140,27 @@ final class DisplayFormat {
     }
 
     static String hijriLabel(HijriEngine.Date hijri) {
-        String date = digits(hijri.day) + " " + L10n.tr(hijri.monthLabel) + " " + digits(hijri.year);
-        return (L10n.english() ? date : "\u2066" + date + "\u2069") + (L10n.english() ? " AH" : " هـ");
+        return hijriLabel(hijri, style, L10n.english());
+    }
+
+    static String hijriLabel(HijriEngine.Date date, NumberStyle numbers, boolean english) {
+        return hijriLabel(date, numbers, english, true, false);
+    }
+
+    static String hijriLabel(HijriEngine.Date date, NumberStyle numbers, boolean english,
+                             boolean namedMonth, boolean includeMonthNumber) {
+        String label;
+        if (namedMonth) {
+            String month = english ? L10n.tr(date.monthLabel) : date.monthLabel;
+            if (includeMonthNumber) month += String.format(Locale.ROOT, " (%02d)", date.month);
+            label = date.day + " " + month + " " + date.year;
+        } else {
+            String separator = english ? "/" : "\u200f/\u200f";
+            label = date.day + separator + String.format(Locale.ROOT, "%02d", date.month) + separator + date.year;
+        }
+        // Keep the whole Arabic date, including the era, in one RTL isolate even inside an LTR host.
+        String value = digits(label, numbers);
+        return english ? value + " AH" : "\u2067" + value + " هـ\u2069";
     }
 
     private static final class DigitSet {

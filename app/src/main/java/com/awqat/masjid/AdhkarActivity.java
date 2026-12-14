@@ -94,7 +94,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         filter = Filter.ALL;
         ui = new Ui(this);
         progress = new DhikrResume(this);
-        order = new DhikrOrder(preferences);
+        order = library.order;
         reorder = new DhikrReorder(this, ui);
         quiet = preferences.getBoolean("quietReader", false);
         autoNext = preferences.getBoolean("autoNext", true);
@@ -147,7 +147,7 @@ public final class AdhkarActivity extends LocalizedActivity {
             if (source == null && prayer != null && id != null) source = library.prayers.original(prayer, id);
             showEditor(library.edits.resolve(scope(), source), draft);
         }
-        else if (state != null && state.getStringArrayList("orderDraft") != null) {
+        else if (state != null && !order.locked() && state.getStringArrayList("orderDraft") != null) {
             reorderEntries();
             reorder.restore(state.getStringArrayList("orderDraft"));
         }
@@ -716,7 +716,7 @@ public final class AdhkarActivity extends LocalizedActivity {
 
     private void confirmRestore() {
         ui.showDialog(new AlertDialog.Builder(this)
-                .setMessage(R.string.dhikr_reset_explain)
+                .setMessage(order.locked() ? R.string.dhikr_reset_locked : R.string.dhikr_reset_explain)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.dhikr_reset_section, (dialog, which) -> {
                     library.edits.reset(scope());
@@ -762,6 +762,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         NumberControl fontSize = new NumberControl(this, ui, fontLabel, 17, 34, font, null);
         content.addView(fontSize.withLabel(ui, fontLabel));
         Switch globalCount = option(content, R.string.dhikr_count_everywhere, tapCount);
+        Switch orderLock = option(content, R.string.dhikr_order_lock, order.locked());
         Switch showMeanings = option(content, R.string.dhikr_meanings, meanings);
         Switch advance = option(content, R.string.dhikr_auto_next, autoNext);
         Switch vibration = option(content, R.string.dhikr_haptic, haptic);
@@ -771,7 +772,8 @@ public final class AdhkarActivity extends LocalizedActivity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(R.string.dhikr_reader_settings).setView(scroll);
-        if (reading() && originFilter == null && !quiet && entryAdapter.rows.stream().filter(row -> row.entry() != null).limit(2).count() == 2) {
+        if (!order.locked() && reading() && originFilter == null && !quiet
+                && entryAdapter.rows.stream().filter(row -> row.entry() != null).limit(2).count() == 2) {
             builder.setNeutralButton(R.string.dhikr_reorder, null);
         }
         AlertDialog options = builder
@@ -789,12 +791,19 @@ public final class AdhkarActivity extends LocalizedActivity {
                     library.preferences().edit().putInt("font", font).putBoolean("meanings", meanings).putBoolean("tapCount", tapCount)
                             .putBoolean("autoNext", autoNext).putBoolean("completionHaptic", haptic)
                             .putBoolean("autoPrayer", autoPrayer).putBoolean("quietReader", quiet)
+                            .putBoolean(DhikrOrder.LOCKED, orderLock.isChecked())
                             .putBoolean("resumeReader", resume).apply();
                     render(list.getFirstVisiblePosition(), listTop());
                 }).create();
         ui.showDialog(options);
         View sort = options.getButton(AlertDialog.BUTTON_NEUTRAL);
-        if (sort != null) sort.setOnClickListener(v -> reorderEntries());
+        if (sort != null && sort.getVisibility() == View.VISIBLE) {
+            sort.setOnClickListener(v -> reorderEntries());
+            orderLock.setOnCheckedChangeListener((button, locked) -> {
+                sort.setEnabled(!locked);
+                sort.setAlpha(locked ? .4f : 1f);
+            });
+        }
     }
 
     private Switch option(LinearLayout content, int label, boolean checked) {
@@ -818,12 +827,13 @@ public final class AdhkarActivity extends LocalizedActivity {
     }
 
     private void reorderEntries() {
+        if (order.locked()) return;
         var items = new java.util.LinkedHashMap<String,Entry>();
         for (ReaderRow row : entryAdapter.rows) if (row.entry() != null) items.put(row.entry().id(), row.entry());
         reorder.show(new ArrayList<>(items.values()), ids -> {
             List<String> slots = new ArrayList<>();
             for (String id : ids) slots.add(slot(items.get(id)));
-            order.save(scope(), slots);
+            if (!order.save(scope(), slots)) return;
             progress.clear(scope());
             refresh();
         });

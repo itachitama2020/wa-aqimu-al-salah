@@ -21,7 +21,7 @@
     <string name="night_times_show">إظهار أوقات الليل في صفحة اليوم</string>
     <string name="night_times_description">يُحسب منتصف الليل وبداية الثلث الأخير من غروب الشمس إلى فجر اليوم التالي.</string>
     <string name="night_times_midpoint">منتصف الليل</string>
-    <string name="night_times_last_third">بداية الثلث الأخير</string>
+    <string name="night_times_last_third">الثلث الأخير</string>
     <string name="qibla_waiting">بانتظار قراءة مستقرة من البوصلة.</string>
     <string name="qibla_no_sensor">حساس البوصلة غير متاح.</string>
     <string name="qibla_reference">عرض ثابت، الشمال في أعلى الرسم.</string>

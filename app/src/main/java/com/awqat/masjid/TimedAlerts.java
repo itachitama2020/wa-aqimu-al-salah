@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 
 final class TimedAlerts {
     static final String CHANNEL = "timed_prayer_reminders";
+    static final String ALARM_CHANNEL = "timed_alarm_screen";
     static final String SERVICE_DATA = "timedAlert";
     private static final String STORE = "active_timed_alert";
     private static final String STOP = "com.awqat.masjid.STOP_TIMED_ALERT";
@@ -32,10 +33,12 @@ final class TimedAlerts {
     record Turn(String key, long origin, int snoozes) {
         Bundle control(AlertOptions options) {
             Bundle data = new Bundle();
-            data.putString("token", UUID.randomUUID().toString());
+            // Keep the event tag for one-shot notifications, but never reuse a control token.
+            data.putString("token", UUID.randomUUID() + (options.timed() ? "" : "/" + key));
             data.putString("key", key);
             data.putLong("origin", origin);
             data.putInt("snoozes", snoozes);
+            data.putBoolean("loop", options.timed());
             data.putInt("minutes", options.snoozeMinutes());
             data.putInt("limit", options.snoozeCount());
             return data;
@@ -52,7 +55,10 @@ final class TimedAlerts {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return false;
         var channel = manager.getNotificationChannel(CHANNEL);
-        if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+            if (options.timed()) return false;
+            path = null;
+        }
         Bundle data = turn.control(options);
         register(context, data.getString("token"));
         if (path != null && AdhanService.playTimedAlert(context, turn.key(), title, body, path, options, data)) return true;
@@ -63,12 +69,27 @@ final class TimedAlerts {
     static Notification build(Context context, String title, String body, Bundle data, boolean audible, String channel) {
         Context localized = L10n.localized(context);
         PendingIntent dismiss = action(context, STOP, data, false);
-        Notification.Builder builder = PrayerNotifications.builder(context, channel, title, body)
+        PendingIntent screen = PendingIntent.getActivity(context, 0,
+                new Intent(context, AdhanScreen.class)
+                        .setData(Uri.parse("awqat-alert://" + context.getPackageName()).buildUpon()
+                                .appendPath(data.getString("token")).build())
+                        .putExtra(SERVICE_DATA, data).putExtra("title", title).putExtra("body", body)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        var alarm = manager == null ? null : manager.getNotificationChannel(ALARM_CHANNEL);
+        var original = manager == null ? null : manager.getNotificationChannel(CHANNEL);
+        boolean popup = audible && alarm != null && alarm.getImportance() >= NotificationManager.IMPORTANCE_HIGH
+                && original != null && original.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
+                && (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent());
+        Notification.Builder builder = PrayerNotifications.builder(context, popup ? ALARM_CHANNEL : channel, title, body)
+                .setContentIntent(screen)
                 .setCategory(Notification.CATEGORY_REMINDER).setOnlyAlertOnce(true)
                 .setOngoing(audible).setAutoCancel(false)
                 .setDeleteIntent(dismiss)
                 .addAction(new Notification.Action.Builder(null, localized.getString(R.string.timed_alert_dismiss),
                         dismiss).build());
+        if (popup) builder.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(screen, true);
         if (audible && Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
@@ -86,12 +107,22 @@ final class TimedAlerts {
         show(context, title, body, data, CHANNEL);
     }
 
+    private static int noticeId(String token) {
+        return token.contains("/") ? AlertScheduler.NOTIFICATION_ID : NOTICE;
+    }
+
+    private static String noticeTag(String token) {
+        int separator = token.indexOf('/');
+        return separator < 0 ? token : token.substring(separator + 1);
+    }
+
     private static void show(Context context, String title, String body, Bundle data, String channel) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
         try {
             String selected = channel == null ? CHANNEL : channel;
-            manager.notify(data.getString("token"), NOTICE, build(context, title, body, data, false, selected));
+            String token = data.getString("token");
+            manager.notify(noticeTag(token), noticeId(token), build(context, title, body, data, false, selected));
         } catch (SecurityException | IllegalStateException unavailable) {
             Log.d("TimedAlerts", "The alert controls could not be shown", unavailable);
         }
@@ -117,9 +148,7 @@ final class TimedAlerts {
             }
             return true;
         }
-        if (!isCurrent(context, data)) return true;
-        if (SNOOZE.equals(command) && !scheduleSnooze(context, data)) return true;
-        remove(context, token);
+        complete(context, data, SNOOZE.equals(command));
         return true;
     }
 
@@ -172,7 +201,7 @@ final class TimedAlerts {
     private static void remove(Context context, String token) {
         preferences(context).edit().remove(token).apply();
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (manager != null) manager.cancel(token, NOTICE);
+        if (manager != null) manager.cancel(noticeTag(token), noticeId(token));
         AdhanService.stopTimedAlert(token);
     }
 
@@ -206,7 +235,14 @@ final class TimedAlerts {
         edit.putLong(token, now + CONTROL_LIFETIME).apply();
     }
 
-    private static boolean isCurrent(Context context, Bundle data) {
+    static boolean complete(Context context, Bundle data, boolean snooze) {
+        if (!isCurrent(context, data)) return true;
+        if (snooze && !scheduleSnooze(context, data)) return false;
+        remove(context, data.getString("token"));
+        return true;
+    }
+
+    static boolean isCurrent(Context context, Bundle data) {
         String token = data.getString("token");
         return token != null && preferences(context).getLong(token, 0) > System.currentTimeMillis();
     }

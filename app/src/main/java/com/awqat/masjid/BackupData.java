@@ -37,7 +37,7 @@ final class BackupData {
             "fastingWhiteDays", "fastingOccasions", "darkTheme", "english", "use24Hour", "quietFriday", "quietTarawih",
             "quietFajr", "quietDhuhr", "quietAsr", "quietMaghrib", "quietIsha", "remindersGrid", "widgetGregorianMonthName",
             AppSettings.PRAYERS_LOCKED_KEY);
-    private static final Set<String> INTEGERS = names("hijriAdjustment", "allPrayerOffset", "earlyMinutes",
+    private static final Set<String> INTEGERS = names("stopMoves", "hijriAdjustment", "allPrayerOffset", "earlyMinutes",
             "iqamaMinutes", "audioVolume", "fadeSeconds", "sunriseMinutes", "suhoorMinutes", "fastingHour", "fastingMinute",
             "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
             "fridayQuietAfterMinutes", "tarawihDelayMinutes", "tarawihDurationMinutes", "tarawihQuietBeforeMinutes",

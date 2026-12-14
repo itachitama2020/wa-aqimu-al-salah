@@ -1,0 +1,10 @@
+<resources>
+    <string name="stop_moves">حركات إيقاف المنبّه</string>
+    <string name="swipe_begin">اسحب الدائرة إلى أي سهم</string>
+    <string name="swipe_more">أفلت للغفوة أو تابع إلى السهم</string>
+    <string name="swipe_stop">اسحب إلى السهم الأحمر للإيقاف</string>
+    <string name="swipe_progress">الحركة %1$s من %2$s</string>
+    <string name="swipe_failed">تعذّر ضبط الغفوة. حاول مرة أخرى.</string>
+    <string name="swipe_channel">منبّهات التذكير</string>
+    <string name="swipe_final">أفلت للغفوة أو تابع للإيقاف</string>
+</resources>

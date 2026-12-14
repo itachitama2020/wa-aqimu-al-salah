@@ -1,0 +1,10 @@
+<resources>
+    <string name="stop_moves">Swipes to stop alarm</string>
+    <string name="swipe_begin">Drag the circle to any arrow</string>
+    <string name="swipe_more">Release to snooze or follow the arrow</string>
+    <string name="swipe_stop">Drag to the red arrow to stop</string>
+    <string name="swipe_progress">Step %1$s of %2$s</string>
+    <string name="swipe_failed">Could not snooze. Try again.</string>
+    <string name="swipe_channel">Reminder alarms</string>
+    <string name="swipe_final">Release to snooze or continue to stop</string>
+</resources>

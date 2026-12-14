@@ -430,6 +430,8 @@ final class SettingsPages {
                 activity.getString(R.string.settings_alerts_prayers_summary), this::openPrayerDirectoryFromNotifications);
         navigation(alerts, tr("التذكيرات"), activity.getString(R.string.settings_alerts_reminders_summary),
                 activity::openRemindersFromNotifications);
+        numberSetting(alerts, activity.getString(R.string.stop_moves), settings.stopMoves,
+                1, AlertGesture.MAX, true, value -> settings.stopMoves = value);
         toggle(alerts, tr("تنبيه السحور"), settings.suhoorAlarm, value -> settings.suhoorAlarm = value);
         relativeNumberSetting(alerts, R.string.timing_suhoor_offset, settings.suhoorOffset(),
                 AppSettings.MAX_ALERT_OFFSET, true, R.string.relative_before_fajr,

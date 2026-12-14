@@ -57,6 +57,7 @@ final class DhikrLibrary {
 
     final PrayerDhikr prayers;
     final DhikrEdits edits;
+    final DhikrOrder order;
     private final Map<String, DhikrTopic> topics = new LinkedHashMap<>();
     private PrayerEngine.Prayer counterPrayer;
     private final SharedPreferences preferences;
@@ -70,6 +71,7 @@ final class DhikrLibrary {
 
     DhikrLibrary(Context context) {
         preferences = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+        order = new DhikrOrder(preferences);
         hisn = HisnAlMuslim.entries(context.getResources());
         for (Entry entry : DhikrCatalog.ENTRIES) catalogById.put(entry.id(), entry);
         for (Entry entry : hisn) catalogById.put(entry.id(), entry);
@@ -82,6 +84,7 @@ final class DhikrLibrary {
     }
 
     SharedPreferences preferences() { return preferences; }
+    boolean orderLocked() { return order.locked(); }
     List<Entry> personalEntries() { return new ArrayList<>(personal.values()); }
 
     List<DhikrLists.ReadingList> readingLists() { return readingLists.all(); }
@@ -95,7 +98,7 @@ final class DhikrLibrary {
     }
 
     boolean moveSection(String id, int delta) {
-        if (!readingLists.move(id, delta)) return false;
+        if (orderLocked() || !readingLists.move(id, delta)) return false;
         saveReadingLists();
         return true;
     }
@@ -113,14 +116,14 @@ final class DhikrLibrary {
         if (!readingLists.delete(id)) return false;
         DhikrSectionOrder.onDelete(this, id);
         edits.dropScope(id);
-        new DhikrOrder(preferences).clear(id);
+        order.dropScope(id);
         preferences.edit().remove("tapCount." + id).apply();
         saveReadingLists();
         return true;
     }
 
     boolean toggleReadingListPin(String id) {
-        if (!readingLists.togglePin(id)) return false;
+        if (orderLocked() || !readingLists.togglePin(id)) return false;
         DhikrSectionOrder.onPin(this, id);
         saveReadingLists();
         return true;
@@ -140,7 +143,7 @@ final class DhikrLibrary {
             Entry available = entry(entryId);
             if (available != null) result.add(available);
         }
-        new DhikrOrder(preferences).sort(id, result, Entry::id);
+        order.sort(id, result, Entry::id);
         return result;
     }
 
@@ -568,7 +571,8 @@ final class DhikrLibrary {
                 && readEntryIds(raw, new LinkedHashSet<>(), MAX_HIDDEN, true);
         return switch (key) {
             case DhikrSectionOrder.KEY -> DhikrSectionOrder.valid(value);
-            case "meanings", "tapCount", "autoNext", "completionHaptic", "autoPrayer", "quietReader", "resumeReader" -> value instanceof Boolean;
+            case "meanings", "tapCount", "autoNext", "completionHaptic", "autoPrayer", "quietReader", "resumeReader",
+                    DhikrOrder.LOCKED -> value instanceof Boolean;
             case "font" -> value instanceof Integer font && font >= 17 && font <= 34;
             case "group" -> value instanceof Integer group && group >= 0 && group <= 3;
             case "filter" -> value instanceof String stored && Filter.fromStored(stored).name().equals(stored);

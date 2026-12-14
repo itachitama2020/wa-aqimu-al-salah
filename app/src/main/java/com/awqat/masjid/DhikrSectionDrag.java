@@ -30,10 +30,15 @@ final class DhikrSectionDrag {
         this.list = list;
         this.sections = sections;
         this.ids = ids;
-        list.setOnDragListener((view, event) -> handle(event));
+        list.setOnDragListener(library.orderLocked() ? null : (view, event) -> handle(event));
     }
 
     void bind(LinearLayout group, View heading, View handle, String title) {
+        if (library.orderLocked()) {
+            handle.setVisibility(View.GONE);
+            bindLongPress(group, null);
+            return;
+        }
         handle.setContentDescription(list.getContext().getString(R.string.dhikr_drag_section, title));
         handle.setFocusable(true);
         handle.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -54,6 +59,7 @@ final class DhikrSectionDrag {
             }
         });
         bindLongPress(group, v -> {
+            if (library.orderLocked()) return false;
             from = sections.indexOfChild(group);
             if (from < 0) return false;
             if (v.startDragAndDrop(ClipData.newPlainText("section", ""),
@@ -65,8 +71,10 @@ final class DhikrSectionDrag {
     }
 
     private void bindLongPress(View view, View.OnLongClickListener start) {
-        if (view.isClickable() || view.isFocusable() || view.getParent() == sections)
+        if (view.isClickable() || view.isFocusable() || view.getParent() == sections) {
             view.setOnLongClickListener(start);
+            if (start == null) view.setLongClickable(false);
+        }
         if (view instanceof ViewGroup parent) {
             for (int i = 0; i < parent.getChildCount(); i++) bindLongPress(parent.getChildAt(i), start);
         }

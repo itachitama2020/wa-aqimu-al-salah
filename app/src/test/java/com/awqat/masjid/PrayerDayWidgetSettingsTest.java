@@ -403,6 +403,8 @@ public class PrayerDayWidgetSettingsTest {
             var activity = controller.get();
             TextView hijri = activity.findViewById(R.id.widget_day_hijri);
             TextView gregorian = activity.findViewById(R.id.widget_day_gregorian);
+            assertFalse(hijri.getText().toString().contains("/"));
+            choice(activity, R.string.widget_day_hijri_month, MonthFormat.NUMBER.label).performClick();
             assertTrue(hijri.getText().toString().contains("/"));
             assertTrue(gregorian.getText().toString().contains("/"));
             choice(activity, R.string.widget_day_gregorian_month, MonthFormat.BOTH.label).performClick();
@@ -486,7 +488,7 @@ public class PrayerDayWidgetSettingsTest {
         assertEquals(18, old.gregorian().textSize());
         assertEquals(MonthFormat.NAME, old.gregorianMonthFormat());
         assertEquals(MonthFormat.NAME, PrayerDayWidgetOptions.load(app, SECOND_WIDGET).gregorianMonthFormat());
-        assertEquals(MonthFormat.NUMBER, old.hijriMonthFormat());
+        assertEquals(MonthFormat.NAME, old.hijriMonthFormat());
         old.save(app, WIDGET);
         stored.edit().putInt(WIDGET + ".prayer_time_size", 100).commit();
         assertEquals(old, PrayerDayWidgetOptions.load(app, WIDGET));
