@@ -61,6 +61,7 @@ import com.awqat.masjid.PrayerEngine.Prayer;
 
 final class SettingsPages {
     static final int PRAYER_DETAILS_INSET = 12;
+    private static final String CLOCK_OFFSET_DRAFTS = "settingsClockOffsetDrafts";
     private static final String LEAD_SIGN_DRAFTS = "settingsLeadSignDrafts";
     private final MainActivity activity;
     private final Ui ui;
@@ -113,6 +114,7 @@ final class SettingsPages {
         }
         state.putBundle("settingsPrayerNumberDrafts", prayerNumbers);
         state.putBoolean(LEAD_SIGN_DRAFTS, true);
+        state.putBoolean(CLOCK_OFFSET_DRAFTS, true);
         state.putBoolean("settingsLocationPermissionPending", locationPermissionPending);
         if (section != null) state.putString("settingsSection", section.name());
         Bundle changes = settingsChanges();
@@ -141,6 +143,7 @@ final class SettingsPages {
         if (prayerNumbers != null) for (String key : prayerNumbers.keySet()) {
             // Ignore stale field text from the old sign convention. The model and direct
             // draft still hold chronological offsets and will rebuild the displayed lead.
+            if (key.endsWith(":adhanOffset") && !state.getBoolean(CLOCK_OFFSET_DRAFTS)) continue;
             if (!state.getBoolean(LEAD_SIGN_DRAFTS) && usesLeadSign(key)) continue;
             String[] values = prayerNumbers.getStringArray(key);
             if (values != null) restoredPrayerNumberDrafts.put(key, values);
@@ -173,7 +176,7 @@ final class SettingsPages {
     }
 
     private static boolean usesLeadSign(String key) {
-        return key.endsWith(":adhanOffset") || key.endsWith(":quietLead")
+        return key.endsWith(":quietLead") || key.endsWith(":tarawihStart") || key.endsWith(":tarawihLead")
                 || key.endsWith(":fridayLead") || key.endsWith(":" + PrayerOption.EARLY_MINUTES.name())
                 || key.equals("setting:timing_suhoor_offset") || key.equals("setting:timing_tarawih_start")
                 || key.equals("setting:timing_tarawih_quiet_start");
@@ -1056,13 +1059,11 @@ final class SettingsPages {
                     if (friday) settings.setFridayQuietLead(lead);
                     else settings.setQuietLead(prayer, lead);
                 });
-        if (friday) {
-            start.setRelativeAccessibility(R.string.relative_after_friday, R.string.relative_at_friday,
-                    R.string.relative_before_friday);
-        } else {
-            start.setRelativeAccessibility(R.string.relative_after_adhan, R.string.relative_at_adhan,
-                    R.string.relative_before_adhan);
-        }
+        TextView direction = start.relativeValueHint(ui,
+                friday ? R.string.relative_after_friday : R.string.relative_after_adhan,
+                friday ? R.string.relative_at_friday : R.string.relative_at_adhan,
+                friday ? R.string.relative_before_friday : R.string.relative_before_adhan);
+        direction.setGravity(Gravity.CENTER);
         NumberControl duration = prayerValue(prayer, friday ? "fridayDuration" : "quietDuration", durationLabel,
                 friday ? settings.fridayQuietDuration() : settings.quietDurationFor(prayer),
                 0, AppSettings.MAX_QUIET_DURATION, false, edit,
@@ -1079,7 +1080,8 @@ final class SettingsPages {
         boolean oneRow = settingsWidth() >= modeWidth + startWidth + durationWidth;
         if (oneRow) row.addView(modeControl, new LinearLayout.LayoutParams(modeWidth, WRAP));
         else addRow(card, modeControl);
-        View startGroup = captionedNumber(start, startTitle);
+        LinearLayout startGroup = captionedNumber(start, startTitle);
+        startGroup.addView(direction, new LinearLayout.LayoutParams(MATCH, WRAP));
         View durationGroup = captionedNumber(duration, durationTitle);
         if (settingsWidth() >= startWidth + durationWidth) {
             row.addView(startGroup, new LinearLayout.LayoutParams(0, WRAP, 1));
@@ -1128,7 +1130,7 @@ final class SettingsPages {
         return title;
     }
 
-    private View captionedNumber(NumberControl number, TextView title) {
+    private LinearLayout captionedNumber(NumberControl number, TextView title) {
         LinearLayout group = ui.column();
         group.addView(title, new LinearLayout.LayoutParams(MATCH, WRAP));
         group.addView(number, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1238,10 +1240,19 @@ final class SettingsPages {
                     settings.profile(prayer).overrides.put(timeOption, value);
                     cueTime.accept(prayerTime.get());
                 });
-        if (early) number.setRelativeAccessibility(R.string.relative_after_adhan,
-                R.string.relative_early_off_at_zero, R.string.relative_before_adhan);
-        else number.setRelativeAccessibility(R.string.relative_before_adhan,
-                R.string.relative_at_adhan, R.string.relative_after_adhan);
+        View minutesControl = number;
+        if (early) {
+            LinearLayout earlyMinutes = ui.column();
+            earlyMinutes.addView(number, new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView direction = number.relativeValueHint(ui, R.string.relative_after_adhan,
+                    R.string.relative_early_off_at_zero, R.string.relative_before_adhan);
+            direction.setGravity(Gravity.CENTER);
+            earlyMinutes.addView(direction, new LinearLayout.LayoutParams(MATCH, WRAP));
+            minutesControl = earlyMinutes;
+        } else {
+            number.setRelativeAccessibility(R.string.relative_before_adhan,
+                    R.string.relative_at_adhan, R.string.relative_after_adhan);
+        }
         Switch toggle = rowSwitch(title, settings.optionFor(prayer, toggleOption) != 0, edit,
                 value -> changePrayerOption(prayer, toggleOption, value ? 1 : 0, changed));
         int sidePadding = soundColumn.getPaddingLeft() + soundColumn.getPaddingRight();
@@ -1252,12 +1263,12 @@ final class SettingsPages {
         boolean stack = settingsWidth() < titleWidth + number.minimumInlineWidth() + ui.dp(TOUCH_TARGET_DP);
         row.addView(soundColumn, stack ? new LinearLayout.LayoutParams(0, WRAP, 1)
                 : new LinearLayout.LayoutParams(titleWidth, WRAP));
-        if (!stack) row.addView(number, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (!stack) row.addView(minutesControl, new LinearLayout.LayoutParams(0, WRAP, 1));
         row.addView(toggle, toggleSize());
         if (stack) {
             LinearLayout group = ui.column();
             group.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
-            group.addView(number, new LinearLayout.LayoutParams(MATCH, WRAP));
+            group.addView(minutesControl, new LinearLayout.LayoutParams(MATCH, WRAP));
             addRow(card, group);
         } else addRow(card, row);
         refreshOptions.add(() -> {
@@ -1354,11 +1365,10 @@ final class SettingsPages {
 
     private void adjustmentRow(LinearLayout card, Prayer prayer, boolean inlineTiming, TextView inlineSave,
                                TextView time, Runnable refreshTime) {
-        // The UI shows minutes before the scheduled adhan. Persist and preview clock offsets.
-        int saved = -settings.prayerOffset(prayer);
-        int current = inlineTiming && directPrayerOffset != null ? -directPrayerOffset : saved;
-        int minimum = Math.min(-AppSettings.MAX_PRAYER_OFFSET, Math.min(saved, current));
-        int maximum = Math.max(AppSettings.MAX_PRAYER_OFFSET, Math.max(saved, current));
+        int current = inlineTiming && directPrayerOffset != null ? directPrayerOffset : settings.prayerOffset(prayer);
+        int saved = settings.baselinePrayerOffset(prayer, inlineTiming ? null : draftBaseline);
+        int minimum = Math.min(-AppSettings.MAX_PRAYER_OFFSET, saved);
+        int maximum = Math.max(AppSettings.MAX_PRAYER_OFFSET, saved);
         String label = tr("تقديم أو تأخير الموعد");
         String key = prayer.name() + ":adhanOffset";
         String[] restored = restoredPrayerNumberDrafts.remove(key);
@@ -1367,13 +1377,12 @@ final class SettingsPages {
         boolean editable = !settings.prayersLocked();
         control.setInputEnabled(editable);
         if (editable) {
-            control.onValueChanged(lead -> {
+            control.onValueChanged(updated -> {
                 if (settings.prayersLocked()) return;
-                int updated = -lead;
                 if (inlineTiming) {
                     directPrayerOffset = updated == settings.prayerOffset(prayer) ? null : updated;
                     if (inlineSave != null) inlineSave.setVisibility(directPrayerOffset == null ? View.INVISIBLE : View.VISIBLE);
-                } else if (settings.adjustPrayerOffset(prayer, updated - settings.prayerOffset(prayer))) {
+                } else if (settings.setPrayerOffset(prayer, updated, saved)) {
                     markDraftChanged();
                     activity.updateSettingsSave();
                 }
@@ -1410,8 +1419,8 @@ final class SettingsPages {
         TextView caption = ui.text(activity.getString(R.string.prayer_adhan_time), 15, INK, true);
         time.setId(View.generateViewId());
         caption.setLabelFor(time.getId());
-        TextView hint = control.relativeValueHint(ui, R.string.compact_after_schedule,
-                R.string.compact_at_schedule, R.string.compact_before_schedule);
+        TextView hint = control.relativeValueHint(ui, R.string.compact_before_schedule,
+                R.string.compact_at_schedule, R.string.compact_after_schedule);
         hint.setLines(1);
         ui.pad(hint, 8, 0, 3);
         time.setGravity(Gravity.CENTER);

@@ -692,26 +692,25 @@ public final class AppSettings {
         return prayer == PrayerEngine.Prayer.SUNRISE ? 0 : allPrayerOffset;
     }
 
-    static int steppedPrayerOffset(int original, int step) {
-        int minimum = Math.min(original, -MAX_PRAYER_OFFSET);
-        int maximum = Math.max(original, MAX_PRAYER_OFFSET);
-        return Math.max(minimum, Math.min(maximum, original + step));
+    int baselinePrayerOffset(PrayerEngine.Prayer prayer, Bundle baseline) {
+        if (baseline == null) return prayerOffset(prayer);
+        int shared = prayer == PrayerEngine.Prayer.SUNRISE ? 0 : baseline.getInt("allPrayerOffset");
+        return baseline.getInt(offsetKey(prayer)) + shared;
     }
 
-    boolean adjustPrayerOffset(PrayerEngine.Prayer prayer, int step) {
-        if (prayersLocked) return false;
-        int original = prayerOffset(prayer);
-        int adjusted = steppedPrayerOffset(original, step);
-        if (original == adjusted) return false;
+    boolean setPrayerOffset(PrayerEngine.Prayer prayer, int offset, int baseline) {
+        if (prayer == null || prayersLocked) return false;
+        int minimum = Math.min(baseline, -MAX_PRAYER_OFFSET);
+        int maximum = Math.max(baseline, MAX_PRAYER_OFFSET);
+        int adjusted = Math.max(minimum, Math.min(maximum, offset));
+        if (adjusted == prayerOffset(prayer)) return false;
         prayerOffsets[prayer.ordinal()] = adjusted - legacyAdjustment(prayer);
         return true;
     }
 
     void savePrayerOffset(PrayerEngine.Prayer prayer, int offset) {
-        if (prayer == null || prayersLocked || offset == prayerOffset(prayer)) return;
-        int minutes = offset - legacyAdjustment(prayer);
-        prayerOffsets[prayer.ordinal()] = minutes;
-        preferences.edit().putInt(offsetKey(prayer), minutes).apply();
+        if (prayer == null || !setPrayerOffset(prayer, offset, prayerOffset(prayer))) return;
+        preferences.edit().putInt(offsetKey(prayer), prayerOffsets[prayer.ordinal()]).apply();
     }
 
     static boolean canLockPrayer(PrayerEngine.Prayer prayer) {

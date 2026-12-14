@@ -526,13 +526,13 @@ public class PrayerSettingsTest {
             View minus = findAction(content(activity), "−");
             assertNotNull(plus);
             assertNotNull(minus);
-            assertTrue(minus.performClick());
-            assertSame(minus, findAction(content(activity), "−"));
+            assertTrue(plus.performClick());
+            assertSame(plus, findAction(content(activity), "+"));
             assertInlineSave(activity);
             assertEquals(activity.time(originalAdhan.plusMinutes(1)), centeredAdhanTime(activity));
-            assertTrue(minus.performClick());
-            assertFalse(minus.isEnabled());
-            assertTrue(plus.isEnabled());
+            assertTrue(plus.performClick());
+            assertFalse(plus.isEnabled());
+            assertTrue(minus.isEnabled());
             assertEquals(AppSettings.MAX_PRAYER_OFFSET - 2, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
 
@@ -540,8 +540,8 @@ public class PrayerSettingsTest {
             activity = controller.get();
             assertNotNull(findDescribedAction(content(activity), "صوت الأذان ·"));
             assertTrue(prayerNumber(content(activity), "مستوى صوت الأذان").field().isEnabled());
-            assertFalse(findText(content(activity), "−").isEnabled());
-            assertEquals(Integer.valueOf(-AppSettings.MAX_PRAYER_OFFSET),
+            assertFalse(findText(content(activity), "+").isEnabled());
+            assertEquals(Integer.valueOf(AppSettings.MAX_PRAYER_OFFSET),
                     prayerNumber(content(activity), "تقديم أو تأخير الموعد").value());
             assertInlineSave(activity);
             assertEquals(activity.time(originalAdhan.plusMinutes(2)), centeredAdhanTime(activity));
@@ -554,32 +554,81 @@ public class PrayerSettingsTest {
             assertNotNull(findText(content(activity), "صلوات اليوم"));
             assertFalse(activity.isFinishing());
             tapText(activity, "الفجر");
-            tapText(activity, "+");
-            assertFalse(findText(content(activity), "+").isEnabled());
+            tapText(activity, "−");
+            assertFalse(findText(content(activity), "−").isEnabled());
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
             tapText(activity, "حفظ");
             assertEquals(-AppSettings.MAX_PRAYER_OFFSET, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
         }
     }
 
-    @Test public void typedAdhanLeadsSurviveRotationWithoutReversingTheSavedClockTime() {
+    @Test public void typedAdhanOffsetsSurviveRotationWithoutReversingTheSavedClockTime() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             var scheduled = activity.settings.prayerTimes(activity.today()).get(ASR);
             tapText(activity, "العصر");
             NumberControl input = prayerNumber(content(activity), "تقديم أو تأخير الموعد");
             input.field().setText("+٥");
-            assertEquals(activity.time(scheduled.minusMinutes(5)), centeredAdhanTime(activity));
+            assertEquals(activity.time(scheduled.plusMinutes(5)), centeredAdhanTime(activity));
             controller.recreate();
             activity = controller.get();
             input = prayerNumber(content(activity), "تقديم أو تأخير الموعد");
             assertEquals(Integer.valueOf(5), input.value());
-            assertEquals(activity.time(scheduled.minusMinutes(5)), centeredAdhanTime(activity));
+            assertEquals(activity.time(scheduled.plusMinutes(5)), centeredAdhanTime(activity));
             input.field().setText("-7");
-            assertEquals(activity.time(scheduled.plusMinutes(7)), centeredAdhanTime(activity));
+            assertEquals(activity.time(scheduled.minusMinutes(7)), centeredAdhanTime(activity));
             assertEquals(0, new AppSettings(activity).prayerOffset(ASR));
             tapText(activity, "حفظ");
-            assertEquals(7, new AppSettings(activity).prayerOffset(ASR));
+            assertEquals(-7, new AppSettings(activity).prayerOffset(ASR));
+        }
+    }
+
+    @Test public void existingAdhanDraftKeepsItsClockTimeWhenUpgradingFromLeadSigns() {
+        var state = new android.os.Bundle();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            tapText(activity, "العصر");
+            prayerNumber(content(activity), "تقديم أو تأخير الموعد").field().setText("+٥");
+            controller.saveInstanceState(state);
+        }
+        state.remove("settingsClockOffsetDrafts");
+        state.getBundle("settingsPrayerNumberDrafts").putStringArray("ASR:adhanOffset",
+                new String[]{"−٥", "-5", "-1", "-1"});
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup(state)) {
+            MainActivity activity = controller.get();
+            var original = activity.settings.prayerTimes(activity.today()).get(ASR);
+            NumberControl number = prayerNumber(content(activity), "تقديم أو تأخير الموعد");
+            assertEquals(Integer.valueOf(5), number.value());
+            assertEquals(activity.time(original.plusMinutes(5)), centeredAdhanTime(activity));
+            tapText(activity, "حفظ");
+            assertEquals(5, new AppSettings(activity).prayerOffset(ASR));
+        }
+    }
+
+    @Test public void settingsCanReturnToALegacyOffsetAboveTheCurrentLimitAfterRotation() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
+                .putInt("allPrayerOffset", 20).putInt("offset_FAJR", 50).apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            var original = activity.settings.prayerTimes(activity.today()).get(FAJR);
+            activity.openTab(3);
+            tapText(activity, "إعدادات الصلوات");
+            tapText(activity, "الفجر");
+            NumberControl number = prayerNumber(content(activity), "تقديم أو تأخير الموعد");
+            assertEquals(Integer.valueOf(70), number.value());
+            tapText(number, "−");
+            assertEquals(activity.time(original.minusMinutes(1)), centeredAdhanTime(activity));
+            assertFixedSave(activity);
+            controller.recreate();
+            activity = controller.get();
+            number = prayerNumber(content(activity), "تقديم أو تأخير الموعد");
+            assertEquals(Integer.valueOf(69), number.value());
+            tapText(number, "+");
+            assertFalse(findText(number, "+").isEnabled());
+            assertEquals(activity.time(original), centeredAdhanTime(activity));
+            assertNoVisibleSave(activity);
+            assertEquals(70, new AppSettings(activity).prayerOffset(FAJR));
         }
     }
 
@@ -636,7 +685,7 @@ public class PrayerSettingsTest {
             assertEquals(0, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertInlineSave(activity);
             tapText(activity, "حفظ");
-            assertEquals(-1, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
+            assertEquals(1, new AppSettings(activity).prayerOffsets[ASR.ordinal()]);
             assertNoVisibleSave(activity);
         }
     }
@@ -778,7 +827,7 @@ public class PrayerSettingsTest {
             tapText(activity, "+");
             tapText(activity, "حفظ");
             AppSettings afterPrayerEdit = new AppSettings(activity);
-            assertEquals(-1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
+            assertEquals(1, afterPrayerEdit.prayerOffsets[ASR.ordinal()]);
             assertEquals("مدينة محفوظة من جلسة أخرى", afterPrayerEdit.city);
         }
     }
@@ -1050,7 +1099,7 @@ public class PrayerSettingsTest {
             assertFixedSave(activity);
             tapText(activity, "حفظ");
             assertNoVisibleSave(activity);
-            assertEquals(-1, new AppSettings(activity).prayerOffset(FAJR));
+            assertEquals(1, new AppSettings(activity).prayerOffset(FAJR));
         }
     }
 
@@ -1180,7 +1229,7 @@ public class PrayerSettingsTest {
             assertFalse(backups.dirty());
             tapText(activity, activity.getString(R.string.settings_save));
             idle();
-            assertEquals(originalOffset - 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
+            assertEquals(originalOffset + 1, new AppSettings(activity).prayerOffsets[FAJR.ordinal()]);
             assertTrue(backups.dirty());
 
             activity.openTab(3);
@@ -1540,11 +1589,11 @@ public class PrayerSettingsTest {
         prefs.edit().putBoolean(AppSettings.lockKey(FAJR), true).apply();
         settings.reload();
         assertTrue(settings.prayersLocked());
-        assertFalse(settings.adjustPrayerOffset(FAJR, 1));
+        assertFalse(settings.setPrayerOffset(FAJR, 9, 8));
         settings.savePrayerOffset(FAJR, 11);
         assertEquals(8, settings.prayerOffset(FAJR));
-        assertFalse(settings.adjustPrayerOffset(ASR, 1));
-        assertFalse(settings.adjustPrayerOffset(null, 1));
+        assertFalse(settings.setPrayerOffset(ASR, 1, 0));
+        assertFalse(settings.setPrayerOffset(null, 1, 0));
         assertFalse(settings.toggleQuickQuiet(ASR));
         settings.save();
         var backup = BackupData.capture(context).encode();
