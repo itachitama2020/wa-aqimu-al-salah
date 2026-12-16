@@ -244,9 +244,11 @@ public final class AdhanService extends Service {
                             screen == null ? AlertScheduler.PLAYBACK_CHANNEL : AlertScheduler.POPUP_CHANNEL, title, body)
                     .setOngoing(true).setOnlyAlertOnce(true)
                     .addAction(new android.app.Notification.Action.Builder(null, tr("إيقاف الصوت"), stop).build());
-            if (screen != null) playback.setCategory(android.app.Notification.CATEGORY_ALARM)
-                    .setContentIntent(screen).setFullScreenIntent(screen, true);
-            else if (Build.VERSION.SDK_INT >= 31) {
+            if (screen != null) {
+                playback.setCategory(android.app.Notification.CATEGORY_ALARM).setContentIntent(screen);
+                if (AlertScheduler.canShowScreen(getSystemService(android.app.NotificationManager.class),
+                        AlertScheduler.POPUP_CHANNEL)) playback.setFullScreenIntent(screen, true);
+            } else if (Build.VERSION.SDK_INT >= 31) {
                 playback.setForegroundServiceBehavior(android.app.Notification.FOREGROUND_SERVICE_DEFERRED);
             }
             notice = playback.build();

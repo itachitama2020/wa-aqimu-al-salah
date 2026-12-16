@@ -4,7 +4,11 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -23,7 +27,11 @@ final class AlertSwipeView extends View {
     private final TextView hint, progress;
     private final float dp;
     private float reach, radius, x, y;
-    private boolean tracking;
+    private static final int REVEAL_DELAY_MS = 500;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable reveal = this::revealTarget;
+    private boolean tracking, waiting, finished, mustLeave;
+    private Shader blue, red, handle;
 
     AlertSwipeView(Context context, int moves, boolean snoozable, TextView hint, TextView progress,
                    Consumer<AlertGesture.Result> action) {
@@ -41,8 +49,11 @@ final class AlertSwipeView extends View {
     }
 
     private void updateHint() {
-        int text = gesture.total == 1 ? R.string.swipe_stop : gesture.step() == 1
-                ? R.string.swipe_begin : gesture.last() ? R.string.swipe_final : R.string.swipe_more;
+        int text;
+        if (gesture.total == 1) text = R.string.swipe_stop;
+        else if (gesture.step() == 1) text = R.string.swipe_begin;
+        else if (!gesture.snoozable) text = gesture.last() ? R.string.swipe_stop : R.string.swipe_continue;
+        else text = gesture.last() ? R.string.swipe_final : R.string.swipe_more;
         hint.setText(text);
         progress.setText(gesture.total == 1 ? "" : getContext().getString(R.string.swipe_progress,
                 DisplayFormat.digits(gesture.step()), DisplayFormat.digits(gesture.total)));
@@ -54,6 +65,10 @@ final class AlertSwipeView extends View {
         float side = Math.min(Math.min(w, h), 420 * dp);
         radius = side * .128f;
         reach = side * .354f;
+        if (side <= 0) return;
+        blue = glow(radius * .76f, 0x882882fc, 0xcc349eff, 0xff9ce3ff, 0x603398ff);
+        red = glow(radius * .76f, 0x99dd253c, 0xccff3546, 0xffffafae, 0x70ff2036);
+        handle = glow(radius, 0x953162a2, 0x803e9cea, 0xffd6f4ff, 0x60289cff);
         arrow.reset();
         float a = radius * .39f;
         arrow.moveTo(0, a);
@@ -64,45 +79,88 @@ final class AlertSwipeView extends View {
         reset();
     }
 
+    private void revealTarget() {
+        if (!tracking || finished || !waiting) return;
+        waiting = false;
+        // A finger parked on the hidden target must leave and re-enter it.
+        for (int i = 0; i < 4; i++) {
+            if (showsArrow(i) && over(i)) mustLeave = true;
+        }
+        invalidate();
+    }
+
+    private boolean over(int i) {
+        return Math.hypot(x - reach * X[i], y - reach * Y[i]) <= radius;
+    }
+
+    private void complete(AlertGesture.Result result) {
+        if (finished) return;
+        finished = true;
+        tracking = waiting = false;
+        main.removeCallbacks(reveal);
+        invalidate();
+        action.accept(result);
+    }
+
+    void retry() {
+        finished = false;
+        reset();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        reset();
+        super.onDetachedFromWindow();
+    }
+
     void reset() {
-        tracking = false;
+        main.removeCallbacks(reveal);
+        if (finished) return;
+        tracking = waiting = mustLeave = false;
         x = y = 0;
         gesture.reset();
         updateHint();
     }
 
-    boolean showsArrow(int direction) { return gesture.visible(direction); }
+    boolean showsArrow(int direction) { return !finished && !waiting && gesture.visible(direction); }
+
+    private static Shader glow(float size, int center, int edge, int rim, int haze) {
+        return new RadialGradient(0, 0, size * 1.48f,
+                new int[]{center, edge, rim, haze, haze & 0xffffff},
+                new float[]{0f, .59f, .66f, .69f, 1f}, Shader.TileMode.CLAMP);
+    }
+
+    private void disc(Canvas canvas, float size, Shader shader) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xffffffff);
+        paint.setShader(shader);
+        canvas.drawCircle(0, 0, size * 1.48f, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+    }
 
     @Override protected void onDraw(Canvas canvas) {
         canvas.translate(getWidth() * .5f, getHeight() * .5f);
-        int color = gesture.last() ? 0xffed474e : 0xff10965e;
         for (int i = 0; i < 4; i++) {
             if (showsArrow(i)) {
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(color);
-                canvas.drawCircle(0, -reach, radius * .76f, paint);
-                paint.setColor(0xffffffff);
-                paint.setStrokeWidth(radius * .105f);
-                paint.setStyle(Paint.Style.STROKE);
                 canvas.save();
                 canvas.translate(0, -reach);
+                disc(canvas, radius * .76f, gesture.last() ? red : blue);
+                paint.setStrokeWidth(radius * .09f);
                 canvas.drawPath(arrow, paint);
                 canvas.restore();
             }
             canvas.rotate(90);
         }
+        canvas.translate(x, y);
+        disc(canvas, radius, handle);
+        paint.setStrokeWidth(radius * .065f);
+        canvas.drawCircle(0, 0, radius * .31f, paint);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xfff2d292);
-        canvas.drawCircle(x, y, radius, paint);
-        paint.setColor(0xff523811);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(radius * .078f);
-        canvas.drawCircle(x, y, radius * .32f, paint);
-        paint.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(x, y, radius * .1f, paint);
+        canvas.drawCircle(0, 0, radius * .1f, paint);
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (finished) return true;
         int type = event.getActionMasked();
         float dx = event.getX() - getWidth() * .5f, dy = event.getY() - getHeight() * .5f;
         if (type == MotionEvent.ACTION_DOWN) {
@@ -119,20 +177,26 @@ final class AlertSwipeView extends View {
         y = dy;
         invalidate();
         for (int i = 0; i < 4; i++) {
-            if (!showsArrow(i) || Math.hypot(dx - reach * X[i], dy - reach * Y[i]) > radius) continue;
+            if (!showsArrow(i)) continue;
+            if (!over(i)) {
+                mustLeave = false;
+                continue;
+            }
+            if (mustLeave) break;
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             if (gesture.hit(i) == AlertGesture.Result.STOP) {
-                tracking = false;
-                action.accept(AlertGesture.Result.STOP);
+                complete(AlertGesture.Result.STOP);
                 return true;
             }
+            waiting = true;
+            main.postDelayed(reveal, REVEAL_DELAY_MS);
             updateHint();
             break;
         }
         if (type == MotionEvent.ACTION_UP) {
             AlertGesture.Result result = gesture.release();
-            reset();
-            if (result == AlertGesture.Result.SNOOZE) action.accept(result);
+            if (result == AlertGesture.Result.SNOOZE) complete(result);
+            else reset();
         }
         return true;
     }
@@ -141,19 +205,19 @@ final class AlertSwipeView extends View {
         super.onInitializeAccessibilityNodeInfo(info);
         info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,
                 getContext().getString(R.string.timed_alert_dismiss)));
-        if (gesture.total > 1) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ACCESS_SNOOZE,
+        if (gesture.snoozable) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ACCESS_SNOOZE,
                 getContext().getString(R.string.timed_alert_snooze)));
     }
 
     @Override public boolean performAccessibilityAction(int id, Bundle args) {
-        if (id != ACCESS_SNOOZE || gesture.total == 1) return super.performAccessibilityAction(id, args);
-        action.accept(AlertGesture.Result.SNOOZE);
+        if (id != ACCESS_SNOOZE || !gesture.snoozable) return super.performAccessibilityAction(id, args);
+        complete(AlertGesture.Result.SNOOZE);
         return true;
     }
 
     @Override public boolean performClick() {
         super.performClick();
-        action.accept(AlertGesture.Result.STOP);
+        complete(AlertGesture.Result.STOP);
         return true;
     }
 }

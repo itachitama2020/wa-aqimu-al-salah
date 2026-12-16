@@ -271,6 +271,10 @@ public final class AppSettings {
     boolean widgetGregorianMonthName;
     public boolean popupAdhan;
     int stopMoves;
+    int adhanStopMoves;
+    int earlyStopMoves;
+    boolean popupEarly;
+    boolean popupReminders;
     public boolean ongoingPrayer;
     static final String OTHER_NOTIFICATIONS_KEY = "otherNotifications";
     boolean otherNotifications;
@@ -432,7 +436,13 @@ public final class AppSettings {
         showNightTimes = values.getBoolean("showNightTimes", false);
         remindersGrid = values.getBoolean("remindersGrid", true);
         widgetGregorianMonthName = values.getBoolean("widgetGregorianMonthName", false);
-        stopMoves = AlertGesture.limit(values.getInt("stopMoves", 2));
+        // Keep the legacy key read-only so a partial save of one category cannot change another.
+        int legacyMoves = values.getInt("stopMoves", 2);
+        stopMoves = AlertGesture.limit(values.getInt("reminderStopMoves", legacyMoves));
+        earlyStopMoves = AlertGesture.limit(values.getInt("earlyStopMoves", legacyMoves));
+        adhanStopMoves = AlertGesture.limit(values.getInt("adhanStopMoves", 1));
+        popupEarly = values.getBoolean("popupEarly", true);
+        popupReminders = values.getBoolean("popupReminders", true);
         popupAdhan = values.getBoolean("popupAdhan", false);
         ongoingPrayer = values.getBoolean("ongoingPrayer", true);
         otherNotifications = values.getBoolean(OTHER_NOTIFICATIONS_KEY, false);
@@ -531,7 +541,11 @@ public final class AppSettings {
         values.putBoolean("showNightTimes", showNightTimes);
         values.putBoolean("remindersGrid", remindersGrid);
         values.putBoolean("widgetGregorianMonthName", widgetGregorianMonthName);
-        values.putInt("stopMoves", AlertGesture.limit(stopMoves));
+        values.putInt("reminderStopMoves", AlertGesture.limit(stopMoves));
+        values.putInt("earlyStopMoves", AlertGesture.limit(earlyStopMoves));
+        values.putInt("adhanStopMoves", AlertGesture.limit(adhanStopMoves));
+        values.putBoolean("popupEarly", popupEarly);
+        values.putBoolean("popupReminders", popupReminders);
         values.putBoolean("popupAdhan", popupAdhan);
         values.putBoolean("ongoingPrayer", ongoingPrayer);
         values.putBoolean(OTHER_NOTIFICATIONS_KEY, otherNotifications);

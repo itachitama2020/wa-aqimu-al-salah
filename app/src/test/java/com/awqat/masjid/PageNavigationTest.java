@@ -58,7 +58,7 @@ public class PageNavigationTest {
             assertNotNull(find(layout(a), "إعدادات الصلوات"));
             a.onBackPressed();
             assertEquals(205, layout(a).getScrollY());
-            tap(a, "التذكيرات");
+            tap(a, a.getString(R.string.settings_alerts_reminders_summary));
             a.onBackPressed();
             assertNotNull(find(layout(a), "صامت الصلوات اليومية"));
             assertEquals(205, layout(a).getScrollY());

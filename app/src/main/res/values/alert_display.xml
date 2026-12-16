@@ -1,0 +1,8 @@
+<resources>
+    <string name="alert_display_title">طريقة العرض وعدد حركات الإيقاف</string>
+    <string name="alert_display_early">التنبيه المبكر</string>
+    <string name="alert_display_screen">شاشة كاملة</string>
+    <string name="alert_display_notice">إشعار فقط</string>
+    <string name="alert_display_permission">السماح بالتنبيهات بملء الشاشة</string>
+    <string name="alert_display_all_prayers">ينطبق على جميع الصلوات</string>
+</resources>

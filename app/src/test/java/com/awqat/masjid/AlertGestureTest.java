@@ -41,7 +41,28 @@ public class AlertGestureTest {
                 assertEquals(NONE, g.hit(dir));
             }
         }
-        assertEquals(1, new AlertGesture(9, false, new Random()).total);
+    }
+
+    @Test public void adhanFollowsAllStepsWithoutSnoozing() {
+        AlertGesture adhan = new AlertGesture(4, false, new Random(45));
+        assertEquals(4, adhan.total);
+        adhan.hit(0);
+        assertEquals(NONE, adhan.release());
+        adhan.reset();
+        for (int step = 1; step <= 4; step++) {
+            int d = 0;
+            while (!adhan.visible(d)) d++;
+            assertEquals(step == 4 ? STOP : NONE, adhan.hit(d));
+        }
+    }
+
+    @Test public void everyPrayerGetsItsOwnScene() {
+        var scenes = new java.util.HashSet<Integer>();
+        for (var prayer : PrayerEngine.Prayer.values()) {
+            if (prayer != PrayerEngine.Prayer.SUNRISE) assertTrue(scenes.add(AdhanScreen.scene(prayer.ordinal())));
+        }
+        assertEquals(5, scenes.size());
+        assertEquals(R.drawable.alert_isha, AdhanScreen.scene(-1));
     }
 
     @Test public void releaseAfterEachIntermediateStepSnoozesExactlyOnce() {
@@ -85,6 +106,15 @@ public class AlertGestureTest {
             touch(v, MotionEvent.ACTION_DOWN, 180);
             int previous = -1;
             for (int i = 0; i < n; i++) {
+                if (i > 0) {
+                    advance(499);
+                    for (int d = 0; d < 4; d++) {
+                        assertFalse(v.showsArrow(d));
+                        move(v, x[d], y[d]);
+                    }
+                    move(v, 180, 180);
+                    advance(1);
+                }
                 int visible = 0, next = -1;
                 for (int d = 0; d < 4; d++) {
                     if (v.showsArrow(d)) { visible++; next = d; }
@@ -97,8 +127,35 @@ public class AlertGestureTest {
                 previous = next;
             }
             touch(v, MotionEvent.ACTION_UP, 180);
+            v.reset(); // onPause must not flash a new arrow after stop
+            advance(501);
+            for (int d = 0; d < 4; d++) assertFalse(v.showsArrow(d));
             assertEquals(java.util.List.of(STOP), results);
         }
+    }
+
+    private static void advance(int millis) {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(java.time.Duration.ofMillis(millis));
+    }
+
+    @Test public void releaseDuringDelaySnoozesAndCancelledTimerCannotRevealNextDrag() {
+        Context app = RuntimeEnvironment.getApplication();
+        var results = new ArrayList<AlertGesture.Result>();
+        var v = new AlertSwipeView(app, 2, true, new TextView(app), new TextView(app), results::add);
+        v.layout(0, 0, 360, 360);
+        touch(v, MotionEvent.ACTION_DOWN, 180);
+        touch(v, MotionEvent.ACTION_MOVE, 53);
+        advance(300);
+        touch(v, MotionEvent.ACTION_CANCEL, 53);
+        touch(v, MotionEvent.ACTION_DOWN, 180);
+        touch(v, MotionEvent.ACTION_MOVE, 53);
+        advance(201);
+        for (int d = 0; d < 4; d++) assertFalse(v.showsArrow(d));
+        touch(v, MotionEvent.ACTION_UP, 53);
+        advance(600);
+        for (int d = 0; d < 4; d++) assertFalse(v.showsArrow(d));
+        assertEquals(java.util.List.of(SNOOZE), results);
     }
 
     private static void move(AlertSwipeView view, int x, int y) {

@@ -7,13 +7,15 @@ final class AlertGesture {
     static final int MAX = 10;
     enum Result { NONE, STOP, SNOOZE }
     final int total;
+    final boolean snoozable;
     private final Random random;
     private int hits;
     private int target;
     private boolean done;
 
     AlertGesture(int moves, boolean snoozable, Random random) {
-        total = snoozable ? limit(moves) : 1;
+        total = limit(moves);
+        this.snoozable = snoozable && total > 1;
         this.random = random;
         reset();
     }
@@ -41,7 +43,7 @@ final class AlertGesture {
     }
 
     Result release() {
-        if (done || hits == 0) return Result.NONE;
+        if (!snoozable || done || hits == 0) return Result.NONE;
         done = true;
         return Result.SNOOZE;
     }

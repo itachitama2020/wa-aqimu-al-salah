@@ -2,8 +2,10 @@ package com.awqat.masjid;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.NotificationManager;
 import android.content.Context;
 import android.os.Bundle;
 
@@ -11,11 +13,72 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class AlertOptionsTest {
+    @Test public void independentModesAndMoveCountsSurvivePartialSavesAndBackup() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        var prefs = context.getSharedPreferences(AppSettings.STORE, 0);
+        prefs.edit().putInt("stopMoves", 7).apply();
+        var settings = new AppSettings(context);
+        assertEquals(7, settings.stopMoves);
+        assertEquals(7, settings.earlyStopMoves);
+        assertEquals(1, settings.adhanStopMoves);
+        var baseline = settings.snapshot();
+        settings.stopMoves = 4;
+        settings.popupReminders = false;
+        settings.saveChanges(baseline);
+        settings = new AppSettings(context);
+        assertEquals(7, settings.earlyStopMoves);
+        assertTrue(settings.popupEarly);
+        assertFalse(settings.popupReminders);
+        settings.earlyStopMoves = 11;
+        settings.adhanStopMoves = 6;
+        settings.setAdhanBehaviorForAll(AppSettings.PrayerOption.POPUP, true);
+        settings.save();
+        var data = BackupData.decode(BackupData.capture(context).encode());
+        prefs.edit().clear().apply();
+        data.restore(context);
+        settings = new AppSettings(context);
+        assertEquals(4, settings.stopMoves);
+        assertEquals(10, settings.earlyStopMoves);
+        assertEquals(6, settings.adhanStopMoves);
+        assertTrue(settings.popupAdhan);
+        assertTrue(settings.popupEarly);
+        assertFalse(settings.popupReminders);
+    }
+
+    @Test public void notificationOnlyUsesSystemActionsWhileOtherCategoryKeepsSwipeScreen() {
+        var app = RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        AlertScheduler.registerChannels(app);
+        var settings = new AppSettings(app);
+        settings.popupEarly = false;
+        settings.popupReminders = true;
+        settings.stopMoves = 5;
+        var early = new TimedAlerts.Turn("early", 123L, 0);
+        var reminder = new TimedAlerts.Turn("reminder", 234L, 0);
+        TimedAlerts.present(app, early, settings, PrayerEngine.Prayer.ASR, "A", "B", null,
+                AlertScheduler.QUIET_CHANNEL, AlertOptions.LEGACY);
+        TimedAlerts.present(app, reminder, settings, null, "C", "D", null,
+                AlertScheduler.QUIET_CHANNEL, AlertOptions.LEGACY);
+        var manager = Shadows.shadowOf(app.getSystemService(NotificationManager.class));
+        var first = manager.getNotification("early", AlertScheduler.NOTIFICATION_ID);
+        assertEquals(2, first.actions.length);
+        assertNull(first.fullScreenIntent);
+        assertEquals(MainActivity.class.getName(), Shadows.shadowOf(first.contentIntent)
+                .getSavedIntent().getComponent().getClassName());
+        var second = manager.getNotification("reminder", AlertScheduler.NOTIFICATION_ID);
+        var intent = Shadows.shadowOf(second.contentIntent).getSavedIntent();
+        assertEquals(AdhanScreen.class.getName(), intent.getComponent().getClassName());
+        assertEquals("reminder", intent.getStringExtra("alertKind"));
+        assertEquals(5, intent.getIntExtra("stopMoves", -1));
+        assertEquals(-1, intent.getIntExtra("prayer", 0));
+    }
+
     @Test public void elapsedPlaybackDoesNotChangeSnoozeCountAndActionsReflectTheLimit() {
         Context context = RuntimeEnvironment.getApplication();
         var settings = new AlertOptions(60, 6, 3, 12);

@@ -138,6 +138,71 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void alertDisplayAndStopCountsAreIndependentAndSurviveRotation() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings previous = new AppSettings(context);
+        previous.otherNotifications = true;
+        previous.profile(FAJR).overrides.put(AppSettings.PrayerOption.POPUP, 1);
+        previous.profile(ASR).overrides.put(AppSettings.PrayerOption.POPUP, 0);
+        previous.adhanStopMoves = 1;
+        previous.earlyStopMoves = 3;
+        previous.stopMoves = 2;
+        previous.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "الإشعارات");
+            String moves = " · " + activity.getString(R.string.stop_moves);
+            assertFalse(activity.settings.popupFor(ASR));
+            assertTrue(byDescription(activity, "الأذان · شاشة كاملة").performClick());
+            tapText(prayerNumber(content(activity), "الأذان" + moves), "+");
+            NumberControl early = prayerNumber(content(activity), "التنبيه المبكر" + moves);
+            early.field().setText("٩٩");
+            assertEquals(10, early.lastValidValue());
+            assertTrue(byDescription(activity, "التذكيرات · إشعار فقط").performClick());
+            assertSame(early, prayerNumber(content(activity), "التنبيه المبكر" + moves));
+            assertPrayerNumberDisabled(activity, "التذكيرات" + moves);
+
+            controller.recreate();
+            activity = controller.get();
+            assertTrue(byDescription(activity, "التذكيرات · إشعار فقط").isSelected());
+            assertPrayerNumberDisabled(activity, "التذكيرات" + moves);
+            tapText(activity, activity.getString(R.string.settings_save));
+            AppSettings saved = new AppSettings(context);
+            assertTrue(saved.popupFor(ASR));
+            assertTrue(saved.popupEarly);
+            assertFalse(saved.popupReminders);
+            assertEquals(2, saved.adhanStopMoves);
+            assertEquals(10, saved.earlyStopMoves);
+            assertEquals(2, saved.stopMoves);
+        }
+    }
+
+    @Test public void prayerLockProtectsAdhanAndEarlyDisplayWithoutLockingReminders() {
+        AppSettings previous = new AppSettings(RuntimeEnvironment.getApplication());
+        previous.savePrayersLocked(true);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "الإشعارات");
+            String moves = " · " + activity.getString(R.string.stop_moves);
+            View reminders = byDescription(activity, "التذكيرات · إشعار فقط");
+            assertFalse(reminders.isEnabled());
+            Switch other = (Switch) findText(content(activity), activity.getString(R.string.settings_other_notifications));
+            assertTrue(other.isEnabled());
+            other.performClick();
+            assertTrue(other.isChecked());
+            assertTrue(reminders.isEnabled());
+            assertFalse(byDescription(activity, "الأذان · شاشة كاملة").isEnabled());
+            assertFalse(byDescription(activity, "التنبيه المبكر · شاشة كاملة").isEnabled());
+            assertPrayerNumberDisabled(activity, "الأذان" + moves);
+            assertPrayerNumberDisabled(activity, "التنبيه المبكر" + moves);
+            assertTrue(prayerNumber(content(activity), "التذكيرات" + moves).field().isEnabled());
+            assertTrue(reminders.performClick());
+            assertFalse(activity.settings.popupReminders);
+        }
+    }
+
     @Test public void sharedAdhanOptionsRetainMixedProfilesUntilExplicitlyApplied() {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings previous = new AppSettings(context);

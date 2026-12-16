@@ -7,4 +7,5 @@
     <string name="swipe_failed">Could not snooze. Try again.</string>
     <string name="swipe_channel">Reminder alarms</string>
     <string name="swipe_final">Release to snooze or continue to stop</string>
+    <string name="swipe_continue">Keep dragging to the next arrow</string>
 </resources>

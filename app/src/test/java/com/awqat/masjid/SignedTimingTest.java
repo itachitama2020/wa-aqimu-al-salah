@@ -295,6 +295,10 @@ public final class SignedTimingTest {
         settings.otherNotifications = true;
         settings.earlyEnabled = true;
         settings.selectEarlySound(FAJR, AppSettings.EARLY_NO_SOUND);
+        settings.earlyStopMoves = 8;
+        settings.stopMoves = 3;
+        settings.adhanStopMoves = 6;
+        settings.popupReminders = false;
         String recording = "content://example/short-recording";
         settings.voices.put(recording, "Early voice");
         settings.selectEarlySound(ASR, recording);
@@ -336,6 +340,12 @@ public final class SignedTimingTest {
         assertEquals(date + "/ASR/early", playback.getStringExtra("key"));
         assertEquals("file:///backup_audio/early.ogg", playback.getStringExtra("customSound"));
         assertTrue(playback.getBooleanExtra("earlyClip", false));
+        Bundle data = playback.getBundleExtra(TimedAlerts.SERVICE_DATA);
+        assertNotNull(data);
+        assertTrue(data.getBoolean("useScreen"));
+        assertEquals("early", data.getString("alertKind"));
+        assertEquals(ASR.ordinal(), data.getInt("prayer"));
+        assertEquals(8, data.getInt("stopMoves"));
         Robolectric.buildService(AdhanService.class, playback).create().startCommand(0, 1).destroy();
     }
 
@@ -351,6 +361,8 @@ public final class SignedTimingTest {
         Context context = RuntimeEnvironment.getApplication();
         AppSettings settings = new AppSettings(context);
         settings.selectAdhanSound(FAJR, AppSettings.Tone.ADHAN, "builtin:CANARY");
+        settings.setAdhanBehaviorForAll(AppSettings.PrayerOption.POPUP, true);
+        settings.adhanStopMoves = 9;
         settings.otherNotifications = true;
         settings.save();
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
@@ -359,6 +371,12 @@ public final class SignedTimingTest {
         var playback = Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService();
         assertNotNull(playback);
         assertEquals(date + "/FAJR/adhan", playback.getStringExtra("key"));
+        android.app.PendingIntent screen = playback.getParcelableExtra("screen");
+        assertNotNull(screen);
+        var display = Shadows.shadowOf(screen).getSavedIntent();
+        assertEquals("adhan", display.getStringExtra("alertKind"));
+        assertEquals(FAJR.ordinal(), display.getIntExtra("prayer", -1));
+        assertEquals(9, display.getIntExtra("stopMoves", -1));
         assertEquals(ReminderAudio.uri(context, AppSettings.ReminderSound.CANARY, "").toString(),
                 playback.getStringExtra("customSound"));
         Robolectric.buildService(AdhanService.class, playback).create().startCommand(0, 1).destroy();

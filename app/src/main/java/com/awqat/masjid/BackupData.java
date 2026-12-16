@@ -33,11 +33,13 @@ final class BackupData {
     static final String RESTORED_AUDIO = "backup_audio";
     private static final Set<String> BOOLEANS = names("hanafi", "quietEnabled", "prayerAlertsEnabled",
             "customPrayerSettings", "earlyEnabled", "adhanEnabled", "iqamaEnabled", "showNightTimes", "popupAdhan",
+            "popupEarly", "popupReminders",
             "ongoingPrayer", "otherNotifications", "ongoingOnLockScreen", "flipToSilence", "sunriseAlarm", "suhoorAlarm", "fastingWeekdays",
             "fastingWhiteDays", "fastingOccasions", "darkTheme", "english", "use24Hour", "quietFriday", "quietTarawih",
             "quietFajr", "quietDhuhr", "quietAsr", "quietMaghrib", "quietIsha", "remindersGrid", "widgetGregorianMonthName",
             AppSettings.PRAYERS_LOCKED_KEY);
-    private static final Set<String> INTEGERS = names("stopMoves", "hijriAdjustment", "allPrayerOffset", "earlyMinutes",
+    private static final Set<String> INTEGERS = names("stopMoves", "reminderStopMoves", "earlyStopMoves",
+            "adhanStopMoves", "hijriAdjustment", "allPrayerOffset", "earlyMinutes",
             "iqamaMinutes", "audioVolume", "fadeSeconds", "sunriseMinutes", "suhoorMinutes", "fastingHour", "fastingMinute",
             "quietBeforeMinutes", "quietAfterMinutes", "fridayHour", "fridayMinute", "fridayQuietBeforeMinutes",
             "fridayQuietAfterMinutes", "tarawihDelayMinutes", "tarawihDurationMinutes", "tarawihQuietBeforeMinutes",

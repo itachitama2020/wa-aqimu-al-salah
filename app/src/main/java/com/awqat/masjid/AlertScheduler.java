@@ -382,9 +382,8 @@ public final class AlertScheduler {
         if (personal != null) {
             String personalChannel = quiet ? QUIET_CHANNEL : ReminderAudio.channel(context, personal.sound,
                     personal.customSound, channel, tr("التذكيرات"));
-            Uri source = timelyAudio && personal.alertOptions.timed()
-                    ? playableChannelSound(manager, selected, personalChannel) : null;
-            return TimedAlerts.present(context, turn, title, body, source,
+            Uri source = reminderPlayback(manager, selected, personalChannel, settings, personal.alertOptions, timelyAudio);
+            return TimedAlerts.present(context, turn, settings, null, title, body, source,
                     source == null && personal.alertOptions.timed() ? null : personalChannel, personal.alertOptions);
         }
         PrayerEngine.Prayer prayer = null;
@@ -402,26 +401,28 @@ public final class AlertScheduler {
             AlertOptions options = settings.earlyAlertOptions(prayer);
             boolean silent = quiet || AppSettings.EARLY_NO_SOUND.equals(recording)
                     || !timelyAudio && !recording.isEmpty();
-            Uri source = !silent && timelyAudio && (options.timed() || !recording.isEmpty())
+            Uri source = !silent && timelyAudio && (options.timed() || !recording.isEmpty()
+                    || settings.popupEarly && TimedAlerts.canShowScreen(manager))
                     ? playableChannelSound(manager, selected, channel) : null;
             if (source != null && !recording.isEmpty()) {
                 String path = CueSounds.playbackPath(context, recording);
                 if (!path.isEmpty()) source = Uri.parse(path);
             }
-            return TimedAlerts.present(context, turn, title, body, source,
+            return TimedAlerts.present(context, turn, settings, prayer, title, body, source,
                     source == null && options.timed() ? null : silent ? QUIET_CHANNEL : channel, options);
         }
         if (type == WAKE || type == REMINDER) {
-            return TimedAlerts.present(context, turn, title, body, null,
-                    quiet || !timelyAudio ? QUIET_CHANNEL : channel, AlertOptions.LEGACY);
+            String fallback = quiet || !timelyAudio ? QUIET_CHANNEL : channel;
+            Uri source = reminderPlayback(manager, selected, fallback, settings, AlertOptions.LEGACY, timelyAudio);
+            return TimedAlerts.present(context, turn, settings, null, title, body, source, fallback, AlertOptions.LEGACY);
         }
         if (tone == AppSettings.Tone.OFF) return false;
         String recording = type == ADHAN ? settings.adhanUriFor(prayer) : settings.iqamaSoundFor(prayer);
         if (type == IQAMA && AppSettings.IQAMA_NO_SOUND.equals(recording)) tone = AppSettings.Tone.SILENT;
         if (type == IQAMA || tone == AppSettings.Tone.ADHAN) recording = CueSounds.playbackPath(context, recording);
         boolean audioAllowed = !quiet && timelyAudio && tone != AppSettings.Tone.SILENT;
-        PendingIntent screen = settings.otherNotifications && type == ADHAN && audioAllowed && settings.popupFor(prayer)
-                ? adhanScreenIntent(context, manager, key, title, body) : null;
+        PendingIntent screen = type == ADHAN && prayer != null && audioAllowed && settings.popupFor(prayer)
+                ? adhanScreenIntent(context, manager, key, title, body, prayer, settings.adhanStopMoves) : null;
         if (prayerAudio && audioAllowed &&
                 selected.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT) {
             if (!AdhanService.play(context, key, title, body, recording,
@@ -437,16 +438,25 @@ public final class AlertScheduler {
     }
 
     private static PendingIntent adhanScreenIntent(Context context, NotificationManager manager,
-                                                   String key, String title, String body) {
+                                                   String key, String title, String body,
+                                                   PrayerEngine.Prayer prayer, int moves) {
         NotificationChannel popup = manager.getNotificationChannel(POPUP_CHANNEL);
-        if (popup == null || popup.getImportance() < NotificationManager.IMPORTANCE_HIGH
-                || Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()) return null;
+        if (popup == null || popup.getImportance() == NotificationManager.IMPORTANCE_NONE) return null;
         Intent screen = new Intent(context, AdhanScreen.class)
                 .setData(Uri.parse("awqat-screen://" + context.getPackageName()).buildUpon().appendPath(key).build())
                 .putExtra("title", title).putExtra("body", body)
+                .putExtra("alertKind", "adhan").putExtra("prayer", prayer.ordinal())
+                .putExtra("stopMoves", moves)
                 .putExtra("key", key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         return PendingIntent.getActivity(context, 0, screen,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static boolean canShowScreen(NotificationManager manager, String channel) {
+        if (manager == null) return false;
+        NotificationChannel selected = manager.getNotificationChannel(channel);
+        return selected != null && selected.getImportance() >= NotificationManager.IMPORTANCE_HIGH
+                && (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent());
     }
 
     private static boolean showPresetAlert(Context context, NotificationManager manager, AppSettings settings,
@@ -465,9 +475,18 @@ public final class AlertScheduler {
                 : event.containsKey("presetKind") ? settings.presetDaily.get(kind).alertOptions() : AlertOptions.LEGACY;
         String channel = quiet || wake && !timelyAudio || sound == AppSettings.ReminderSound.SILENT
                 ? QUIET_CHANNEL : ReminderAudio.channel(context, sound, customSound, base, fasting ? main.getName().toString() : title);
-        Uri source = timelyAudio && options.timed() ? playableChannelSound(manager, main, channel) : null;
-        return TimedAlerts.present(context, turn, title, body, source,
+        Uri source = reminderPlayback(manager, main, channel, settings, options, timelyAudio);
+        return TimedAlerts.present(context, turn, settings, null, title, body, source,
                 source == null && options.timed() ? null : channel, options);
+    }
+
+    // Full-screen one-shot alerts play the selected channel sound once via the service.
+    // Always honor both the base channel and the user's sound-specific channel.
+    private static Uri reminderPlayback(NotificationManager manager, NotificationChannel base, String channel,
+                                        AppSettings settings, AlertOptions options, boolean timelyAudio) {
+        if (!timelyAudio || QUIET_CHANNEL.equals(channel)) return null;
+        return options.timed() || settings.popupReminders && TimedAlerts.canShowScreen(manager)
+                ? playableChannelSound(manager, base, channel) : null;
     }
 
     private static Uri playableChannelSound(NotificationManager manager, NotificationChannel base, String selected) {
@@ -500,14 +519,16 @@ public final class AlertScheduler {
     }
 
     private static void notify(Context context, String key, String title, String body, String channel, PendingIntent screen) {
-        if (!PrayerNotifications.extraNoticesEnabled(context)) return;
+        if (screen == null && !PrayerNotifications.extraNoticesEnabled(context)) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return;
         try {
             Notification.Builder notice = PrayerNotifications.builder(context, channel, title, body)
                     .setGroup(PrayerNotifications.eventGroup(key)).setAutoCancel(true);
-            if (screen != null) notice.setCategory(Notification.CATEGORY_ALARM)
-                    .setContentIntent(screen).setFullScreenIntent(screen, true);
+            if (screen != null) {
+                notice.setCategory(Notification.CATEGORY_ALARM).setContentIntent(screen);
+                if (canShowScreen(manager, POPUP_CHANNEL)) notice.setFullScreenIntent(screen, true);
+            }
             manager.notify(key, NOTIFICATION_ID, notice.build());
         } catch (SecurityException ignored) {
             // Notification permission may change while an alarm is being delivered.

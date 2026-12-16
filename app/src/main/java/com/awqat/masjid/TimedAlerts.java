@@ -49,8 +49,8 @@ final class TimedAlerts {
         return used >= 0 && used < Integer.MAX_VALUE && (limit == 0 || used < limit);
     }
 
-    static boolean present(Context context, Turn turn, String title, String body, Uri path,
-                           String fallbackChannel, AlertOptions options) {
+    static boolean present(Context context, Turn turn, AppSettings settings, PrayerEngine.Prayer earlyPrayer,
+                           String title, String body, Uri path, String fallbackChannel, AlertOptions options) {
         if (!PrayerNotifications.allowed(context)) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return false;
@@ -60,36 +60,49 @@ final class TimedAlerts {
             path = null;
         }
         Bundle data = turn.control(options);
+        boolean early = earlyPrayer != null;
+        boolean useScreen = early ? settings.popupEarly : settings.popupReminders;
+        data.putBoolean("useScreen", useScreen);
+        data.putString("alertKind", early ? "early" : "reminder");
+        data.putInt("prayer", early ? earlyPrayer.ordinal() : -1);
+        data.putInt("stopMoves", early ? settings.earlyStopMoves : settings.stopMoves);
         register(context, data.getString("token"));
         if (path != null && AdhanService.playTimedAlert(context, turn.key(), title, body, path, options, data)) return true;
         show(context, title, body, data, AdhanService.isPrayerAudioActive() ? CHANNEL : fallbackChannel);
         return false;
     }
 
+    static boolean canShowScreen(NotificationManager manager) {
+        if (!AlertScheduler.canShowScreen(manager, ALARM_CHANNEL)) return false;
+        var original = manager.getNotificationChannel(CHANNEL);
+        return original != null && original.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
+    }
+
     static Notification build(Context context, String title, String body, Bundle data, boolean audible, String channel) {
         Context localized = L10n.localized(context);
         PendingIntent dismiss = action(context, STOP, data, false);
-        PendingIntent screen = PendingIntent.getActivity(context, 0,
-                new Intent(context, AdhanScreen.class)
-                        .setData(Uri.parse("awqat-alert://" + context.getPackageName()).buildUpon()
-                                .appendPath(data.getString("token")).build())
-                        .putExtra(SERVICE_DATA, data).putExtra("title", title).putExtra("body", body)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        NotificationManager manager = context.getSystemService(NotificationManager.class);
-        var alarm = manager == null ? null : manager.getNotificationChannel(ALARM_CHANNEL);
-        var original = manager == null ? null : manager.getNotificationChannel(CHANNEL);
-        boolean popup = audible && alarm != null && alarm.getImportance() >= NotificationManager.IMPORTANCE_HIGH
-                && original != null && original.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
-                && (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent());
+        boolean useScreen = data.getBoolean("useScreen", true);
+        boolean popup = useScreen && audible && canShowScreen(context.getSystemService(NotificationManager.class));
         Notification.Builder builder = PrayerNotifications.builder(context, popup ? ALARM_CHANNEL : channel, title, body)
-                .setContentIntent(screen)
                 .setCategory(Notification.CATEGORY_REMINDER).setOnlyAlertOnce(true)
                 .setOngoing(audible).setAutoCancel(false)
                 .setDeleteIntent(dismiss)
                 .addAction(new Notification.Action.Builder(null, localized.getString(R.string.timed_alert_dismiss),
                         dismiss).build());
-        if (popup) builder.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(screen, true);
+        if (useScreen) {
+            Intent intent = new Intent(context, AdhanScreen.class)
+                    .setData(Uri.parse("awqat-alert://" + context.getPackageName()).buildUpon()
+                            .appendPath(data.getString("token")).build())
+                    .putExtra(SERVICE_DATA, data).putExtra("title", title).putExtra("body", body)
+                    .putExtra("alertKind", data.getString("alertKind", "reminder"))
+                    .putExtra("prayer", data.getInt("prayer", -1))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            if (data.containsKey("stopMoves")) intent.putExtra("stopMoves", data.getInt("stopMoves"));
+            PendingIntent screen = PendingIntent.getActivity(context, 0, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            builder.setContentIntent(screen);
+            if (popup) builder.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(screen, true);
+        }
         if (audible && Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }

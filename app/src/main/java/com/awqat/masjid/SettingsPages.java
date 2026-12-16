@@ -428,13 +428,14 @@ final class SettingsPages {
         renderNextPrayerStatus(status);
 
         ui.gap(page, 8);
+        renderAlertDisplay(settingsGroup(page, R.string.alert_display_title));
+
+        ui.gap(page, 8);
         LinearLayout alerts = settingsGroup(page, R.string.settings_group_alerts);
         navigation(alerts, tr("الأذان والتنبيه المبكر والإقامة"),
                 activity.getString(R.string.settings_alerts_prayers_summary), this::openPrayerDirectoryFromNotifications);
         navigation(alerts, tr("التذكيرات"), activity.getString(R.string.settings_alerts_reminders_summary),
                 activity::openRemindersFromNotifications);
-        numberSetting(alerts, activity.getString(R.string.stop_moves), settings.stopMoves,
-                1, AlertGesture.MAX, true, value -> settings.stopMoves = value);
         toggle(alerts, tr("تنبيه السحور"), settings.suhoorAlarm, value -> settings.suhoorAlarm = value);
         relativeNumberSetting(alerts, R.string.timing_suhoor_offset, settings.suhoorOffset(),
                 AppSettings.MAX_ALERT_OFFSET, true, R.string.relative_before_fajr,
@@ -451,6 +452,51 @@ final class SettingsPages {
         renderNotificationPermissions(permissions);
     }
 
+    private void renderAlertDisplay(LinearLayout card) {
+        boolean unlocked = !settings.prayersLocked();
+        if (!unlocked) activity.note(card, activity.getString(R.string.prayer_lock_read_only));
+        boolean mixed = settings.hasMixedAdhanBehavior(PrayerOption.POPUP);
+        AlertDisplayControls adhan = alertDisplay(card, R.string.prayer_adhan_time,
+                settings.adhanStopMoves, value -> settings.adhanStopMoves = value,
+                mixed ? null : settings.popupFor(Prayer.FAJR),
+                enabled -> settings.setAdhanBehaviorForAll(PrayerOption.POPUP, enabled));
+        adhan.setAllowed(unlocked);
+
+        Switch other = settingsSwitch(activity.getString(R.string.settings_other_notifications), settings.otherNotifications);
+        addRow(card, other);
+        activity.note(card, activity.getString(R.string.settings_other_notifications_scope));
+        AlertDisplayControls early = alertDisplay(card, R.string.alert_display_early,
+                settings.earlyStopMoves, value -> settings.earlyStopMoves = value,
+                settings.popupEarly, enabled -> settings.popupEarly = enabled);
+        AlertDisplayControls reminders = alertDisplay(card, R.string.reminder_navigation_compact,
+                settings.stopMoves, value -> settings.stopMoves = value,
+                settings.popupReminders, enabled -> settings.popupReminders = enabled);
+        early.setAllowed(unlocked && settings.otherNotifications);
+        reminders.setAllowed(settings.otherNotifications);
+        other.setOnCheckedChangeListener((button, enabled) -> {
+            settings.otherNotifications = enabled;
+            early.setAllowed(unlocked && enabled);
+            reminders.setAllowed(enabled);
+            markDraftChanged();
+            activity.updateSettingsSave();
+        });
+    }
+
+    private AlertDisplayControls alertDisplay(LinearLayout card, int name, int count, IntConsumer saveCount,
+                                              Boolean popup, Consumer<Boolean> saveMode) {
+        LinearLayout group = ui.column();
+        ui.pad(group, 4, 8, 8);
+        String title = activity.getString(name);
+        String key = "alertDisplay:" + activity.getResources().getResourceEntryName(name);
+        NumberControl moves = numberSetting(group, key, title, count, 1, AlertGesture.MAX, true, 0, 0, 0, saveCount);
+        addRow(card, group);
+        return new AlertDisplayControls(activity, group, title, moves, popup, enabled -> {
+            saveMode.accept(enabled);
+            markDraftChanged();
+            activity.updateSettingsSave();
+        });
+    }
+
     private void renderNotificationPermissions(LinearLayout notifications) {
         option(notifications, tr("إشعارات Android"), activity.notificationsAllowed() ? tr("مسموح") : tr("مطلوب لإظهار التنبيهات"),
                 activity::requestNotifications);
@@ -459,7 +505,7 @@ final class SettingsPages {
         option(notifications, tr("التنبيه الدقيق"), exactStatus, Build.VERSION.SDK_INT >= 31 ? this::exactPermission : null);
         NotificationManager manager = activity.getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 34 && manager != null) {
-            option(notifications, tr("السماح بعرض شاشة الأذان"), manager.canUseFullScreenIntent() ? tr("مسموح")
+            option(notifications, activity.getString(R.string.alert_display_permission), manager.canUseFullScreenIntent() ? tr("مسموح")
                     : activity.getString(R.string.settings_fullscreen_permissions_hint),
                 () -> openSettings(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, true));
         }
@@ -472,9 +518,6 @@ final class SettingsPages {
             settings.ongoingPrayer = value;
             styleEnabled(lock, value);
         });
-        toggle(status, activity.getString(R.string.settings_other_notifications), settings.otherNotifications,
-                value -> settings.otherNotifications = value);
-        activity.note(status, activity.getString(R.string.settings_other_notifications_scope));
         lock.setOnCheckedChangeListener((button, value) -> {
             if (!button.isEnabled()) return;
             settings.ongoingOnLockScreen = value;
@@ -2102,7 +2145,7 @@ final class SettingsPages {
                 after, at, before, lead -> save.accept(-lead));
     }
 
-    private void numberSetting(LinearLayout card, String key, String label, int value, int low, int high, boolean enabled,
+    private NumberControl numberSetting(LinearLayout card, String key, String label, int value, int low, int high, boolean enabled,
                                int before, int at, int after, IntConsumer save) {
         String[] restored = restoredPrayerNumberDrafts.remove(key);
         boolean relative = before != 0;
@@ -2122,6 +2165,7 @@ final class SettingsPages {
         if (enabled && restored != null && restored.length >= 4) {
             control.post(() -> control.restoreSelection(parseNumber(restored, 2, -1), parseNumber(restored, 3, -1)));
         }
+        return control;
     }
 
     private void customAngles() {
