@@ -329,7 +329,8 @@ public final class AlertScheduler {
             case IQAMA: return now - at < 75 * MINUTE_MS;
             case WAKE: return now - at < 20 * MINUTE_MS;
             case PRESET:
-                if (event.getBoolean("presetWake")) return now - at < 20 * MINUTE_MS;
+                if (event.getBoolean("presetWake")) return now - at < 20 * MINUTE_MS
+                        && now < event.getLong("presetDeadline", Long.MAX_VALUE);
                 return now < event.getLong("presetDeadline", Long.MAX_VALUE) && now - at < 8 * 60 * MINUTE_MS;
             case REMINDER: return now - at < 8 * 60 * MINUTE_MS;
             default: return false;
@@ -337,7 +338,8 @@ public final class AlertScheduler {
     }
 
     static void deliverSnooze(Context context, TimedAlerts.Turn turn, long at, long now) {
-        if (turn.origin() <= 0 || turn.key().isEmpty() || !PrayerNotifications.extraNoticesEnabled(context)) return;
+        if (turn.origin() <= 0 || turn.key().isEmpty()
+                || !SunriseAlerts.isEvent(turn.key()) && !PrayerNotifications.extraNoticesEnabled(context)) return;
         AppSettings settings = new AppSettings(context);
         LocalDate originDay = Instant.ofEpochMilli(turn.origin()).atZone(settings.zone()).toLocalDate();
         ArrayList<Bundle> original = plan(settings, originDay, true, false, false).timeline.get(turn.origin());
@@ -362,10 +364,13 @@ public final class AlertScheduler {
     private static boolean showAlert(Context context, AppSettings settings, Bundle event, boolean quiet,
                                      boolean timelyAudio, long at, long now, TimedAlerts.Turn snooze) {
         int type = event.getInt("type");
-        if (!settings.otherNotifications && type != ADHAN && type != IQAMA) return false;
+        boolean sunrise = type == PRESET && PresetReminders.Kind.SUNRISE.name().equals(event.getString("presetKind"));
+        if (!settings.otherNotifications && type != ADHAN && type != IQAMA && !sunrise) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return false;
         String key = event.getString("key", "");
+        SunriseAlerts.Rule sunriseRule = sunrise ? SunriseAlerts.current(settings, event, at) : null;
+        if (sunrise && sunriseRule == null) return false;
         AppSettings.Reminder personal = null;
         if (type == REMINDER && key.startsWith("hijri/")) {
             personal = currentReminder(settings, key, at);
@@ -379,6 +384,20 @@ public final class AlertScheduler {
         TimedAlerts.Turn turn = snooze == null ? new TimedAlerts.Turn(key, at, 0) : snooze;
         String title = event.getString("title", "");
         String body = event.getString("body", "");
+        if (sunriseRule != null) {
+            var base = manager.getNotificationChannel(WAKE_CHANNEL);
+            if (base == null || base.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+            int label = sunriseRule.anchor() == PresetReminders.Anchor.SUNRISE
+                    ? sunriseRule.slot().title : R.string.preset_sunrise;
+            title = L10n.localized(context).getString(label);
+            Uri source = null;
+            if (!quiet && timelyAudio && !AppSettings.EARLY_NO_SOUND.equals(sunriseRule.sound())
+                    && playableChannelSound(manager, base, WAKE_CHANNEL) != null) {
+                source = Uri.parse(CueSounds.playbackPath(context, sunriseRule.sound()));
+            }
+            return TimedAlerts.present(context, turn, settings, null, title, body, source, QUIET_CHANNEL,
+                    sunriseRule.alertOptions(), sunriseRule);
+        }
         if (type == PRESET) {
             if (event.containsKey("fastingDate")) {
                 LocalDate fastingDate = LocalDate.ofEpochDay(event.getLong("fastingDate"));
@@ -545,7 +564,8 @@ public final class AlertScheduler {
         if (manager == null) return;
         try {
             for (android.service.notification.StatusBarNotification notification : manager.getActiveNotifications()) {
-                if (notification.getId() == NOTIFICATION_ID && notification.getTag() != null) {
+                if (notification.getId() == NOTIFICATION_ID && notification.getTag() != null
+                        && !SunriseAlerts.isEvent(notification.getTag())) {
                     manager.cancel(notification.getTag(), NOTIFICATION_ID);
                 }
             }
@@ -737,16 +757,29 @@ public final class AlertScheduler {
     private static void addCalendarExtras(TreeMap<Long, ArrayList<Bundle>> timeline, AppSettings settings,
             LocalDate day, Map<PrayerEngine.Prayer, ZonedDateTime> times,
             Map<PrayerEngine.Prayer, ZonedDateTime> previousPrayers) {
-        for (PresetReminders.Kind kind : PresetReminders.Kind.values()) {
+        for (PresetReminders.Kind kind : PresetReminders.dhikrKinds()) {
             PresetReminders.Daily preset = settings.presetDaily.get(kind);
             ZonedDateTime at = preset.time(day, settings, times);
             if (at == null) continue;
-            boolean sunrise = kind == PresetReminders.Kind.SUNRISE;
-            String details = sunrise ? tr("شروق الشمس الساعة ")
-                    + ClockFormat.time(settings, times.get(PrayerEngine.Prayer.SUNRISE)) : ClockFormat.time(settings, at);
-            String key = sunrise ? day + "/sunrise" : day + "/dhikr/" + kind.name();
-            Bundle alert = presetEvent(key, tr(kind.alertName), details, preset.sound(), false, sunrise);
+            String key = day + "/dhikr/" + kind.name();
+            Bundle alert = presetEvent(key, tr(kind.alertName), ClockFormat.time(settings, at), preset.sound(), false, false);
             alert.putString("presetKind", kind.name());
+            add(timeline, epoch(at), alert);
+        }
+        for (var slot : SunriseAlerts.Slot.values()) {
+            var rule = settings.sunrise(slot);
+            ZonedDateTime at = rule.time(day, settings, times);
+            if (at == null) continue;
+            ZonedDateTime sunrise = times.get(PrayerEngine.Prayer.SUNRISE);
+            String details = tr("شروق الشمس الساعة ") + ClockFormat.time(settings, sunrise);
+            Bundle alert = event(PRESET, SunriseAlerts.key(settings, day, slot), tr("تنبيه الشروق"), details);
+            alert.putString("presetKind", PresetReminders.Kind.SUNRISE.name());
+            alert.putString("sunriseSlot", slot.name());
+            alert.putBoolean("presetWake", true);
+            if (AppSettings.EARLY_NO_SOUND.equals(rule.sound())) {
+                alert.putString("presetSound", AppSettings.ReminderSound.SILENT.name());
+            }
+            if (slot == SunriseAlerts.Slot.BEFORE) alert.putLong("presetDeadline", epoch(sunrise));
             add(timeline, epoch(at), alert);
         }
         if (!settings.suhoorAlarm && !PresetReminders.fastingEnabled(settings)) return;

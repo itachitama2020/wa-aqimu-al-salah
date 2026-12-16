@@ -41,29 +41,33 @@ public class PageNavigationTest {
         assertTrue(view.performClick());
     }
 
-    @Test public void nestedPrayerDirectoryAndRemindersReturnToNotificationsAtSamePosition() {
+    @Test public void nestedSettingsAndDistinctTabsReturnToTheirParentAfterRotation() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             var a = controller.get();
+            a.openTab(1);
+            a.openTab(2);
+            a.openTab(2);
             a.openTab(3);
             PageScroll root = layout(a);
             root.scrollTo(0, 87);
             assertEquals(87, root.getScrollY());
-            tap(a, "الإشعارات");
-            layout(a).scrollTo(0, 205);
-            tap(a, "صامت الصلوات اليومية");
+            tap(a, "إعدادات الصلوات");
             tap(a, "الفجر");
+            assertNull(find(layout(a), "بدء الصامت"));
+            assertNull(find(layout(a), "صوت الأذان"));
+            assertNotNull(find(layout(a), a.getString(R.string.alert_snooze_count)));
             controller.recreate();
             a = controller.get();
             a.onBackPressed();
-            assertNotNull(find(layout(a), "إعدادات الصلوات"));
-            a.onBackPressed();
-            assertEquals(205, layout(a).getScrollY());
-            tap(a, a.getString(R.string.settings_alerts_reminders_summary));
-            a.onBackPressed();
-            assertNotNull(find(layout(a), "صامت الصلوات اليومية"));
-            assertEquals(205, layout(a).getScrollY());
+            assertNotNull(find(layout(a), a.getString(R.string.advanced_prayer_alerts)));
             a.onBackPressed();
             assertEquals(87, layout(a).getScrollY());
+            a.onBackPressed();
+            assertNotNull(find(layout(a), "تذكيرات الصيام"));
+            a.onBackPressed();
+            assertNotNull(find(layout(a), "المواقيت"));
+            a.onBackPressed();
+            assertNotNull(find(layout(a), "صلوات اليوم"));
         }
     }
 

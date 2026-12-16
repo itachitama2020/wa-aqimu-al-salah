@@ -34,7 +34,7 @@ final class TimedAlerts {
         Bundle control(AlertOptions options) {
             Bundle data = new Bundle();
             // Keep the event tag for one-shot notifications, but never reuse a control token.
-            data.putString("token", UUID.randomUUID() + (options.timed() ? "" : "/" + key));
+            data.putString("token", UUID.randomUUID() + (options.timed() && !SunriseAlerts.isEvent(key) ? "" : "/" + key));
             data.putString("key", key);
             data.putLong("origin", origin);
             data.putInt("snoozes", snoozes);
@@ -51,6 +51,12 @@ final class TimedAlerts {
 
     static boolean present(Context context, Turn turn, AppSettings settings, PrayerEngine.Prayer earlyPrayer,
                            String title, String body, Uri path, String fallbackChannel, AlertOptions options) {
+        return present(context, turn, settings, earlyPrayer, title, body, path, fallbackChannel, options, null);
+    }
+
+    static boolean present(Context context, Turn turn, AppSettings settings, PrayerEngine.Prayer earlyPrayer,
+                           String title, String body, Uri path, String fallbackChannel, AlertOptions options,
+                           SunriseAlerts.Rule sunrise) {
         if (!PrayerNotifications.allowed(context)) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return false;
@@ -66,6 +72,12 @@ final class TimedAlerts {
         data.putString("alertKind", early ? "early" : "reminder");
         data.putInt("prayer", early ? earlyPrayer.ordinal() : -1);
         data.putInt("stopMoves", early ? settings.earlyStopMoves : settings.stopMoves);
+        if (sunrise != null) {
+            data.putString("alertKind", "sunrise");
+            data.putString("sunriseSlot", sunrise.slot().name());
+            data.putBoolean("useScreen", sunrise.popup());
+            data.putInt("prayer", PrayerEngine.Prayer.SUNRISE.ordinal());
+        }
         register(context, data.getString("token"));
         if (path != null && AdhanService.playTimedAlert(context, turn.key(), title, body, path, options, data)) return true;
         show(context, title, body, data, AdhanService.isPrayerAudioActive() ? CHANNEL : fallbackChannel);
@@ -109,7 +121,7 @@ final class TimedAlerts {
 
     static void showFinished(Context context, String title, String body, Bundle data) {
         if (!isCurrent(context, data) || !PrayerNotifications.allowed(context)
-                || !PrayerNotifications.extraNoticesEnabled(context)) return;
+                || !SunriseAlerts.isEvent(data.getString("key")) && !PrayerNotifications.extraNoticesEnabled(context)) return;
         show(context, title, body, data, CHANNEL);
     }
 
@@ -217,6 +229,8 @@ final class TimedAlerts {
     static void disable(Context context) {
         SharedPreferences store = preferences(context);
         for (String key : store.getAll().keySet()) {
+            String token = key.startsWith(SCHEDULED) ? key.substring(SCHEDULED.length()) : key;
+            if (SunriseAlerts.isEvent(noticeTag(token))) continue;
             if (!key.startsWith(SCHEDULED)) {
                 remove(context, key);
                 continue;
@@ -229,8 +243,8 @@ final class TimedAlerts {
                 if (manager != null) manager.cancel(alarm);
                 alarm.cancel();
             }
+            store.edit().remove(key).apply();
         }
-        store.edit().clear().apply();
     }
 
     private static void register(Context context, String token) {

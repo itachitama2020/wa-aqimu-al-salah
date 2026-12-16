@@ -207,6 +207,47 @@ public class AdhkarNavigationTest {
         }
     }
 
+    @Test public void personalReaderReturnsToItsActualParentAcrossRotation() {
+        var library = new DhikrLibrary(org.robolectric.RuntimeEnvironment.getApplication());
+        var section = library.saveReadingList(null, "ورد اليوم");
+        try (var controller = Robolectric.buildActivity(AdhkarActivity.class).setup()) {
+            var activity = controller.get();
+            var main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper());
+            text(layout(activity), R.string.dhikr_lists_title).performClick();
+            var items = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getListView();
+            items.performItemClick(items.getAdapter().getView(0, null, items), 0, 0);
+            main.idle();
+            var actions = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            text(actions.getWindow().getDecorView(), R.string.dhikr_list_open).performClick();
+            main.idle();
+            assertNotNull(text(layout(activity), R.string.dhikr_manage));
+            controller.recreate();
+            activity = controller.get();
+            description(layout(activity), activity.getString(R.string.dhikr_back)).performClick();
+            main.idle();
+            actions = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(actions.isShowing());
+            assertNotNull(text(actions.getWindow().getDecorView(), R.string.dhikr_list_open));
+            actions.cancel();
+            main.idle();
+            var groups = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(groups.isShowing());
+            assertNotNull(groups.getListView());
+            groups.cancel();
+            main.idle();
+            // Direct shortcuts have no intermediate dialog to restore.
+            find(layout(activity), v -> v instanceof TextView label && section.name().contentEquals(label.getText()))
+                    .performClick();
+            assertNotNull(text(layout(activity), R.string.dhikr_manage));
+            activity.onBackPressed();
+            main.idle();
+            var unexpected = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(unexpected == null || !unexpected.isShowing());
+            assertNotNull(text(layout(activity), R.string.dhikr_lists_title));
+            assertFalse(activity.isFinishing());
+        }
+    }
+
     @Test public void pickByTopicAndReturnToPersonalSection() {
         var app = org.robolectric.RuntimeEnvironment.getApplication();
         var library = new DhikrLibrary(app);

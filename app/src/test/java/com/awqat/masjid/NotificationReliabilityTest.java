@@ -414,8 +414,8 @@ public final class NotificationReliabilityTest {
             content = controller.get().findViewById(android.R.id.content);
             String lockScreen = controller.get().getString(R.string.settings_status_on_lock_screen);
             assertNotNull(label(content, lockScreen));
-            assertNotNull(label(content, "الأذان والتنبيه المبكر والإقامة"));
-            assertNotNull(label(content, controller.get().getString(R.string.settings_alerts_reminders_summary)));
+            assertNull(label(content, "الأذان والتنبيه المبكر والإقامة"));
+            assertNull(label(content, "صامت الصلوات اليومية"));
             assertNotNull(label(content, "الصامت التلقائي"));
             assertNotNull(label(content, "التنبيه الدقيق"));
             assertNull(label(content, "إذن تغيير وضع الرنين"));
@@ -434,23 +434,11 @@ public final class NotificationReliabilityTest {
             View content = activity.findViewById(android.R.id.content);
             String lockScreen = activity.getString(R.string.settings_status_on_lock_screen);
             assertNull(label(content, "إذن تغيير وضع الرنين"));
-            assertNotNull(label(content, "صامت الصلوات اليومية"));
-            assertNotNull(label(content, lockScreen));
-
-            tapRow(content, "صامت الصلوات اليومية");
-            content = activity.findViewById(android.R.id.content);
-            assertNull(label(content, "كل الصلوات"));
-            tapRow(content, "الفجر");
-            content = activity.findViewById(android.R.id.content);
-            assertNotNull(label(content, "بدء الصامت"));
-            assertNotNull(label(content, "مدة الصامت"));
+            assertNotNull(label(content, activity.getString(R.string.settings_quiet_sound_start)));
+            assertNotNull(label(content, activity.getString(R.string.alert_quiet_return_normal)));
             assertNull(label(content, "صامت الصلوات اليومية"));
-
-            tapRow(content, activity.getString(R.string.prayer_back_directory));
-            content = activity.findViewById(android.R.id.content);
-            tapRow(content, activity.getString(R.string.prayer_back_to_notifications));
-            content = activity.findViewById(android.R.id.content);
-            assertNotNull(label(content, "صامت الصلوات اليومية"));
+            assertNull(label(content, "بدء الصامت"));
+            assertNull(label(content, "مدة الصامت"));
             assertNull(label(content, "إذن تغيير وضع الرنين"));
             assertNotNull(label(content, lockScreen));
         }

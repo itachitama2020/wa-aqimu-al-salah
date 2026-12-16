@@ -219,6 +219,8 @@ final class BackupData {
                 || key.matches("prayers_\\d{4}-\\d{2}-\\d{2}"));
         if (store.equals(READER)) return DhikrLibrary.validPreference(key, value);
         if (PresetReminders.isKey(key)) return PresetReminders.validStored(key, value);
+        var sunrise = SunriseAlerts.forKey(key);
+        if (sunrise != null) return SunriseAlerts.decode(sunrise, value) != null;
         if (key.equals(AppSettings.NUMBER_STYLE_KEY)) {
             return value instanceof String && AppSettings.NumberStyle.fromStored((String) value).name().equals(value);
         }
@@ -296,6 +298,10 @@ final class BackupData {
         clearDevicePickerSounds(settings);
         for (var entry : settings.entrySet()) {
             String key = entry.getKey();
+            if (SunriseAlerts.forKey(key) != null) {
+                entry.setValue(SunriseAlerts.remapAudio((String) entry.getValue(), names));
+                continue;
+            }
             if (key.equals("adhanUri") || QuietCueType.isSelection(key) || key.startsWith("profile_")
                     && (key.endsWith("_recording") || key.endsWith("_iqamaSound") || key.endsWith("_earlySound"))) {
                 String path = (String) entry.getValue();

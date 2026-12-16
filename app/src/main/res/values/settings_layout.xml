@@ -7,7 +7,7 @@
     <string name="settings_prayer_widget_number">أداة صلوات اليوم %1$s</string>
     <string name="settings_group_prayer_calendar">الصلاة والتقويم</string>
     <string name="settings_group_preferences_data">التطبيق وبياناتك</string>
-    <string name="settings_entry_prayers">الأذان والإقامة والصامت لكل صلاة</string>
+    <string name="settings_entry_prayers">مدة التنبيه والغفوة وإيقاف الأذان بقلب الهاتف</string>
     <string name="settings_entry_notifications">إشعار الصلاة القادمة وأذونات الهاتف</string>
     <string name="settings_entry_location">المدينة وطريقة حساب المواقيت</string>
     <string name="settings_entry_calendar">اختيار التقويم وضبط التاريخ</string>
@@ -32,10 +32,7 @@
     <string name="settings_status_on_lock_screen">العرض على شاشة القفل</string>
     <string name="settings_status_channel">إعدادات العرض في الهاتف</string>
     <string name="settings_status_channel_detail">أيقونة الإشعار ومحتوى شاشة القفل</string>
-    <string name="settings_alerts_prayers_summary">اضبط كل صلاة على حدة</string>
-    <string name="settings_alerts_reminders_summary">الصيام والأذكار وتذكيراتك</string>
     <string name="settings_quiet_summary">الصلوات اليومية والجمعة والتراويح</string>
-    <string name="settings_quiet_prayers_summary">الفجر إلى العشاء</string>
     <string name="settings_permissions_allowed">إشعارات الهاتف مسموحة</string>
     <string name="settings_permissions_required">إشعارات الهاتف متوقفة</string>
     <string name="settings_exact_permissions_hint">اسمح به ليصل التنبيه في موعده</string>

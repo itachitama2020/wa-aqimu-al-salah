@@ -107,9 +107,9 @@ final class ReminderPages {
                     () -> PresetReminderPages.showFasting(activity, ui::showDialog)));
         }
         if (settings.reminderVisibility.isHidden(ReminderVisibility.Preset.DAILY) == showingHidden) {
-            cards.add(preset(ReminderVisibility.Preset.DAILY, R.string.reminder_dhikr_sunrise,
-                    PresetReminders.dhikrAndSunriseEnabled(settings),
-                    () -> PresetReminderPages.showDhikrAndSunrise(activity, ui::showDialog)));
+            cards.add(preset(ReminderVisibility.Preset.DAILY, R.string.preset_dhikr_title,
+                    PresetReminders.dhikrEnabled(settings),
+                    () -> PresetReminderPages.showDhikr(activity, ui::showDialog)));
         }
         return cards;
     }
@@ -254,20 +254,23 @@ final class ReminderPages {
             if (enabled && fasting.days() == 0) fasting = fasting.withDays(PresetReminders.Fast.WHITE_DAYS.bit());
             settings.presetFasting = fasting.withEnabled(enabled);
         } else {
+            EnumSet<PresetReminders.Kind> dhikr = PresetReminders.dhikrKinds();
             Set<PresetReminders.Kind> rules;
             if (enabled) {
                 rules = settings.reminderVisibility.rememberedDailyRules();
-                if (rules.isEmpty()) rules = EnumSet.allOf(PresetReminders.Kind.class);
+                // Older paused groups could include sunrise as their only reminder.
+                rules.retainAll(dhikr);
+                if (rules.isEmpty()) rules = dhikr;
                 settings.reminderVisibility.rememberDailyRules(EnumSet.noneOf(PresetReminders.Kind.class));
             } else {
                 EnumSet<PresetReminders.Kind> paused = EnumSet.noneOf(PresetReminders.Kind.class);
-                settings.presetDaily.forEach((kind, reminder) -> {
-                    if (reminder.enabled()) paused.add(kind);
-                });
+                for (PresetReminders.Kind kind : dhikr) {
+                    if (settings.presetDaily.get(kind).enabled()) paused.add(kind);
+                }
                 settings.reminderVisibility.rememberDailyRules(paused);
                 rules = paused;
             }
-            for (PresetReminders.Kind kind : PresetReminders.Kind.values()) {
+            for (PresetReminders.Kind kind : dhikr) {
                 settings.presetDaily.put(kind, settings.presetDaily.get(kind).withEnabled(enabled && rules.contains(kind)));
             }
         }

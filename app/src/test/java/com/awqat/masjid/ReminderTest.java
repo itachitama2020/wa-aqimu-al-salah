@@ -110,6 +110,47 @@ public class ReminderTest {
             .anyMatch(event -> "Gregorian test alert".equals(event.getString("title"))));
     }
 
+    @Test public void dhikrCardSwitchAndEditorLeaveSunriseIndependentAfterUpgrade() {
+        RuntimeEnvironment.getApplication().getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE)
+                .edit().putBoolean(AppSettings.OTHER_NOTIFICATIONS_KEY, true)
+                .putBoolean("sunriseAlarm", true).putInt("sunriseMinutes", 17).apply();
+        AppSettings initial = settings();
+        initial.reminderVisibility.rememberDailyRules(java.util.EnumSet.of(PresetReminders.Kind.SUNRISE));
+        initial.saveReminderVisibility();
+        var sunrise = initial.sunrise(SunriseAlerts.Slot.BEFORE);
+        assertTrue(sunrise.enabled());
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(2);
+            View page = activity.findViewById(android.R.id.content);
+            String title = activity.getString(R.string.preset_dhikr_title);
+            String toggle = activity.getString(R.string.reminder_enabled_for, title);
+            Switch group = (Switch) findDescription(page, toggle);
+            assertFalse(group.isChecked());
+            group.performClick();
+            assertEquals(2, PresetReminders.dailyRuleCount(settings()));
+            findDescription(page, title).performClick();
+            assertNull(findLabel(page, activity.getString(R.string.preset_sunrise)));
+            assertNotNull(findLabel(page, activity.getString(R.string.preset_dhikr_morning)));
+            findLabel(page, activity.getString(R.string.preset_dhikr_evening)).performClick();
+            controller.recreate();
+            activity = controller.get();
+            page = activity.findViewById(android.R.id.content);
+            visibleLabel(page, activity.getString(R.string.settings_save)).performClick();
+            findDescription(page, toggle).performClick();
+            AppSettings paused = settings();
+            assertFalse(PresetReminders.dhikrEnabled(paused));
+            assertEquals(java.util.Set.of(PresetReminders.Kind.MORNING),
+                    paused.reminderVisibility.rememberedDailyRules());
+            assertEquals(sunrise, paused.sunrise(SunriseAlerts.Slot.BEFORE));
+            findDescription(page, toggle).performClick();
+            AppSettings resumed = settings();
+            assertTrue(resumed.presetDaily.get(PresetReminders.Kind.MORNING).enabled());
+            assertFalse(resumed.presetDaily.get(PresetReminders.Kind.EVENING).enabled());
+            assertEquals(sunrise, resumed.sunrise(SunriseAlerts.Slot.BEFORE));
+        }
+    }
+
     @Test public void personalAndBuiltInCardsMoveToHiddenRemindersAndCanReturn() {
         AppSettings settings = settings();
         LocalDate tomorrow = LocalDate.now(settings.zone()).plusDays(1);

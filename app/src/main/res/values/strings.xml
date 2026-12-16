@@ -190,7 +190,6 @@
     <string name="preset_fast_thursday">الخميس</string>
     <string name="preset_fasting_days">أيام الصيام</string>
     <string name="preset_fasting_time">الساعة في اليوم السابق</string>
-    <string name="preset_dhikr_title">@string/reminder_dhikr_sunrise</string>
     <string name="preset_dhikr_morning">أذكار الصباح</string>
     <string name="preset_dhikr_evening">أذكار المساء</string>
     <string name="preset_sunrise">تنبيه الشروق</string>

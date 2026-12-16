@@ -96,7 +96,8 @@ public final class AdhanScreen extends LocalizedActivity {
         PrayerEngine.Prayer[] prayers = PrayerEngine.Prayer.values();
         if (index < 0 || index >= prayers.length) return R.drawable.alert_isha;
         return switch (prayers[index]) {
-            case FAJR, SUNRISE -> R.drawable.alert_fajr;
+            case FAJR -> R.drawable.alert_fajr;
+            case SUNRISE -> R.drawable.sunrise_at;
             case DHUHR -> R.drawable.alert_dhuhr;
             case ASR -> R.drawable.alert_asr;
             case MAGHRIB -> R.drawable.alert_maghrib;
@@ -104,12 +105,21 @@ public final class AdhanScreen extends LocalizedActivity {
         };
     }
 
+    static int scene(int prayer, Bundle data) {
+        if (prayer == PrayerEngine.Prayer.SUNRISE.ordinal() && data != null) {
+            String slot = data.getString("sunriseSlot");
+            if (SunriseAlerts.Slot.BEFORE.name().equals(slot)) return R.drawable.sunrise_before;
+            if (SunriseAlerts.Slot.AFTER.name().equals(slot)) return R.drawable.sunrise_after;
+        }
+        return scene(prayer);
+    }
+
     private FrameLayout backdrop(int prayer, boolean wide) {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xff081327);
         ImageView picture = new ImageView(this);
         picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        picture.setImageResource(scene(prayer));
+        picture.setImageResource(scene(prayer, getIntent().getBundleExtra(TimedAlerts.SERVICE_DATA)));
         picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(picture);
         ShapeDrawable shade = new ShapeDrawable(new RectShape());

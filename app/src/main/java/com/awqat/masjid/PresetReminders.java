@@ -12,6 +12,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
 
 final class PresetReminders {
@@ -172,14 +173,23 @@ final class PresetReminders {
     private PresetReminders() {}
 
     static boolean fastingEnabled(AppSettings settings) { return fastingRuleCount(settings) > 0; }
-    static boolean dhikrAndSunriseEnabled(AppSettings settings) { return dailyRuleCount(settings) > 0; }
+    static EnumSet<Kind> dhikrKinds() { return EnumSet.of(Kind.MORNING, Kind.EVENING); }
+    static boolean dhikrEnabled(AppSettings settings) { return dailyRuleCount(settings) > 0; }
+    static boolean dhikrAndSunriseEnabled(AppSettings settings) {
+        for (var slot : SunriseAlerts.Slot.values()) {
+            var alert = settings.sunrise(slot);
+            if (alert.enabled() && alert.days() != 0) return true;
+        }
+        return dhikrEnabled(settings);
+    }
     static int fastingRuleCount(AppSettings settings) {
         return settings.presetFasting.enabled ? Integer.bitCount(settings.presetFasting.days) : 0;
     }
 
     static int dailyRuleCount(AppSettings settings) {
         int enabled = 0;
-        for (Daily preset : settings.presetDaily.values()) {
+        for (Kind kind : dhikrKinds()) {
+            Daily preset = settings.presetDaily.get(kind);
             if (preset.enabled && preset.days != 0) enabled++;
         }
         return enabled;

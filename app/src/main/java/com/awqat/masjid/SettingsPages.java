@@ -79,7 +79,6 @@ final class SettingsPages {
     private boolean draftDirty;
     private final ArrayList<String> draftVoiceGrants = new ArrayList<>();
     private Prayer prayerPage;
-    private boolean prayerDirectoryFromNotifications;
     private final Map<String, NumberControl> prayerNumberControls = new HashMap<>();
     private final Map<String, String[]> restoredPrayerNumberDrafts = new HashMap<>();
     private Integer directPrayerOffset;
@@ -101,7 +100,6 @@ final class SettingsPages {
     }
 
     void saveState(Bundle state) {
-        state.putBoolean("prayerDirectoryFromNotifications", prayerDirectoryFromNotifications);
         if (directPrayerOffset != null) state.putInt("directPrayerOffset", directPrayerOffset);
         if (!draftVoiceGrants.isEmpty()) state.putStringArrayList("draftVoiceGrants", new ArrayList<>(draftVoiceGrants));
         Bundle prayerNumbers = new Bundle();
@@ -138,7 +136,6 @@ final class SettingsPages {
     }
 
     void restoreState(Bundle state) {
-        prayerDirectoryFromNotifications = state.getBoolean("prayerDirectoryFromNotifications");
         if (state.containsKey("directPrayerOffset")) directPrayerOffset = state.getInt("directPrayerOffset");
         Bundle prayerNumbers = state.getBundle("settingsPrayerNumberDrafts");
         if (prayerNumbers != null) for (String key : prayerNumbers.keySet()) {
@@ -434,10 +431,6 @@ final class SettingsPages {
 
         ui.gap(page, 8);
         LinearLayout alerts = settingsGroup(page, R.string.settings_group_alerts);
-        navigation(alerts, tr("الأذان والتنبيه المبكر والإقامة"),
-                activity.getString(R.string.settings_alerts_prayers_summary), this::openPrayerDirectoryFromNotifications);
-        navigation(alerts, tr("التذكيرات"), activity.getString(R.string.settings_alerts_reminders_summary),
-                activity::openRemindersFromNotifications);
         toggle(alerts, tr("تنبيه السحور"), settings.suhoorAlarm, value -> settings.suhoorAlarm = value);
         relativeNumberSetting(alerts, R.string.timing_suhoor_offset, settings.suhoorOffset(),
                 AppSettings.MAX_ALERT_OFFSET, true, R.string.relative_before_fajr,
@@ -560,8 +553,6 @@ final class SettingsPages {
         boolean locked = settings.prayersLocked();
         if (locked) activity.note(quiet, activity.getString(R.string.prayer_lock_read_only));
         for (QuietCueType type : QuietCueType.values()) quietSoundOption(quiet, type);
-        navigation(quiet, tr("صامت الصلوات اليومية"), activity.getString(R.string.settings_quiet_prayers_summary),
-            this::openPrayerDirectoryFromNotifications);
     }
 
     private void quietSoundOption(LinearLayout parent, QuietCueType type) {
@@ -622,21 +613,10 @@ final class SettingsPages {
     private void openSection(Section next, Runnable afterOpen) {
         resolveDraft(() -> {
             section = next;
-            prayerDirectoryFromNotifications = false;
             prayerPage = null;
             beginDraft();
             activity.render(true);
             afterOpen.run();
-        });
-    }
-
-    private void openPrayerDirectoryFromNotifications() {
-        resolveDraft(() -> {
-            section = Section.PRAYERS;
-            prayerPage = null;
-            prayerDirectoryFromNotifications = true;
-            beginDraft();
-            activity.render(true);
         });
     }
 
@@ -651,7 +631,7 @@ final class SettingsPages {
     }
 
     String pageKey() {
-        if (prayerPage != null) return null;
+        if (prayerPage != null) return "settings.prayer." + prayerPage.name();
         return section == null ? "settings" : "settings." + section.name();
     }
 
@@ -703,7 +683,6 @@ final class SettingsPages {
             refreshAlertPermissions.clear();
             if (section == Section.BACKUP) activity.backupPage.cancelPendingRestore();
             section = null;
-            prayerDirectoryFromNotifications = false;
             prayerPage = null;
             leave.run();
         });
@@ -787,10 +766,6 @@ final class SettingsPages {
             if (prayerPage != null) {
                 prayerPage = null;
                 beginDraft();
-            } else if (section == Section.PRAYERS && prayerDirectoryFromNotifications) {
-                section = Section.NOTIFICATIONS;
-                prayerDirectoryFromNotifications = false;
-                beginDraft();
             } else {
                 if (section == Section.BACKUP) activity.backupPage.cancelPendingRestore();
                 section = null;
@@ -801,26 +776,20 @@ final class SettingsPages {
     }
 
     private void renderPrayerDirectory(LinearLayout page) {
-        String back = prayerDirectoryFromNotifications ? activity.getString(R.string.prayer_back_to_notifications)
-                : tr("رجوع إلى الإعدادات");
+        String back = tr("رجوع إلى الإعدادات");
         prayerPageHeading(page, tr("إعدادات الصلوات"), back, this::goBack, null);
         boolean locked = settings.prayersLocked();
         if (locked) activity.note(page, activity.getString(R.string.prayer_lock_read_only));
+        quietHeading(page, activity.getString(R.string.advanced_prayer_alerts));
         LinearLayout individual = ui.card(page);
         java.util.Map<Prayer, ZonedDateTime> times = settings.prayerTimes(activity.today());
         for (Prayer prayer : Prayer.values()) {
-            String status = "";
-            if (!prayer.isFridayPrayer(activity.today()) && settings.hasQuickQuietOverride(prayer)) {
-                status = activity.getString(settings.quietFor(prayer)
-                        ? R.string.prayer_quiet_shortcut_on : R.string.prayer_quiet_shortcut_off);
-            }
-            prayerDirectoryRow(individual, prayer, activity.time(times.get(prayer)), status);
+            prayerDirectoryRow(individual, prayer, activity.time(times.get(prayer)), "");
         }
         TextView shared = ui.text(activity.getString(R.string.prayer_shared_adhan_options), 17, INK, true);
         ui.pad(shared, 3, 14, 7);
         page.addView(shared);
         LinearLayout behavior = ui.card(page);
-        sharedAdhanOption(behavior, PrayerOption.POPUP, tr("شاشة الأذان عند قفل الهاتف"));
         sharedAdhanOption(behavior, PrayerOption.FLIP, activity.getString(R.string.prayer_flip_closes_adhan));
     }
 
@@ -923,6 +892,28 @@ final class SettingsPages {
             refreshOptions.forEach(Runnable::run);
             activity.updateSettingsSave();
         };
+        if (!inlineTiming) {
+            prayerPageHeading(page, tr(prayer.label(date)), backLabel, back, null);
+            if (!edit) activity.note(page, activity.getString(R.string.prayer_lock_read_only));
+            if (prayer == Prayer.SUNRISE) {
+                if (java.util.Arrays.stream(SunriseAlerts.Slot.values()).anyMatch(slot -> !settings.sunrise(slot).enabled())) {
+                    activity.note(page, activity.getString(R.string.sunrise_enable_today));
+                }
+                for (var slot : SunriseAlerts.Slot.values()) {
+                    SunriseAlertControls.renderAdvanced(activity, page, slot, changed);
+                }
+            } else {
+                boolean enabled = settings.prayerAlertsEnabledFor(prayer) && settings.earlyEnabledFor(prayer);
+                quietHeading(page, activity.getString(R.string.alert_before_prayer));
+                if (!enabled) activity.note(page, activity.getString(R.string.early_enable_today));
+                new AlertOptionControls(activity, ui.card(page), settings.earlyAlertOptions(prayer),
+                        edit && enabled, options -> {
+                            settings.profile(prayer).earlyAlertOptions = options;
+                            changed.run();
+                        });
+            }
+            return;
+        }
         Switch master = prayer == Prayer.SUNRISE ? null : rowSwitch(tr("تنبيهات هذه الصلاة"),
                 settings.prayerAlertsEnabledFor(prayer), edit,
                 value -> changePrayerOption(prayer, PrayerOption.ALERTS_ENABLED, value ? 1 : 0, changed));
@@ -954,7 +945,14 @@ final class SettingsPages {
         adjustmentRow(timing, prayer, inlineTiming, inlineSave, time, showTime);
         ui.pad(scheduleSummary, 13, 8, 11);
         addRow(timing, scheduleSummary);
-        if (prayer == Prayer.SUNRISE) return;
+        if (prayer == Prayer.SUNRISE) {
+            for (var slot : SunriseAlerts.Slot.values()) {
+                SunriseAlertControls alert = new SunriseAlertControls(activity, this, page, slot, date,
+                        inlineTiming, changed, prayerTime);
+                cueTimes.add(alert::showTime);
+            }
+            return;
+        }
 
         BooleanSupplier alerts = () -> edit && settings.prayerAlertsEnabledFor(prayer);
         ui.gap(page, 10);
@@ -966,17 +964,6 @@ final class SettingsPages {
         LinearLayout reminders = ui.card(page);
         renderPrayerCue(reminders, prayer, true, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
         renderPrayerCue(reminders, prayer, false, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
-        if (!inlineTiming) {
-            ui.gap(page, 8);
-            quietHeading(page, activity.getString(R.string.alert_before_prayer));
-            AlertOptionControls playback = new AlertOptionControls(activity, ui.card(page),
-                    settings.earlyAlertOptions(prayer), alerts.getAsBoolean() && settings.earlyEnabledFor(prayer),
-                    options -> {
-                        settings.profile(prayer).earlyAlertOptions = options;
-                        changed.run();
-                    });
-            refreshOptions.add(() -> playback.setAllowed(alerts.getAsBoolean() && settings.earlyEnabledFor(prayer)));
-        }
         if (prayer == Prayer.DHUHR) {
             ui.gap(page, 8);
             quietHeading(page, activity.getString(R.string.prayer_friday_heading));
@@ -1358,7 +1345,7 @@ final class SettingsPages {
         return button;
     }
 
-    private Switch rowSwitch(String title, boolean state, boolean edit, Consumer<Boolean> onChange) {
+    Switch rowSwitch(String title, boolean state, boolean edit, Consumer<Boolean> onChange) {
         Switch toggle = settingsSwitch("", state);
         toggle.setContentDescription(title);
         toggle.setPadding(0, 0, 0, 0);
@@ -1520,7 +1507,7 @@ final class SettingsPages {
         addRow(card, control);
     }
 
-    private NumberControl prayerValue(Prayer prayer, String field, String title, int value, int low, int high,
+    NumberControl prayerValue(Prayer prayer, String field, String title, int value, int low, int high,
                                       boolean signed, boolean edit, boolean inlineTiming, IntConsumer save) {
         String key = prayer.name() + ":" + field;
         String[] restored = restoredPrayerNumberDrafts.remove(key);
@@ -2062,7 +2049,7 @@ final class SettingsPages {
         return recordingLabel(settings.adhanUriFor(prayer));
     }
 
-    private String recordingLabel(String path) {
+    String recordingLabel(String path) {
         if (path.isEmpty()) return activity.getString(R.string.prayer_sound_bundled);
         CueSounds.Sound bundled = CueSounds.BUILT_IN.get(path);
         return bundled == null ? tr(settings.voices.getOrDefault(path, "صوت مخصص"))
@@ -2320,7 +2307,7 @@ final class SettingsPages {
         activity.toast(message);
     }
 
-    private void show(AlertDialog dialog) {
+    void show(AlertDialog dialog) {
         openDialogs.add(dialog);
         dialog.setOnDismissListener(ignored -> {
             openDialogs.remove(dialog);

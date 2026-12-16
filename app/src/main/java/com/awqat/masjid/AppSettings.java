@@ -290,6 +290,7 @@ public final class AppSettings {
     public int fastingMinute;
     PresetReminders.Fasting presetFasting;
     Map<PresetReminders.Kind, PresetReminders.Daily> presetDaily;
+    private EnumMap<SunriseAlerts.Slot, SunriseAlerts.Rule> sunriseRules;
     ThemeMode themeMode;
     public boolean english;
     public boolean use24Hour;
@@ -459,6 +460,7 @@ public final class AppSettings {
         fastingHour = values.getInt("fastingHour", 20);
         fastingMinute = values.getInt("fastingMinute", 0);
         PresetReminders.load(this, values);
+        sunriseRules = SunriseAlerts.load(this, values);
         themeMode = ThemeMode.fromStored(values.getString(THEME_MODE_KEY, null), values.get("darkTheme"));
         english = values.getBoolean("english", false);
         use24Hour = values.getBoolean("use24Hour", false);
@@ -562,6 +564,7 @@ public final class AppSettings {
         values.putInt("fastingHour", fastingHour);
         values.putInt("fastingMinute", fastingMinute);
         PresetReminders.snapshot(this, values);
+        SunriseAlerts.snapshot(this, values);
         values.putString(THEME_MODE_KEY, themeMode.name());
         values.putBoolean("english", english);
         values.putBoolean("use24Hour", use24Hour);
@@ -648,6 +651,12 @@ public final class AppSettings {
         if (changes.isEmpty()) return;
         SharedPreferences.Editor edit = preferences.edit();
         migrateLegacyProfiles(edit);
+        // Freeze inherited choices before the former master switches can change them.
+        if (changes.containsKey(OTHER_NOTIFICATIONS_KEY) || changes.containsKey("popupReminders")) {
+            for (var slot : SunriseAlerts.Slot.values()) {
+                if (!preferences.contains(slot.key)) changes.putString(slot.key, sunrise(slot).encode());
+            }
+        }
         for (String key : changes.keySet()) writeValue(edit, key, bundleValue(changes, key));
         edit.apply();
     }
@@ -898,6 +907,20 @@ public final class AppSettings {
 
     static final String IQAMA_NO_SOUND = "silent";
     static final String EARLY_NO_SOUND = IQAMA_NO_SOUND;
+
+    SunriseAlerts.Rule sunrise(SunriseAlerts.Slot slot) {
+        var rule = sunriseRules.get(slot);
+        return usableSunriseSound(rule.sound()) ? rule : rule.withSound(CueSounds.EARLY_DEFAULT);
+    }
+
+    private boolean usableSunriseSound(String sound) {
+        return sound != null && !sound.isEmpty() && CueSounds.offered(sound)
+                && (availableEarlySound(sound) || ReminderAudio.validCustomSound(sound));
+    }
+
+    void setSunrise(SunriseAlerts.Slot slot, SunriseAlerts.Rule rule) {
+        if (!prayersLocked && rule.slot() == slot && usableSunriseSound(rule.sound())) sunriseRules.put(slot, rule);
+    }
 
     String quietCue(QuietCueType type) {
         String sound = quietCues.get(type);

@@ -64,7 +64,7 @@ public final class MainActivity extends LocalizedActivity {
     private PageScroll scroll;
     private final Bundle pagePositions = new Bundle();
     private String renderedPage;
-    private boolean remindersFromNotifications;
+    private final java.util.ArrayList<Integer> parentTabs = new java.util.ArrayList<>();
     private int tab;
     private PrayerEngine.Prayer schedulePrayer;
     private LocalDate schedulePrayerDate;
@@ -116,7 +116,8 @@ public final class MainActivity extends LocalizedActivity {
                 schedulePrayerDate = LocalDate.ofEpochDay(state.getLong("schedulePrayerDate"));
             }
             if (state.getBundle("pagePositions") != null) pagePositions.putAll(state.getBundle("pagePositions"));
-            remindersFromNotifications = state.getBoolean("remindersFromNotifications");
+            java.util.ArrayList<Integer> savedParents = state.getIntegerArrayList("parentTabs");
+            if (savedParents != null) parentTabs.addAll(savedParents);
             schedules.restoreState(state);
             preferences.restoreState(state);
             backupPage.restoreState(state);
@@ -138,7 +139,7 @@ public final class MainActivity extends LocalizedActivity {
         state.putInt("tab", tab);
         state.putInt("scroll", scroll == null ? 0 : scroll.position());
         state.putBundle("pagePositions", new Bundle(pagePositions));
-        state.putBoolean("remindersFromNotifications", remindersFromNotifications);
+        state.putIntegerArrayList("parentTabs", new java.util.ArrayList<>(parentTabs));
         if (schedulePrayer != null) {
             state.putString("schedulePrayer", schedulePrayer.name());
             if (schedulePrayerDate != null) state.putLong("schedulePrayerDate", schedulePrayerDate.toEpochDay());
@@ -245,11 +246,7 @@ public final class MainActivity extends LocalizedActivity {
         }
         if (tab == 3 && preferences.goBack()) return;
         if (tab == 1 && schedules.backToCalendarParent()) return;
-        if (tab == 2 && remindersFromNotifications) {
-            openTab(3, () -> preferences.openNotificationSettings(() -> {}));
-            return;
-        }
-        openTab(0);
+        openTab(parentTabs.isEmpty() ? 0 : parentTabs.get(parentTabs.size() - 1));
     }
 
     private void updateBackNavigation() {
@@ -375,10 +372,6 @@ public final class MainActivity extends LocalizedActivity {
         openTab(target);
     }
 
-    void openRemindersFromNotifications() {
-        openTab(2, () -> remindersFromNotifications = true);
-    }
-
     void openTab(int target) {
         openTab(target, () -> {});
     }
@@ -400,7 +393,13 @@ public final class MainActivity extends LocalizedActivity {
         }
         if (target != tab) preferences.cancelLocation();
         if (target != 3) backupPage.cancelPendingRestore();
-        if (target != 2) remindersFromNotifications = false;
+        // Keep only distinct parent tabs. Reselecting a tab or editing a value is never a back step.
+        if (target != tab) {
+            int parent = parentTabs.indexOf(target);
+            if (target == 0) parentTabs.clear();
+            else if (parent >= 0) parentTabs.subList(parent, parentTabs.size()).clear();
+            else parentTabs.add(tab);
+        }
         if (target != 1) schedules.clearCalendarParent();
         tab = target;
         render(true);
@@ -428,7 +427,8 @@ public final class MainActivity extends LocalizedActivity {
 
     // One position per parent page. Edits and sibling switches never push a history entry.
     private String pageKey() {
-        if (schedulePrayer != null || schedules.hasEditor() || PresetReminderPages.hasForm(this)) return null;
+        if (schedulePrayer != null) return "today." + schedulePrayer.name();
+        if (schedules.hasEditor() || PresetReminderPages.hasForm(this)) return null;
         return switch (tab) {
             case 1 -> schedules.calendarKey();
             case 2 -> schedules.reminderKey();
@@ -851,7 +851,7 @@ public final class MainActivity extends LocalizedActivity {
                 timeSize.setMarginEnd(ui.dp(6));
                 row.addView(timeLabel, timeSize);
             }
-            boolean opensSettings = todayView && prayer != PrayerEngine.Prayer.SUNRISE;
+            boolean opensSettings = todayView;
             if (opensSettings) {
                 ui.action(row, prayer == highlight ? SOFT : Color.TRANSPARENT, 8,
                         () -> openSchedulePrayer(prayer, calendarDate));

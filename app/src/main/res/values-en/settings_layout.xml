@@ -7,7 +7,7 @@
     <string name="settings_prayer_widget_number">Today’s prayers widget %1$s</string>
     <string name="settings_group_prayer_calendar">Prayer and calendar</string>
     <string name="settings_group_preferences_data">App and data</string>
-    <string name="settings_entry_prayers">Adhan, iqama and quiet mode</string>
+    <string name="settings_entry_prayers">Duration, snooze and flip to silence</string>
     <string name="settings_entry_notifications">Next-prayer notification and permissions</string>
     <string name="settings_entry_location">City and prayer time calculation</string>
     <string name="settings_entry_calendar">Choose a calendar or adjust the date</string>
@@ -32,10 +32,7 @@
     <string name="settings_status_on_lock_screen">Show on lock screen</string>
     <string name="settings_status_channel">Phone display settings</string>
     <string name="settings_status_channel_detail">Status icon and lock screen content</string>
-    <string name="settings_alerts_prayers_summary">Set each prayer separately</string>
-    <string name="settings_alerts_reminders_summary">Fasting, dhikr and your reminders</string>
     <string name="settings_quiet_summary">Daily prayers, Friday and Tarawih</string>
-    <string name="settings_quiet_prayers_summary">Fajr through Isha</string>
     <string name="settings_permissions_allowed">Phone notifications allowed</string>
     <string name="settings_permissions_required">Phone notifications are off</string>
     <string name="settings_exact_permissions_hint">Allow alerts to arrive on time</string>

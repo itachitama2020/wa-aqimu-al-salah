@@ -35,7 +35,7 @@ final class PresetReminderPages {
         open(activity, presenter, true);
     }
 
-    static void showDhikrAndSunrise(MainActivity activity, Consumer<AlertDialog> presenter) {
+    static void showDhikr(MainActivity activity, Consumer<AlertDialog> presenter) {
         open(activity, presenter, false);
     }
 
@@ -118,12 +118,24 @@ final class PresetReminderPages {
                 Bundle original = saved.getBundle("original");
                 if (changes != null && original != null) {
                     Bundle rehydrated = new Bundle(baseline);
-                    rehydrated.putAll(changes);
+                    if (fasting) {
+                        rehydrated.putAll(changes);
+                        baseline.putAll(original);
+                    } else {
+                        // Ignore obsolete sunrise edits from the former combined card.
+                        for (PresetReminders.Kind kind : PresetReminders.dhikrKinds()) {
+                            if (!changes.containsKey(kind.key)) continue;
+                            rehydrated.putString(kind.key, changes.getString(kind.key));
+                            baseline.putString(kind.key, original.getString(kind.key));
+                        }
+                    }
                     draft.restoreSnapshot(rehydrated);
-                    baseline.putAll(original);
                 }
                 pendingSound = saved.getString("pendingSound");
                 restoredEditor = saved.getBundle("editor");
+                String sunrise = PresetReminders.Kind.SUNRISE.name();
+                if (sunrise.equals(pendingSound)) pendingSound = null;
+                if (restoredEditor != null && sunrise.equals(restoredEditor.getString("kind"))) restoredEditor = null;
             }
         }
 
@@ -150,7 +162,7 @@ final class PresetReminderPages {
             boolean hidden = settings.reminderVisibility.isHidden(kind);
             String action = activity.getString(hidden ? R.string.reminder_unhide : R.string.reminder_hide);
             show(new AlertDialog.Builder(activity)
-                    .setTitle(fasting ? R.string.reminder_fasting : R.string.reminder_dhikr_sunrise)
+                    .setTitle(fasting ? R.string.reminder_fasting : R.string.preset_dhikr_title)
                     .setItems(new String[]{action}, (dialog, selected) -> {
                         settings.reminderVisibility.setHidden(kind, !hidden);
                         settings.saveReminderVisibility();
@@ -235,7 +247,7 @@ final class PresetReminderPages {
             clearOffsetControls();
             body.removeAllViews();
             if (fasting) renderFasting();
-            else for (PresetReminders.Kind kind : PresetReminders.Kind.values()) renderDaily(kind);
+            else for (PresetReminders.Kind kind : PresetReminders.dhikrKinds()) renderDaily(kind);
             updateSaveVisibility();
         }
 

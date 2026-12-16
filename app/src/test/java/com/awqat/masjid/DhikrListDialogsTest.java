@@ -75,7 +75,7 @@ public final class DhikrListDialogsTest {
             assertTrue(library.toggleReadingListEntry(id, entry.id()));
             List<String> shared = new ArrayList<>();
             DhikrListDialogs dialogs = new DhikrListDialogs(activity, new Ui(activity), library,
-                    () -> {}, ignored -> {}, shared::add, () -> {});
+                    () -> {}, (idIgnored, parent) -> {}, shared::add, () -> {});
             dialogs.manage(id);
             click(activity, R.string.dhikr_list_pin);
             assertTrue(library.readingList(id).pinned());
@@ -105,7 +105,7 @@ public final class DhikrListDialogsTest {
             var library = new DhikrLibrary(activity);
             var hidden = new java.util.concurrent.atomic.AtomicBoolean();
             var dialogs = new DhikrListDialogs(activity, new Ui(activity), library,
-                    () -> {}, ignored -> {}, ignored -> {}, () -> hidden.set(true));
+                    () -> {}, (id, parent) -> {}, ignored -> {}, () -> hidden.set(true));
             dialogs.manage();
             assertTrue(library.readingLists().isEmpty());
             press(AlertDialog.BUTTON_NEUTRAL);
@@ -139,7 +139,8 @@ public final class DhikrListDialogsTest {
     }
 
     private static DhikrListDialogs dialogs(Activity activity, DhikrLibrary library, List<String> opened) {
-        return new DhikrListDialogs(activity, new Ui(activity), library, () -> {}, opened::add, ignored -> {}, () -> {});
+        return new DhikrListDialogs(activity, new Ui(activity), library, () -> {}, (id, parent) -> opened.add(id),
+                ignored -> {}, () -> {});
     }
 
     private static EditText edit() {

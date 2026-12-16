@@ -1,0 +1,12 @@
+<resources>
+    <string name="sunrise_alert_before">قبل الشروق</string>
+    <string name="sunrise_alert_at">عند الشروق</string>
+    <string name="sunrise_alert_after">بعد الشروق</string>
+    <string name="sunrise_alert_minutes">المدة بالدقائق</string>
+    <string name="sunrise_alert_legacy">الموعد السابق</string>
+    <string name="sunrise_alert_reset">اعتماد وقت الشروق</string>
+    <string name="sunrise_alert_missing_day">اختر يومًا واحدًا على الأقل.</string>
+    <string name="sunrise_enable_today">فعّل التنبيه من الشروق في «اليوم» لتعديل خياراته.</string>
+    <string name="advanced_prayer_alerts">مدة التنبيه والغفوة</string>
+    <string name="early_enable_today">فعّل التنبيه المبكر من صفحة الصلاة في «اليوم» لتعديل خياراته.</string>
+</resources>

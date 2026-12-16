@@ -15,6 +15,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** Small management surfaces for personal dhikr lists and their membership. */
@@ -25,7 +26,7 @@ final class DhikrListDialogs {
     private final Ui ui;
     private final DhikrLibrary library;
     private final Runnable onChanged;
-    private final Consumer<String> openList;
+    private final BiConsumer<String, Bundle> openList;
     private final Consumer<String> shareList;
     private final Runnable openHidden;
     private AlertDialog dialog;
@@ -36,7 +37,7 @@ final class DhikrListDialogs {
     private boolean fromDirectory;
 
     DhikrListDialogs(Activity activity, Ui ui, DhikrLibrary library, Runnable onChanged,
-                     Consumer<String> openList, Consumer<String> shareList, Runnable openHidden) {
+                     BiConsumer<String, Bundle> openList, Consumer<String> shareList, Runnable openHidden) {
         this.activity = activity;
         this.ui = ui;
         this.library = library;
@@ -83,7 +84,8 @@ final class DhikrListDialogs {
             return;
         }
         LinearLayout actions = form();
-        addAction(actions, R.string.dhikr_list_open, () -> openList.accept(id), true);
+        addAction(actions, R.string.dhikr_list_open, () -> openList.accept(id,
+                fromDirectory ? dialogState(Mode.ACTIONS, id, null) : null), true);
         addAction(actions, R.string.dhikr_list_share, () -> shareList.accept(id), !library.entriesInReadingList(id).isEmpty());
         addAction(actions, R.string.dhikr_list_rename, () -> editName(id, null, null), true);
         addAction(actions, list.pinned() ? R.string.dhikr_list_unpin : R.string.dhikr_list_pin, () -> {
@@ -184,7 +186,8 @@ final class DhikrListDialogs {
             onChanged.run();
             if (fromEntry == null && id == null) {
                 pane.dismiss();
-                openList.accept(saved.id());
+                // Returning from a newly created section must not reopen the completed name form.
+                openList.accept(saved.id(), fromDirectory ? dialogState(Mode.MANAGE, null, null) : null);
             } else {
                 returnFromName(saved.id(), fromEntry);
             }
@@ -221,12 +224,17 @@ final class DhikrListDialogs {
 
     Bundle saveState() {
         if (mode == null) return null;
+        Bundle state = dialogState(mode, listId, entryId);
+        if (nameField != null) state.putString("name", nameField.getText().toString());
+        return state;
+    }
+
+    private Bundle dialogState(Mode mode, String listId, String entryId) {
         Bundle state = new Bundle();
         state.putString("mode", mode.name());
         state.putBoolean("directory", fromDirectory);
         state.putString("list", listId);
         state.putString("entry", entryId);
-        if (nameField != null) state.putString("name", nameField.getText().toString());
         return state;
     }
 

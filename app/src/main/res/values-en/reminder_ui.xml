@@ -2,7 +2,7 @@
 <resources>
     <string name="reminder_navigation_compact">Alerts</string>
     <string name="reminder_fasting">Fasting reminders</string>
-    <string name="reminder_dhikr_sunrise">Sunrise, morning and evening dhikr</string>
+    <string name="preset_dhikr_title">Morning and evening dhikr</string>
     <string name="reminder_personal">Personal reminders</string>
     <string name="reminder_no_visible">No visible personal reminders.</string>
     <string name="reminder_hidden">Hidden reminders</string>

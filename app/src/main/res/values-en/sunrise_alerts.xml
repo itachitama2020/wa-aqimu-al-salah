@@ -1,0 +1,12 @@
+<resources>
+    <string name="sunrise_alert_before">Before sunrise</string>
+    <string name="sunrise_alert_at">At sunrise</string>
+    <string name="sunrise_alert_after">After sunrise</string>
+    <string name="sunrise_alert_minutes">Minutes</string>
+    <string name="sunrise_alert_legacy">Previous time</string>
+    <string name="sunrise_alert_reset">Use sunrise time</string>
+    <string name="sunrise_alert_missing_day">Choose at least one day.</string>
+    <string name="sunrise_enable_today">Enable an alert under Sunrise in Today to edit its options.</string>
+    <string name="advanced_prayer_alerts">Alert duration and snooze</string>
+    <string name="early_enable_today">Enable the early alert for this prayer in Today to edit these options.</string>
+</resources>

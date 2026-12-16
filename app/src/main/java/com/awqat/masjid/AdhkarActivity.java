@@ -58,7 +58,7 @@ public final class AdhkarActivity extends LocalizedActivity {
     private LinearLayout index;
     private int homeTop;
     // Transient return points per navigation level, independent of the resume preference.
-    private Bundle beforeManagement, beforeSearch, beforeTopic;
+    private Bundle beforeManagement, beforeSearch, beforeTopic, beforeList;
     private android.window.OnBackInvokedCallback systemBack;
 
     private Ui ui;
@@ -125,6 +125,7 @@ public final class AdhkarActivity extends LocalizedActivity {
             browseTopic = (DhikrTopic) state.getSerializable("browseTopic");
             searchText = state.getString("search", "");
             selectedListId = state.getString("readingList");
+            beforeList = state.getBundle("beforeList");
             if (selectedListId != null && library.readingList(selectedListId) == null) {
                 home = true;
                 selectedListId = null;
@@ -173,6 +174,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         state.putInt("top", listTop());
         state.putString("search", searchText);
         state.putString("readingList", selectedListId);
+        state.putBundle("beforeList", beforeList);
         state.putBoolean("viewingHidden", viewingHidden);
         state.putBoolean("mine", mine);
         state.putBoolean("hiddenFromLists", hiddenFromLists);
@@ -606,6 +608,7 @@ public final class AdhkarActivity extends LocalizedActivity {
         topic = null;
         prayer = null;
         selectedListId = null;
+        beforeList = null;
         filter = Filter.ALL;
         searchText = "";
     }
@@ -629,13 +632,15 @@ public final class AdhkarActivity extends LocalizedActivity {
     }
 
     private void showDirectory() {
+        Bundle parent = beforeList;
         clearScreen();
         home = true;
         render(0, homeTop);
+        lists.restoreState(parent);
     }
 
     private void updateCollections() {
-        if (home) directory.sections(collections, list, library, this::openList,
+        if (home) directory.sections(collections, list, library, id -> openList(id, null),
                 () -> startActivity(new Intent(this, CompanionActivity.class)
                         .putExtra("page", "dhikr").putExtra("fromAdhkar", true)));
         collectionTitle.removeAllViews();
@@ -660,9 +665,10 @@ public final class AdhkarActivity extends LocalizedActivity {
                 () -> shareList(collection.id())));
     }
 
-    private void openList(String id) {
-        if (library.readingList(id) == null) return;
+    private void openList(String id, Bundle parent) {
+        if (library.readingList(id) == null || id.equals(selectedListId)) return;
         clearScreen();
+        beforeList = parent;
         selectedListId = id;
         enterReader();
     }

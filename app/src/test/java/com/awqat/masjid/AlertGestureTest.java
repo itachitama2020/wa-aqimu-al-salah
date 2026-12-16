@@ -63,6 +63,11 @@ public class AlertGestureTest {
         }
         assertEquals(5, scenes.size());
         assertEquals(R.drawable.alert_isha, AdhanScreen.scene(-1));
+        for (var slot : SunriseAlerts.Slot.values()) {
+            var data = new android.os.Bundle();
+            data.putString("sunriseSlot", slot.name());
+            assertTrue(scenes.add(AdhanScreen.scene(PrayerEngine.Prayer.SUNRISE.ordinal(), data)));
+        }
     }
 
     @Test public void releaseAfterEachIntermediateStepSnoozesExactlyOnce() {
