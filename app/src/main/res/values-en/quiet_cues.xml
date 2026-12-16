@@ -1,0 +1,4 @@
+<resources>
+    <string name="cue_dnd_soon">Do Not Disturb starting soon</string>
+    <string name="cue_dnd_finished">Do Not Disturb ended</string>
+</resources>

@@ -21,6 +21,10 @@ final class QuietMode {
 
     private QuietMode() {}
 
+    static boolean ownsDnd(Context context) {
+        return context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getBoolean(FRIDAY_DND, false);
+    }
+
     static synchronized boolean setActive(Context context, AppSettings.MuteMode mode) {
         AudioManager audio = context.getSystemService(AudioManager.class);
         NotificationManager notifications = context.getSystemService(NotificationManager.class);

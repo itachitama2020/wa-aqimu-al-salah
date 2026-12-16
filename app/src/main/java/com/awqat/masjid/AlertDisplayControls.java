@@ -10,7 +10,7 @@ final class AlertDisplayControls {
     private final Ui ui;
     private final NumberControl moves;
     private final TextView screen;
-    private final TextView notification;
+    private final TextView audio;
     private final TextView mixedStatus;
     private final Consumer<Boolean> save;
     private Boolean popup;
@@ -31,21 +31,21 @@ final class AlertDisplayControls {
         ui.segments(choices);
         screen = ui.segment(activity.getString(R.string.alert_display_screen), Boolean.TRUE.equals(popup),
                 () -> select(true));
-        notification = ui.segment(activity.getString(R.string.alert_display_notice), Boolean.FALSE.equals(popup),
+        audio = ui.segment(activity.getString(R.string.alert_display_audio), Boolean.FALSE.equals(popup),
                 () -> select(false));
         screen.setContentDescription(title + " · " + screen.getText());
-        notification.setContentDescription(title + " · " + notification.getText());
+        audio.setContentDescription(title + " · " + audio.getText());
         ui.weighted(choices, screen);
-        ui.weighted(choices, notification);
+        ui.weighted(choices, audio);
         group.addView(choices);
     }
 
     void setAllowed(boolean enabled) {
         allowed = enabled;
         screen.setEnabled(enabled);
-        notification.setEnabled(enabled);
+        audio.setEnabled(enabled);
         screen.setAlpha(enabled ? 1f : .4f);
-        notification.setAlpha(enabled ? 1f : .4f);
+        audio.setAlpha(enabled ? 1f : .4f);
         moves.setInputEnabled(enabled && !Boolean.FALSE.equals(popup));
     }
 
@@ -53,7 +53,7 @@ final class AlertDisplayControls {
         if (!allowed || Boolean.valueOf(showScreen).equals(popup)) return;
         popup = showScreen;
         ui.styleSegment(screen, showScreen, () -> select(true));
-        ui.styleSegment(notification, !showScreen, () -> select(false));
+        ui.styleSegment(audio, !showScreen, () -> select(false));
         if (mixedStatus != null) mixedStatus.setText(R.string.alert_display_all_prayers);
         moves.setInputEnabled(showScreen);
         save.accept(showScreen);

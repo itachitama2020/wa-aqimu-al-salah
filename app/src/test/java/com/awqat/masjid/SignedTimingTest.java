@@ -140,7 +140,46 @@ public final class SignedTimingTest {
         assertEquals(VIBRATE, plan.quietModeAt(epoch(time.plusMinutes(35))));
         assertEquals(OFF, plan.quietModeAt(epoch(time.plusMinutes(50))));
         assertEquals(epoch(time.plusMinutes(50)), plan.quietEnd(epoch(time.plusMinutes(10))));
-        assertEquals(6, plan.timeline.size());
+        assertEquals(7, plan.timeline.size());
+        assertTrue(plan.timeline.containsKey(epoch(time.plusMinutes(8).minusSeconds(5))));
+    }
+
+    @Test public void dndWarningAndExitFollowMergedWindowsAndNeverRepeatAfterTheBoundary() {
+        AlertScheduler.Plan plan = new AlertScheduler.Plan();
+        ZonedDateTime noon = ZonedDateTime.parse("2026-12-11T12:00:00+03:00");
+        plan.addQuiet(noon, noon.plusMinutes(20), DND);
+        plan.addQuiet(noon.plusMinutes(18), noon.plusMinutes(30), DND);
+        plan.addQuietBoundaries();
+        assertEquals(3, plan.timeline.size());
+        long start = epoch(noon), end = epoch(noon.plusMinutes(30)), warn = start - 5000;
+        assertEquals(end, plan.quietEnd(start));
+        assertEquals(end + 10_000L, plan.quietSafetyCheck(start));
+        assertEquals(0L, plan.quietSafetyCheck(end));
+        var events = plan.timeline.get(warn);
+        assertNotNull(events);
+        assertEquals(OFF, plan.quietModeAt(warn));
+        assertEquals(QuietCueType.BEFORE_DND, plan.transitionCue(events, warn, warn, false, false));
+        assertEquals(null, plan.transitionCue(events, warn, start, true, false));
+        assertEquals(null, new AlertScheduler.Plan().transitionCue(events, warn, warn, false, false));
+        assertEquals(null, plan.transitionCue(plan.timeline.get(start), start, start, true, false));
+        assertEquals(null, plan.transitionCue(plan.timeline.get(end), end, end, false, false));
+        assertEquals(QuietCueType.AFTER_DND, plan.transitionCue(plan.timeline.get(end), end, end, false, true));
+    }
+
+    @Test public void quietCueUsesImportedAudioAndRestoresItsUpdatedPath() throws Exception {
+        Context app = RuntimeEnvironment.getApplication();
+        AppSettings original = new AppSettings(app);
+        original.voices.put("content://example/clip", "test");
+        original.setQuietCue(QuietCueType.BEFORE_DND, "content://example/clip");
+        original.setQuietCue(QuietCueType.END, AppSettings.IQAMA_NO_SOUND);
+        original.save();
+        BackupData backup = BackupData.decode(BackupData.capture(app).encode());
+        backup.remapAudio(path -> "file:///restored_audio/test.ogg");
+        backup.restore(app);
+        AppSettings restored = new AppSettings(app);
+        assertEquals("file:///restored_audio/test.ogg", restored.quietCue(QuietCueType.BEFORE_DND));
+        assertEquals(AppSettings.IQAMA_NO_SOUND, restored.quietCue(QuietCueType.END));
+        assertFalse(AdhanService.playQuietTransition(app, restored.quietCue(QuietCueType.END), QuietCueType.END));
     }
 
     @Test public void alertAfterAdhanAndIqamaBeforeAdhanUseSignedTimes() {

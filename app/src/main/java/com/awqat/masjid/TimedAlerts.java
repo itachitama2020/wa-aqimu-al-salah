@@ -90,14 +90,7 @@ final class TimedAlerts {
                 .addAction(new Notification.Action.Builder(null, localized.getString(R.string.timed_alert_dismiss),
                         dismiss).build());
         if (useScreen) {
-            Intent intent = new Intent(context, AdhanScreen.class)
-                    .setData(Uri.parse("awqat-alert://" + context.getPackageName()).buildUpon()
-                            .appendPath(data.getString("token")).build())
-                    .putExtra(SERVICE_DATA, data).putExtra("title", title).putExtra("body", body)
-                    .putExtra("alertKind", data.getString("alertKind", "reminder"))
-                    .putExtra("prayer", data.getInt("prayer", -1))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            if (data.containsKey("stopMoves")) intent.putExtra("stopMoves", data.getInt("stopMoves"));
+            Intent intent = AlertPresentation.screen(context, data.getString("key"), title, body, -1, 0, data);
             PendingIntent screen = PendingIntent.getActivity(context, 0, intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             builder.setContentIntent(screen);
@@ -215,6 +208,9 @@ final class TimedAlerts {
         preferences(context).edit().remove(token).apply();
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager != null) manager.cancel(noticeTag(token), noticeId(token));
+        Bundle data = new Bundle();
+        data.putString("token", token);
+        AlertPresentation.close(null, data);
         AdhanService.stopTimedAlert(token);
     }
 

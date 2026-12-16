@@ -30,7 +30,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.util.Arrays;
 import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
@@ -317,15 +316,15 @@ public final class ReminderScheduleTest {
         AlertScheduler.deliver(context, alarm, stamp);
         AlertScheduler.deliver(context, alarm, stamp);
 
-        NotificationManager notifications = context.getSystemService(NotificationManager.class);
-        var reminders = Arrays.stream(notifications.getActiveNotifications())
-                .filter(notice -> notice.getTag() != null && notice.getTag().startsWith("hijri/"))
-                .toList();
-        assertEquals(1, reminders.size());
-        var delivered = reminders.get(0);
-        assertEquals("hijri/enabled/" + time.toLocalDate(), delivered.getTag());
-        var sound = notifications.getNotificationChannel(delivered.getNotification().getChannelId()).getSound();
-        assertEquals(Uri.parse("android.resource://" + context.getPackageName() + "/raw/takbir"), sound);
+        var app = shadowOf(RuntimeEnvironment.getApplication());
+        var playback = app.getNextStartedService();
+        assertNotNull(playback);
+        assertEquals("hijri/enabled/" + time.toLocalDate(), playback.getStringExtra("key"));
+        assertEquals("android.resource://" + context.getPackageName() + "/raw/takbir",
+                playback.getStringExtra("customSound"));
+        assertFalse(playback.getBundleExtra(TimedAlerts.SERVICE_DATA).getBoolean("loop"));
+        assertNull(app.getNextStartedService());
+        org.robolectric.Robolectric.buildService(AdhanService.class, playback).create().startCommand(0, 1).destroy();
     }
 
     private AppSettings.Reminder reminder(LocalDate date, int hour, AppSettings.Repeat repeat, boolean enabled, int weekdays,

@@ -47,6 +47,7 @@ final class BackupData {
             AppSettings.FRIDAY_QUIET_DURATION_KEY, AppSettings.TARAWIH_QUIET_DURATION_KEY);
     private static final Set<String> STRINGS = names("city", "zone", "method", "highLatitude", "calendar", "fajrAngle",
             "ishaAngle", "maghribAngle", "adhanUri", "defaultTone", "quietMuteMode", "quietStartSound", "quietEndSound",
+            QuietCueType.START.key, QuietCueType.END.key, QuietCueType.BEFORE_DND.key, QuietCueType.AFTER_DND.key,
             "reminders", "savedPlaces", "voiceLibrary", AppSettings.HIDDEN_REMINDER_CARDS_KEY);
     private static final Set<String> COUNTERS = names("tasbih", "tahmid", "takbir", "freeDhikr");
 
@@ -295,7 +296,7 @@ final class BackupData {
         clearDevicePickerSounds(settings);
         for (var entry : settings.entrySet()) {
             String key = entry.getKey();
-            if (key.equals("adhanUri") || key.startsWith("profile_")
+            if (key.equals("adhanUri") || QuietCueType.isSelection(key) || key.startsWith("profile_")
                     && (key.endsWith("_recording") || key.endsWith("_iqamaSound") || key.endsWith("_earlySound"))) {
                 String path = (String) entry.getValue();
                 if (CueSounds.RETIRED_HIJAZI_ADHAN.equals(path)) {

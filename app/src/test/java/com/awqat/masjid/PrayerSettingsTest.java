@@ -159,13 +159,13 @@ public class PrayerSettingsTest {
             NumberControl early = prayerNumber(content(activity), "التنبيه المبكر" + moves);
             early.field().setText("٩٩");
             assertEquals(10, early.lastValidValue());
-            assertTrue(byDescription(activity, "التذكيرات · إشعار فقط").performClick());
+            assertTrue(byDescription(activity, "التذكيرات · صوت بالخلفية").performClick());
             assertSame(early, prayerNumber(content(activity), "التنبيه المبكر" + moves));
             assertPrayerNumberDisabled(activity, "التذكيرات" + moves);
 
             controller.recreate();
             activity = controller.get();
-            assertTrue(byDescription(activity, "التذكيرات · إشعار فقط").isSelected());
+            assertTrue(byDescription(activity, "التذكيرات · صوت بالخلفية").isSelected());
             assertPrayerNumberDisabled(activity, "التذكيرات" + moves);
             tapText(activity, activity.getString(R.string.settings_save));
             AppSettings saved = new AppSettings(context);
@@ -178,6 +178,50 @@ public class PrayerSettingsTest {
         }
     }
 
+    @Test public void adhanBackgroundAudioKeepsOtherModesAndOnlyOpensOverlaySettingsOnRequest() {
+        var settings = new AppSettings(RuntimeEnvironment.getApplication());
+        settings.otherNotifications = true;
+        settings.setAdhanBehaviorForAll(AppSettings.PrayerOption.POPUP, true);
+        settings.save();
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "الإشعارات");
+            String count = "الأذان · " + activity.getString(R.string.stop_moves);
+            View background = byDescription(activity, "الأذان · صوت بالخلفية");
+            assertTrue(background.performClick());
+            assertPrayerNumberDisabled(activity, count);
+            assertTrue(byDescription(activity, "التنبيه المبكر · شاشة كاملة").isSelected());
+            assertTrue(byDescription(activity, "التذكيرات · شاشة كاملة").isSelected());
+            assertTrue(byDescription(activity, "الأذان · شاشة كاملة").performClick());
+            NumberControl swipes = prayerNumber(content(activity), count);
+            tapText(swipes, "+");
+            assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+            View permission = byDescription(activity, "الظهور فوق التطبيقات. غير مسموح");
+            assertTrue(permission.performClick());
+            Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
+            assertEquals(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, opened.getAction());
+            assertEquals("package:" + activity.getPackageName(), opened.getDataString());
+            controller.pause();
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+            controller.resume();
+            assertSame(permission, byDescription(activity, "الظهور فوق التطبيقات. مسموح"));
+            assertSame(swipes, prayerNumber(content(activity), count));
+            assertEquals(2, swipes.lastValidValue());
+            assertTrue(background.performClick());
+            tapText(activity, activity.getString(R.string.settings_save));
+            var saved = new AppSettings(activity);
+            assertFalse(saved.popupFor(FAJR));
+            assertFalse(saved.popupFor(ASR));
+            assertEquals(2, saved.adhanStopMoves);
+            assertTrue(saved.popupEarly);
+            assertTrue(saved.popupReminders);
+        } finally {
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+    }
+
     @Test public void prayerLockProtectsAdhanAndEarlyDisplayWithoutLockingReminders() {
         AppSettings previous = new AppSettings(RuntimeEnvironment.getApplication());
         previous.savePrayersLocked(true);
@@ -186,7 +230,7 @@ public class PrayerSettingsTest {
             activity.openTab(3);
             tapText(activity, "الإشعارات");
             String moves = " · " + activity.getString(R.string.stop_moves);
-            View reminders = byDescription(activity, "التذكيرات · إشعار فقط");
+            View reminders = byDescription(activity, "التذكيرات · صوت بالخلفية");
             assertFalse(reminders.isEnabled());
             Switch other = (Switch) findText(content(activity), activity.getString(R.string.settings_other_notifications));
             assertTrue(other.isEnabled());
@@ -1769,25 +1813,84 @@ public class PrayerSettingsTest {
         assertEquals(AppSettings.MuteMode.VIBRATE, restored.prayerQuietMode(ASR));
     }
 
+    @Test public void quietSoundRowsChooseFromFullLibraryAndSaveTogether() {
+        Context context = RuntimeEnvironment.getApplication();
+        AppSettings previous = new AppSettings(context);
+        String personal = "content://example/direct-cue";
+        previous.voices.put(personal, "الصوت الشخصي");
+        previous.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(3);
+            tapText(activity, "الإشعارات");
+            String[] names = {
+                    activity.getString(R.string.settings_quiet_sound_start),
+                    activity.getString(R.string.alert_quiet_return_normal),
+                    activity.getString(R.string.alert_quiet_before_dnd, DisplayFormat.digits(5)),
+                    activity.getString(R.string.alert_quiet_after_dnd)
+            };
+            String[] keys = {CueSounds.ADHAN_DEFAULT, personal, "builtin:CANARY", AppSettings.IQAMA_NO_SOUND};
+            View first = findText(content(activity), names[0]);
+            for (int i = 0; i < names.length; i++) {
+                tapText(activity, names[i]);
+                assertChoices(activity, "الصوت الشخصي");
+                String value = keys[i].equals(personal) ? "الصوت الشخصي"
+                        : activity.getString(CueSounds.BUILT_IN.get(keys[i]).label());
+                selectChoice(ShadowAlertDialog.getLatestAlertDialog().getListView(), value);
+                Intent preview = Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService();
+                if (AppSettings.IQAMA_NO_SOUND.equals(keys[i])) {
+                    assertNull(preview);
+                } else {
+                    assertNotNull(preview);
+                    var service = Robolectric.buildService(AdhanService.class, preview).create();
+                    try {
+                        service.startCommand(0, 1);
+                    } finally {
+                        service.destroy();
+                    }
+                }
+                assertSame(first, findText(content(activity), names[0]));
+                assertNotNull(byDescription(activity, names[i] + ". " + value));
+            }
+            assertEquals(previous.quietCue(QuietCueType.START), new AppSettings(context).quietCue(QuietCueType.START));
+            controller.recreate();
+            activity = controller.get();
+            tapText(activity, activity.getString(R.string.settings_save));
+            AppSettings saved = new AppSettings(context);
+            for (var type : QuietCueType.values()) assertEquals(keys[type.ordinal()], saved.quietCue(type));
+            saved.savePrayersLocked(true);
+            controller.recreate();
+            activity = controller.get();
+            for (String name : names) {
+                assertNotNull(findText(content(activity), name));
+                assertNull(findAction(content(activity), name));
+            }
+        }
+    }
+
     @Test public void quietTransitionSoundsPersistAndRestoreFromBackup() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
+                .putString("quietStartSound", "DOUBLE_CLICK_ALT").putString("quietEndSound", "BIRDS_WATER").apply();
         AppSettings settings = new AppSettings(context);
-        settings.quietStartSound = AppSettings.ReminderSound.DOUBLE_CLICK_ALT;
-        settings.quietEndSound = AppSettings.ReminderSound.BIRDS_WATER;
+        assertEquals("builtin:DOUBLE_CLICK_ALT", settings.quietCue(QuietCueType.START));
+        assertEquals("builtin:BIRDS_WATER", settings.quietCue(QuietCueType.END));
+        settings.setQuietCue(QuietCueType.BEFORE_DND, CueSounds.TAKBIR);
+        settings.setQuietCue(QuietCueType.AFTER_DND, CueSounds.IQAMA_DEFAULT);
         settings.save();
 
         AppSettings loaded = new AppSettings(context);
-        assertEquals(AppSettings.ReminderSound.DOUBLE_CLICK_ALT, loaded.quietStartSound);
-        assertEquals(AppSettings.ReminderSound.BIRDS_WATER, loaded.quietEndSound);
+        assertEquals("builtin:DOUBLE_CLICK_ALT", loaded.quietCue(QuietCueType.START));
+        assertEquals("builtin:BIRDS_WATER", loaded.quietCue(QuietCueType.END));
+        assertEquals(CueSounds.TAKBIR, loaded.quietCue(QuietCueType.BEFORE_DND));
+        assertEquals(CueSounds.IQAMA_DEFAULT, loaded.quietCue(QuietCueType.AFTER_DND));
 
         var backup = BackupData.capture(context).encode();
-        loaded.quietStartSound = AppSettings.ReminderSound.SILENT;
-        loaded.quietEndSound = AppSettings.ReminderSound.SILENT;
+        for (var type : QuietCueType.values()) loaded.setQuietCue(type, AppSettings.IQAMA_NO_SOUND);
         loaded.save();
         BackupData.decode(backup).restore(context);
         AppSettings restored = new AppSettings(context);
-        assertEquals(AppSettings.ReminderSound.DOUBLE_CLICK_ALT, restored.quietStartSound);
-        assertEquals(AppSettings.ReminderSound.BIRDS_WATER, restored.quietEndSound);
+        for (var type : QuietCueType.values()) assertEquals(settings.quietCue(type), restored.quietCue(type));
     }
 
     private static View quietShortcut(MainActivity activity, PrayerEngine.Prayer prayer) {

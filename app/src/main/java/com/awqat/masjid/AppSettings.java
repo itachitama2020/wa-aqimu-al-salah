@@ -251,8 +251,7 @@ public final class AppSettings {
     int allPrayerOffset;
     boolean quietEnabled;
     private MuteMode globalQuietModeOverride;
-    ReminderSound quietStartSound = ReminderSound.DEFAULT;
-    ReminderSound quietEndSound = ReminderSound.SINGLE_CLICK_ALT;
+    private final Map<QuietCueType, String> quietCues = new EnumMap<>(QuietCueType.class);
     private final Map<PrayerEngine.Prayer, PrayerProfile> prayerProfiles = new EnumMap<>(PrayerEngine.Prayer.class);
     public boolean earlyEnabled;
     public boolean adhanEnabled;
@@ -379,8 +378,10 @@ public final class AppSettings {
         quietEnabled = values.getBoolean("quietEnabled", false);
         MuteMode storedQuietMode = readEnum(MuteMode.class, values.getString("quietMuteMode", ""), null);
         globalQuietModeOverride = storedQuietMode == MuteMode.DND ? null : storedQuietMode;
-        quietStartSound = readEnum(ReminderSound.DEFAULT, values.getString("quietStartSound", ""));
-        quietEndSound = readEnum(ReminderSound.SINGLE_CLICK_ALT, values.getString("quietEndSound", ""));
+        for (QuietCueType type : QuietCueType.values()) {
+            String legacy = values.getString(type.entering ? "quietStartSound" : "quietEndSound", "");
+            quietCues.put(type, values.getString(type.key, type.fromLegacy(legacy)));
+        }
         boolean readIndividualProfiles = values.getBoolean("customPrayerSettings", false);
         prayerProfiles.clear();
         boolean oldLock = false;
@@ -570,8 +571,7 @@ public final class AppSettings {
         values.putInt("allPrayerOffset", allPrayerOffset);
         values.putBoolean("quietEnabled", quietEnabled);
         values.putString("quietMuteMode", globalQuietMode().name());
-        values.putString("quietStartSound", quietStartSound.name());
-        values.putString("quietEndSound", quietEndSound.name());
+        for (QuietCueType type : QuietCueType.values()) values.putString(type.key, quietCue(type));
         values.putBoolean("quietFriday", quietFriday);
         values.putString(FRIDAY_MODE_KEY, fridayQuietMode().name());
         values.putBoolean("quietTarawih", quietTarawih);
@@ -898,6 +898,20 @@ public final class AppSettings {
 
     static final String IQAMA_NO_SOUND = "silent";
     static final String EARLY_NO_SOUND = IQAMA_NO_SOUND;
+
+    String quietCue(QuietCueType type) {
+        String sound = quietCues.get(type);
+        if (sound == null || sound.isEmpty() || !availableEarlySound(sound) || !CueSounds.offered(sound)) {
+            return type.fromLegacy("");
+        }
+        return sound;
+    }
+
+    void setQuietCue(QuietCueType type, String sound) {
+        if (!prayersLocked && availableEarlySound(sound) && !sound.isEmpty() && CueSounds.offered(sound)) {
+            quietCues.put(type, sound);
+        }
+    }
 
     String earlySoundFor(PrayerEngine.Prayer prayer) {
         String sound = canLockPrayer(prayer) ? profile(prayer).earlySound : "";

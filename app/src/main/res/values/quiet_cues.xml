@@ -1,0 +1,4 @@
+<resources>
+    <string name="cue_dnd_soon">سيبدأ عدم الإزعاج</string>
+    <string name="cue_dnd_finished">انتهى عدم الإزعاج</string>
+</resources>

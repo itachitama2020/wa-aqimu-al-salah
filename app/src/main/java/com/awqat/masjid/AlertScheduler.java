@@ -56,6 +56,8 @@ public final class AlertScheduler {
     private static final int WIDGET_BOUNDARY = 7;
     private static final int STATUS_BOUNDARY = 8;
     private static final int PRESET = 9;
+    private static final int DND_WARNING = 10;
+    static final long DND_LEAD_MS = 5_000L;
     private static final String ACTION_REFRESH = "com.awqat.masjid.REFRESH_PRAYER_SCHEDULE";
     static final String ACTION_RETRY = "com.awqat.masjid.RETRY_PRAYER_SCHEDULE";
     static final String ACTION_STATUS_VISUAL = "com.awqat.masjid.PAINT_PRAYER_STATUS";
@@ -144,7 +146,8 @@ public final class AlertScheduler {
             ArrayList<Bundle> events = entry.getValue();
             try {
                 PendingIntent pending = alarmIntent(context, at, events, PendingIntent.FLAG_UPDATE_CURRENT);
-                boolean adhanAlarm = includes(events, ADHAN) || includes(events, WAKE) || hasPresetWakeup(events);
+                boolean adhanAlarm = includes(events, ADHAN) || includes(events, WAKE) || hasPresetWakeup(events)
+                        || includes(events, DND_WARNING);
                 try {
                     schedule(alarmManager, pending, exact, adhanAlarm, at, context);
                 } catch (SecurityException permissionChanged) {
@@ -254,7 +257,7 @@ public final class AlertScheduler {
     }
 
     private static boolean synchronizeQuiet(Context context, Plan plan, long now) {
-        long quietEnd = plan.quietEnd(now);
+        long quietEnd = plan.quietSafetyCheck(now);
         AppSettings.MuteMode mode = plan.quietModeAt(now);
         boolean applied = QuietMode.setActive(context, mode);
         AlarmManager manager = context.getSystemService(AlarmManager.class);
@@ -278,7 +281,9 @@ public final class AlertScheduler {
         if (events == null) return;
         AppSettings settings = new AppSettings(context);
         LocalDate today = Instant.ofEpochMilli(now).atZone(settings.zone()).toLocalDate();
-        boolean quiet = synchronizeQuiet(context, settings.hasQuietWindows() ? plan(settings, today, false, false, false) : new Plan(), now);
+        Plan quietPlan = settings.hasQuietWindows() ? plan(settings, today, false, false, false) : new Plan();
+        boolean ownedDnd = QuietMode.ownsDnd(context);
+        boolean quiet = synchronizeQuiet(context, quietPlan, now);
         boolean audioAvailable = now - at <= 5 * MINUTE_MS;
         events.sort(Comparator.comparingInt(event -> switch (event.getInt("type")) {
             case ADHAN -> 0;
@@ -287,15 +292,16 @@ public final class AlertScheduler {
         }));
         for (Bundle event : events) {
             int type = event.getInt("type");
-            if (type == QUIET_BOUNDARY || type == WIDGET_BOUNDARY || type == STATUS_BOUNDARY || !isTimely(event, at, now)) continue;
+            if (type == QUIET_BOUNDARY || type == DND_WARNING || type == WIDGET_BOUNDARY || type == STATUS_BOUNDARY || !isTimely(event, at, now)) continue;
             if (showAlert(context, settings, event, quiet, audioAvailable, at, now)) audioAvailable = false;
         }
         boolean prayerBoundary = includes(events, ADHAN) || includes(events, IQAMA);
-        Boolean quietBoundaryTarget = quietBoundaryTarget(events);
-        if (quietBoundaryTarget != null && quietBoundaryTarget == quiet
-                && now >= at - 1_000L && now - at < 5 * MINUTE_MS) {
-            AppSettings.ReminderSound sound = quietBoundaryTarget ? settings.quietStartSound : settings.quietEndSound;
-            AdhanService.playQuietTransition(context, sound, quietBoundaryTarget);
+        QuietCueType cue = quietPlan.transitionCue(events, at, now, quiet, ownedDnd && !QuietMode.ownsDnd(context));
+        if (cue != null) {
+            String sound = settings.quietCue(cue);
+            if (cue != QuietCueType.BEFORE_DND || canWarnBeforeDnd(context)) {
+                AdhanService.playQuietTransition(context, sound, cue, at + DND_LEAD_MS);
+            }
         }
         boolean widgetBoundary = includes(events, WIDGET_BOUNDARY);
         Instant instant = Instant.ofEpochMilli(now);
@@ -307,6 +313,12 @@ public final class AlertScheduler {
             PrayerNotifications.updateStatus(context, settings, instant);
         }
         if (scheduled.size() < 8) reschedule(context);
+    }
+
+    private static boolean canWarnBeforeDnd(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        return manager != null && manager.isNotificationPolicyAccessGranted()
+                && manager.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_ALL;
     }
 
     private static boolean isTimely(Bundle event, long at, long now) {
@@ -380,9 +392,9 @@ public final class AlertScheduler {
         NotificationChannel selected = manager.getNotificationChannel(channel);
         if (selected == null || selected.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
         if (personal != null) {
-            String personalChannel = quiet ? QUIET_CHANNEL : ReminderAudio.channel(context, personal.sound,
+            String personalChannel = quiet || !timelyAudio ? QUIET_CHANNEL : ReminderAudio.channel(context, personal.sound,
                     personal.customSound, channel, tr("التذكيرات"));
-            Uri source = reminderPlayback(manager, selected, personalChannel, settings, personal.alertOptions, timelyAudio);
+            Uri source = reminderPlayback(manager, selected, personalChannel, timelyAudio);
             return TimedAlerts.present(context, turn, settings, null, title, body, source,
                     source == null && personal.alertOptions.timed() ? null : personalChannel, personal.alertOptions);
         }
@@ -399,10 +411,8 @@ public final class AlertScheduler {
         if (type == EARLY) {
             String recording = settings.earlySoundFor(prayer);
             AlertOptions options = settings.earlyAlertOptions(prayer);
-            boolean silent = quiet || AppSettings.EARLY_NO_SOUND.equals(recording)
-                    || !timelyAudio && !recording.isEmpty();
-            Uri source = !silent && timelyAudio && (options.timed() || !recording.isEmpty()
-                    || settings.popupEarly && TimedAlerts.canShowScreen(manager))
+            boolean silent = quiet || !timelyAudio || AppSettings.EARLY_NO_SOUND.equals(recording);
+            Uri source = !silent && timelyAudio
                     ? playableChannelSound(manager, selected, channel) : null;
             if (source != null && !recording.isEmpty()) {
                 String path = CueSounds.playbackPath(context, recording);
@@ -413,7 +423,7 @@ public final class AlertScheduler {
         }
         if (type == WAKE || type == REMINDER) {
             String fallback = quiet || !timelyAudio ? QUIET_CHANNEL : channel;
-            Uri source = reminderPlayback(manager, selected, fallback, settings, AlertOptions.LEGACY, timelyAudio);
+            Uri source = reminderPlayback(manager, selected, fallback, timelyAudio);
             return TimedAlerts.present(context, turn, settings, null, title, body, source, fallback, AlertOptions.LEGACY);
         }
         if (tone == AppSettings.Tone.OFF) return false;
@@ -427,7 +437,8 @@ public final class AlertScheduler {
                 selected.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT) {
             if (!AdhanService.play(context, key, title, body, recording,
                     type == IQAMA, tone, type == ADHAN && settings.flipFor(prayer),
-                    type == ADHAN ? settings.volumeFor(prayer) : 100, type == ADHAN ? settings.fadeFor(prayer) : 0, screen)) {
+                    type == ADHAN ? settings.volumeFor(prayer) : 100, type == ADHAN ? settings.fadeFor(prayer) : 0, screen,
+                    prayer == null ? -1 : prayer.ordinal(), settings.adhanStopMoves)) {
                 notify(context, key, title, body, channel, screen);
             }
             return true;
@@ -442,12 +453,7 @@ public final class AlertScheduler {
                                                    PrayerEngine.Prayer prayer, int moves) {
         NotificationChannel popup = manager.getNotificationChannel(POPUP_CHANNEL);
         if (popup == null || popup.getImportance() == NotificationManager.IMPORTANCE_NONE) return null;
-        Intent screen = new Intent(context, AdhanScreen.class)
-                .setData(Uri.parse("awqat-screen://" + context.getPackageName()).buildUpon().appendPath(key).build())
-                .putExtra("title", title).putExtra("body", body)
-                .putExtra("alertKind", "adhan").putExtra("prayer", prayer.ordinal())
-                .putExtra("stopMoves", moves)
-                .putExtra("key", key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent screen = AlertPresentation.screen(context, key, title, body, prayer.ordinal(), moves, null);
         return PendingIntent.getActivity(context, 0, screen,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -473,20 +479,18 @@ public final class AlertScheduler {
         PresetReminders.Kind kind = AppSettings.readEnum(PresetReminders.Kind.SUNRISE, event.getString("presetKind", ""));
         AlertOptions options = fasting ? settings.presetFasting.alertOptions()
                 : event.containsKey("presetKind") ? settings.presetDaily.get(kind).alertOptions() : AlertOptions.LEGACY;
-        String channel = quiet || wake && !timelyAudio || sound == AppSettings.ReminderSound.SILENT
+        String channel = quiet || !timelyAudio || sound == AppSettings.ReminderSound.SILENT
                 ? QUIET_CHANNEL : ReminderAudio.channel(context, sound, customSound, base, fasting ? main.getName().toString() : title);
-        Uri source = reminderPlayback(manager, main, channel, settings, options, timelyAudio);
+        Uri source = reminderPlayback(manager, main, channel, timelyAudio);
         return TimedAlerts.present(context, turn, settings, null, title, body, source,
                 source == null && options.timed() ? null : channel, options);
     }
 
-    // Full-screen one-shot alerts play the selected channel sound once via the service.
-    // Always honor both the base channel and the user's sound-specific channel.
+    // Keep even one-shot clips under the same audio focus and media interruption policy.
     private static Uri reminderPlayback(NotificationManager manager, NotificationChannel base, String channel,
-                                        AppSettings settings, AlertOptions options, boolean timelyAudio) {
+                                        boolean timelyAudio) {
         if (!timelyAudio || QUIET_CHANNEL.equals(channel)) return null;
-        return options.timed() || settings.popupReminders && TimedAlerts.canShowScreen(manager)
-                ? playableChannelSound(manager, base, channel) : null;
+        return playableChannelSound(manager, base, channel);
     }
 
     private static Uri playableChannelSound(NotificationManager manager, NotificationChannel base, String selected) {
@@ -907,12 +911,33 @@ public final class AlertScheduler {
                     Bundle boundaryEvent = event(QUIET_BOUNDARY, "", "", "");
                     // Only actual entry/exit from quiet mode has a start/end sound.
                     // VIBRATE <-> SILENT still needs resynchronization, but no false boundary cue.
-                    if ((before == AppSettings.MuteMode.OFF) != (at == AppSettings.MuteMode.OFF)) {
+                    if (at == AppSettings.MuteMode.DND) {
+                        timeline.computeIfAbsent(boundary - DND_LEAD_MS, ignored -> new ArrayList<>())
+                                .add(event(DND_WARNING, "", "", ""));
+                    } else if (before != AppSettings.MuteMode.DND
+                            && (before == AppSettings.MuteMode.OFF) != (at == AppSettings.MuteMode.OFF)) {
                         boundaryEvent.putBoolean("quietActive", at != AppSettings.MuteMode.OFF);
                     }
                     events.add(boundaryEvent);
                 }
             }
+        }
+
+        QuietCueType transitionCue(List<Bundle> events, long at, long now, boolean quiet, boolean releasedDnd) {
+            if (now < at - 1_000L || now - at >= 5 * MINUTE_MS) return null;
+            if (includes(events, DND_WARNING) && now < at + DND_LEAD_MS
+                    && quietModeAt(at + DND_LEAD_MS - 1) != AppSettings.MuteMode.DND
+                    && quietModeAt(at + DND_LEAD_MS) == AppSettings.MuteMode.DND) {
+                return QuietCueType.BEFORE_DND;
+            }
+            if (!includes(events, QUIET_BOUNDARY)) return null;
+            var before = quietModeAt(at - 1);
+            var after = quietModeAt(at);
+            if (before == after || after == AppSettings.MuteMode.DND) return null;
+            if (before == AppSettings.MuteMode.DND) return releasedDnd ? QuietCueType.AFTER_DND : null;
+            Boolean target = quietBoundaryTarget(events);
+            if (target == null || target != quiet || target != (after != AppSettings.MuteMode.OFF)) return null;
+            return target ? QuietCueType.START : QuietCueType.END;
         }
 
         boolean isQuietAt(long time) {
@@ -929,6 +954,13 @@ public final class AlertScheduler {
                 }
             }
             return selected;
+        }
+
+        long quietSafetyCheck(long time) {
+            long end = quietEnd(time);
+            // Give the actual boundary alarm first chance to restore the phone and
+            // play the exit cue. This backup only recovers a missed boundary.
+            return end == 0 ? 0 : end + 10_000L;
         }
 
         long quietEnd(long time) {

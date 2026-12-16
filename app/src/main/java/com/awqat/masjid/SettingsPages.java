@@ -71,6 +71,7 @@ final class SettingsPages {
     private final PrayerLocation location;
     private boolean locationPermissionPending;
     private View quietHeading;
+    private final List<Runnable> refreshAlertPermissions = new ArrayList<>(2);
     private final List<AlertDialog> openDialogs = new ArrayList<>();
     private enum Section { PRAYERS, NOTIFICATIONS, LOCATION, CALENDAR, APPEARANCE, BACKUP, ABOUT }
     private Section section;
@@ -222,6 +223,7 @@ final class SettingsPages {
 
     void render(LinearLayout page) {
         quietHeading = null;
+        refreshAlertPermissions.clear();
         prayerNumberControls.clear();
         if (prayerPage != null) {
             String back = section == Section.NOTIFICATIONS ? activity.getString(R.string.prayer_back_to_notifications)
@@ -445,7 +447,7 @@ final class SettingsPages {
         ui.gap(page, 8);
         LinearLayout quiet = settingsGroup(page, R.string.settings_panel_quiet);
         quietHeading = quiet;
-        renderQuiet(page, quiet);
+        renderQuiet(quiet);
 
         ui.gap(page, 8);
         LinearLayout permissions = settingsGroup(page, R.string.settings_panel_permissions);
@@ -505,10 +507,35 @@ final class SettingsPages {
         option(notifications, tr("التنبيه الدقيق"), exactStatus, Build.VERSION.SDK_INT >= 31 ? this::exactPermission : null);
         NotificationManager manager = activity.getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 34 && manager != null) {
-            option(notifications, activity.getString(R.string.alert_display_permission), manager.canUseFullScreenIntent() ? tr("مسموح")
-                    : activity.getString(R.string.settings_fullscreen_permissions_hint),
-                () -> openSettings(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, true));
+            alertPermission(notifications, R.string.alert_display_permission,
+                    () -> manager.canUseFullScreenIntent() ? tr("مسموح")
+                            : activity.getString(R.string.settings_fullscreen_permissions_hint),
+                    () -> openSettings(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, true));
         }
+        alertPermission(notifications, R.string.alert_overlay_permission,
+                () -> Settings.canDrawOverlays(activity) ? tr("مسموح") : activity.getString(R.string.alert_overlay_off),
+                this::openOverlayPermission);
+        activity.note(notifications, activity.getString(R.string.alert_overlay_hint));
+    }
+
+    private void alertPermission(LinearLayout card, int label, Supplier<String> status, Runnable open) {
+        String title = activity.getString(label);
+        TextView value = valueRow(card, title, status.get(), ignored -> open.run(), true);
+        refreshAlertPermissions.add(() -> updateOption(value, title, status.get()));
+    }
+
+    private void updateOption(TextView value, String title, String current) {
+        if (current.contentEquals(value.getText())) return;
+        value.setText(current);
+        ((View) value.getParent()).setContentDescription(title + ". " + current);
+    }
+
+    private void openOverlayPermission() {
+        // Android 11+ can present the full application list, even with a package URI.
+        if (Build.VERSION.SDK_INT >= 30) {
+            activityToast(activity.getString(R.string.alert_overlay_find_app, activity.getString(R.string.app_name)));
+        }
+        openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, true);
     }
 
     private void renderNextPrayerStatus(LinearLayout status) {
@@ -529,57 +556,46 @@ final class SettingsPages {
                 this::openStatusChannel);
     }
 
-    private void renderQuiet(LinearLayout page, LinearLayout quiet) {
+    private void renderQuiet(LinearLayout quiet) {
         boolean locked = settings.prayersLocked();
         if (locked) activity.note(quiet, activity.getString(R.string.prayer_lock_read_only));
-        quietSoundOption(quiet, true);
-        quietSoundOption(quiet, false);
+        for (QuietCueType type : QuietCueType.values()) quietSoundOption(quiet, type);
         navigation(quiet, tr("صامت الصلوات اليومية"), activity.getString(R.string.settings_quiet_prayers_summary),
             this::openPrayerDirectoryFromNotifications);
     }
 
-    private void quietSoundOption(LinearLayout parent, boolean starting) {
-        AppSettings.ReminderSound selected = starting ? settings.quietStartSound : settings.quietEndSound;
-        String title = activity.getString(starting ? R.string.settings_quiet_sound_start : R.string.settings_quiet_sound_end);
-        String value = ReminderSoundPicker.label(activity, selected, "");
-        if (settings.prayersLocked()) prayerOptionRow(parent, title,
-                value + " · " + activity.getString(R.string.prayer_state_locked), null);
-        else option(parent, title, value, () -> chooseQuietSound(starting));
+    private void quietSoundOption(LinearLayout parent, QuietCueType type) {
+        String title = switch (type) {
+            case START -> activity.getString(R.string.settings_quiet_sound_start);
+            case END -> activity.getString(R.string.alert_quiet_return_normal);
+            case BEFORE_DND -> activity.getString(R.string.alert_quiet_before_dnd,
+                    digits(Long.toString(AlertScheduler.DND_LEAD_MS / 1000L)));
+            case AFTER_DND -> activity.getString(R.string.alert_quiet_after_dnd);
+        };
+        String label = recordingLabel(settings.quietCue(type));
+        if (settings.prayersLocked()) {
+            prayerOptionRow(parent, title, label + " · " + activity.getString(R.string.prayer_state_locked), null);
+            return;
+        }
+        valueRow(parent, title, label, selected -> chooseQuietSound(type, title, selected), true);
     }
 
-    private void chooseQuietSound(boolean starting) {
-        AppSettings.ReminderSound[] sounds = {
-                AppSettings.ReminderSound.DEFAULT,
-                AppSettings.ReminderSound.SINGLE_CLICK_ALT,
-                AppSettings.ReminderSound.DOUBLE_CLICK,
-                AppSettings.ReminderSound.DOUBLE_CLICK_ALT,
-                AppSettings.ReminderSound.BIRD_SHARP,
-                AppSettings.ReminderSound.BIRD_SOFT,
-                AppSettings.ReminderSound.CANARY,
-                AppSettings.ReminderSound.BIRDS_WATER,
-                AppSettings.ReminderSound.SILENT
-        };
-        AppSettings.ReminderSound selected = starting ? settings.quietStartSound : settings.quietEndSound;
-        String[] labels = new String[sounds.length];
-        int checked = 0;
-        for (int i = 0; i < sounds.length; i++) {
-            labels[i] = ReminderSoundPicker.label(activity, sounds[i], "");
-            if (sounds[i] == selected) checked = i;
+    private void chooseQuietSound(QuietCueType type, String title, TextView selected) {
+        if (settings.prayersLocked()) return;
+        ArrayList<String> sounds = new ArrayList<>();
+        for (String key : CueSounds.BUILT_IN.keySet()) {
+            if (CueSounds.offered(key)) sounds.add(key);
         }
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(starting ? R.string.settings_quiet_sound_start : R.string.settings_quiet_sound_end)
-                .setMessage(R.string.settings_sound_choose_hint)
-                .setSingleChoiceItems(labels, checked, (choice, which) -> {
+        sounds.addAll(settings.voices.keySet());
+        choose(title, sounds.toArray(String[]::new), sounds.indexOf(settings.quietCue(type)), this::recordingLabel,
+                index -> {
                     if (settings.prayersLocked()) return;
-                    if (starting) settings.quietStartSound = sounds[which];
-                    else settings.quietEndSound = sounds[which];
-                    choice.dismiss();
-                    activity.changed();
-                    AdhanService.previewQuietSound(activity, sounds[which]);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .create();
-        dialog.show();
+                    String key = sounds.get(index);
+                    settings.setQuietCue(type, key);
+                    updateOption(selected, title, recordingLabel(settings.quietCue(type)));
+                    markDraftChanged();
+                    AdhanService.previewQuietSound(activity, key);
+                }, activity::updateSettingsSave);
     }
 
     void openNotificationSettings(Runnable afterOpen) {
@@ -684,6 +700,7 @@ final class SettingsPages {
 
     void leaveSettings(Runnable leave) {
         resolveDraft(() -> {
+            refreshAlertPermissions.clear();
             if (section == Section.BACKUP) activity.backupPage.cancelPendingRestore();
             section = null;
             prayerDirectoryFromNotifications = false;
@@ -1581,7 +1598,7 @@ final class SettingsPages {
     }
 
     private void option(LinearLayout card, String title, String detail, Runnable action) {
-        valueRow(card, title, detail, action, true);
+        valueRow(card, title, detail, action == null ? null : ignored -> action.run(), true);
     }
 
     private void navigation(LinearLayout card, String title, String detail, Runnable action) {
@@ -1593,23 +1610,23 @@ final class SettingsPages {
     }
 
     private void prayerOptionRow(LinearLayout card, String title, String detail, Runnable action) {
-        valueRow(card, title, detail, action, action != null);
+        valueRow(card, title, detail, action == null ? null : ignored -> action.run(), action != null);
     }
 
-    private void valueRow(LinearLayout card, String title, String value, Runnable action, boolean enabled) {
+    private TextView valueRow(LinearLayout card, String title, String value, Consumer<TextView> action, boolean enabled) {
         LinearLayout row = ui.row();
         ui.pad(row, 10, 2, 2);
         row.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
         row.setEnabled(enabled);
         TextView label = ui.text(title, 14, enabled ? INK : SUB, true);
         row.addView(label, new LinearLayout.LayoutParams(0, WRAP, 1.15f));
-        if (!value.isEmpty()) {
-            TextView selected = ui.text(value, 13, action == null ? SUB : ACCENT, false);
+        TextView selected = value.isEmpty() ? null : ui.text(value, 13, action == null ? SUB : ACCENT, false);
+        if (selected != null) {
             selected.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             selected.setPaddingRelative(ui.dp(6), 0, 0, 0);
             row.addView(selected, new LinearLayout.LayoutParams(0, WRAP, 1));
         }
-        if (action != null) ui.action(row, Color.TRANSPARENT, CONTROL_RADIUS_DP, action);
+        if (action != null) ui.action(row, Color.TRANSPARENT, CONTROL_RADIUS_DP, () -> action.accept(selected));
         if (action != null || !enabled) {
             row.setContentDescription(value.isEmpty() ? title : title + ". " + value);
             row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -1618,6 +1635,7 @@ final class SettingsPages {
             }
         }
         addRow(card, row);
+        return selected;
     }
 
     private View settingsRow(LinearLayout card, String title, String detail, String indicator, Runnable action, boolean enabled) {
@@ -1923,7 +1941,7 @@ final class SettingsPages {
             Intent intent = new Intent(action);
             if (packageUri) intent.setData(Uri.parse("package:" + activity.getPackageName()));
             activity.startActivity(intent);
-        } catch (ActivityNotFoundException e) {
+        } catch (ActivityNotFoundException | SecurityException e) {
             activityToast(tr("افتح الإعدادات من قائمة النظام"));
         }
     }
@@ -2292,7 +2310,10 @@ final class SettingsPages {
     }
 
     void checkForUpdates() { releaseActions.checkUpdate(); }
-    void resumeUpdates() { releaseActions.resumeInstall(); }
+    void resumeUpdates() {
+        for (Runnable refresh : refreshAlertPermissions) refresh.run();
+        releaseActions.resumeInstall();
+    }
     void pauseUpdates() { releaseActions.pauseInstall(); }
 
     private void activityToast(String message) {

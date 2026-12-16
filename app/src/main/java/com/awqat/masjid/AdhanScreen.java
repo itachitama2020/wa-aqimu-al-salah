@@ -86,6 +86,7 @@ public final class AdhanScreen extends LocalizedActivity {
             }
         });
         setContentView(backdrop);
+        AlertPresentation.attach(this);
         screen.requestApplyInsets();
     }
 
@@ -137,6 +138,11 @@ public final class AdhanScreen extends LocalizedActivity {
         super.onResume();
         Bundle data = getIntent().getBundleExtra(TimedAlerts.SERVICE_DATA);
         if (data != null && !TimedAlerts.isCurrent(this, data)) finish();
+    }
+
+    @Override protected void onDestroy() {
+        AlertPresentation.detach(this);
+        super.onDestroy();
     }
 
     @Override protected void onPause() {
