@@ -526,6 +526,12 @@ public final class MainActivity extends LocalizedActivity {
         if (tab == 0) {
             ImageView logo = new ImageView(this);
             logo.setImageResource(R.drawable.ic_awqat);
+            logo.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getWidth() * .23f);
+                }
+            });
+            logo.setClipToOutline(true);
             LinearLayout.LayoutParams logoSize = new LinearLayout.LayoutParams(ui.dp(TOUCH_TARGET_DP), ui.dp(TOUCH_TARGET_DP));
             logoSize.setMarginEnd(ui.dp(9));
             if (todayView) {

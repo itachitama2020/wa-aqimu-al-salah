@@ -357,6 +357,60 @@ public class GitHubReleasesTest {
         };
     }
 
+    private String digest(byte[] data) throws Exception {
+        return "sha256:" + String.format("%064x", new java.math.BigInteger(1,
+                java.security.MessageDigest.getInstance("SHA-256").digest(data)));
+    }
+
+    @Test public void incrementalDownloadMatchesInstalledVersionAndChecksRebuiltApk() throws Exception {
+        byte[] apk = new byte[55];
+        apk[54] = 7;
+        byte[] patch = java.nio.ByteBuffer.allocate(17).putInt(0x41514431).putInt(-54)
+                .putInt(0).putInt(1).put((byte) 7).array();
+        JSONObject metadata = complete("v1.0.2");
+        JSONArray assets = metadata.getJSONArray("assets");
+        assets.getJSONObject(0).put("digest", digest(apk));
+        JSONObject part = new JSONObject().put("name", "from-1.0.1.aqd").put("state", "uploaded")
+                .put("browser_download_url", releases.releasesUrl() + "/download/v1.0.2/from-1.0.1.aqd")
+                .put("digest", digest(patch)).put("size", patch.length);
+        assets.put(part);
+        assertNull(releases.parseLatestRelease(metadata.toString(), "1.0.0").delta());
+        GitHubReleases.Release release = releases.parseLatestRelease(metadata.toString(), "1.0.1");
+        assertEquals(17, release.transferSize());
+        List<URL> visits = new ArrayList<>();
+        GitHubReleases client = new GitHubReleases("Owner/wa-aqimu-al-salah", url -> {
+            visits.add(url);
+            byte[] body = url.getPath().endsWith(".aqd") ? patch : apk;
+            return response(url, 200, null, body.length, body);
+        });
+        File base = files.newFile(), target = files.newFile();
+        Files.write(base.toPath(), new byte[54]);
+        AtomicBoolean fallback = new AtomicBoolean();
+        client.downloadUpdate(release, base, target, () -> true, b -> {}, b -> {}, () -> fallback.set(true));
+        assertArrayEquals(apk, Files.readAllBytes(target.toPath()));
+        assertEquals(1, visits.size());
+        assertFalse(fallback.get());
+        byte[] wrong = new byte[54];
+        wrong[2] = 9;
+        Files.write(base.toPath(), wrong);
+        client.downloadUpdate(release, base, target, () -> true, b -> {}, b -> {}, () -> fallback.set(true));
+        assertTrue(fallback.get());
+        assertEquals(3, visits.size());
+        assertArrayEquals(apk, Files.readAllBytes(target.toPath()));
+        assertFalse(new File(target + ".aqd").exists());
+        assertThrows(IOException.class, () -> client.downloadUpdate(release, base, target,
+                () -> false, b -> {}, b -> {}, () -> org.junit.Assert.fail()));
+        assertEquals(3, visits.size());
+        GitHubReleases.RequestFailure storage = assertThrows(GitHubReleases.RequestFailure.class,
+                () -> client.downloadUpdate(release, new File(files.getRoot(), "absent.apk"), target,
+                        () -> true, b -> {}, b -> {}, () -> org.junit.Assert.fail()));
+        assertEquals(GitHubReleases.Failure.STORAGE, storage.reason);
+        assertEquals(4, visits.size());
+        part.put("browser_download_url", "https://example.org/from-1.0.1.aqd");
+        assertNull(client.parseLatestRelease(metadata.toString(), "1.0.1").delta());
+    }
+
+
     private JSONObject complete(String tag) throws Exception {
         JSONObject asset = new JSONObject().put("name", GitHubReleases.APK_ASSET).put("state", "uploaded")
                 .put("size", 55).put("browser_download_url", releases.releasesUrl() + "/download/" + tag + "/" + GitHubReleases.APK_ASSET);

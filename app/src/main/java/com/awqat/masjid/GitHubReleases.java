@@ -69,7 +69,13 @@ final class GitHubReleases {
         HttpURLConnection open(URL url) throws IOException;
     }
 
-    record Release(String version, URL downloadUrl, long size, String sha256) {
+    record Release(String version, URL downloadUrl, long size, String sha256, Release delta) {
+        Release(String version, URL downloadUrl, long size, String sha256) {
+            this(version, downloadUrl, size, sha256, null);
+        }
+
+        long transferSize() { return delta == null ? size : delta.size(); }
+
         Release(String version, URL downloadUrl, long size) {
             this(version, downloadUrl, size, null);
         }
@@ -162,13 +168,63 @@ final class GitHubReleases {
                     String digest = asset.isNull("digest") ? "" : asset.optString("digest", "");
                     Matcher sha256 = DIGEST.matcher(digest);
                     if (!digest.isEmpty() && !sha256.matches()) throw new RequestFailure(Failure.RESPONSE, false);
-                    return new Release(number, new URL(expectedUrl), size, digest.isEmpty() ? null : sha256.group(1));
+                    Release patch = digest.isEmpty() ? null : findDelta(assets, installed, tag, number, size);
+                    return new Release(number, new URL(expectedUrl), size, digest.isEmpty() ? null : sha256.group(1), patch);
                 }
             }
             throw new RequestFailure(Failure.UNAVAILABLE, false);
         } catch (JSONException malformed) {
             throw new RequestFailure(Failure.RESPONSE, false);
         }
+    }
+
+    private Release findDelta(JSONArray assets, Matcher installed, String tag, String number, long size) throws IOException {
+        String name = "from-" + installed.group(1) + "." + installed.group(2) + "." + installed.group(3) + ".aqd";
+        String url = releasesUrl() + "/download/" + tag + "/" + name;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset == null || !name.equals(asset.optString("name"))) continue;
+            long bytes = asset.optLong("size");
+            Matcher hash = DIGEST.matcher(asset.optString("digest"));
+            if (bytes > 4 && bytes < size && hash.matches() && "uploaded".equals(asset.optString("state"))
+                    && matchesVersionedUrl(asset.optString("browser_download_url"), url)) {
+                return new Release(number, new URL(url), bytes, hash.group(1));
+            }
+        }
+        return null;
+    }
+
+    void downloadUpdate(Release release, File base, File target, BooleanSupplier active,
+                        LongConsumer progress, LongConsumer fullProgress, Runnable switchToFull) throws IOException {
+        Release delta = release.delta();
+        if (delta != null) {
+            File patch = new File(target.getPath() + ".aqd");
+            try {
+                Files.deleteIfExists(patch.toPath());
+                // Only findDelta constructs the pinned, version-specific patch URL.
+                fetch(delta, patch, active, progress);
+                try {
+                    ApkDelta.apply(base, patch, target, release.size(), active);
+                } catch (java.util.zip.ZipException | EOFException invalid) {
+                    throw new RequestFailure(Failure.INTEGRITY, false);
+                } catch (InterruptedIOException canceled) {
+                    throw canceled;
+                } catch (IOException storage) {
+                    throw new RequestFailure(Failure.STORAGE, false);
+                }
+                verifyDigest(release, target);
+                return;
+            } catch (IOException failure) {
+                Files.deleteIfExists(target.toPath());
+                if (!active.getAsBoolean() || Thread.currentThread().isInterrupted()
+                        || !(failure instanceof RequestFailure request)
+                        || (request.reason != Failure.INTEGRITY && request.reason != Failure.UNAVAILABLE)) throw failure;
+                switchToFull.run();
+            } finally {
+                Files.deleteIfExists(patch.toPath());
+            }
+        }
+        download(release, target, active, delta == null ? progress : fullProgress);
     }
 
     // The caller owns the private temporary file and removes it if verification or installation fails.
@@ -185,6 +241,10 @@ final class GitHubReleases {
                 || !isVersionedAsset(release.downloadUrl(), release.version())) {
             throw new IOException("Invalid GitHub update asset");
         }
+        fetch(release, target, continueTransfer, progress);
+    }
+
+    private void fetch(Release release, File target, BooleanSupplier continueTransfer, LongConsumer progress) throws IOException {
         long start = clock.getAsLong();
         try {
             transfer(release, target, 0, start, continueTransfer, progress);

@@ -192,7 +192,7 @@ final class ReleaseActions {
         if (activity.isDestroyed() || activity.isFinishing()) return;
         AppUpdateInstall.State state = install.state();
         if (!install.hidden() && state == displayed && installDialog != null && installDialog.isShowing()) {
-            if (progress != null) progress.update(install.downloadedBytes());
+            if (progress != null) progress.update(install.downloadedBytes(), install.totalBytes(), install.incremental());
             return;
         }
         progress = null;
@@ -223,7 +223,7 @@ final class ReleaseActions {
             case CHECKING, DOWNLOADING, INSTALLING -> {
                 if (state == AppUpdateInstall.State.DOWNLOADING) {
                     progress = new UpdateProgressView(activity, install.totalBytes());
-                    progress.update(install.downloadedBytes());
+                    progress.update(install.downloadedBytes(), install.totalBytes(), install.incremental());
                     detail.setView(progress);
                 } else {
                     detail.setMessage(state == AppUpdateInstall.State.CHECKING

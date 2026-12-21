@@ -10,7 +10,7 @@ import android.widget.TextView;
 import java.util.Locale;
 
 final class UpdateProgressView extends LinearLayout {
-    private final long total;
+    private long total;
     private final TextView status, percent, amount;
     private final ProgressBar bar;
 
@@ -38,6 +38,12 @@ final class UpdateProgressView extends LinearLayout {
         text.setGravity(Gravity.CENTER);
         addView(text, new LayoutParams(Ui.MATCH, Ui.WRAP));
         return text;
+    }
+
+    void update(long bytes, long total, boolean incremental) {
+        this.total = total;
+        update(bytes);
+        if (incremental && bytes < total) status.setText(R.string.update_delta);
     }
 
     void update(long bytes) {

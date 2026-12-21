@@ -41,7 +41,8 @@ final class AppUpdateInstall {
     private long downloaded;
 
     long downloadedBytes() { return downloaded; }
-    long totalBytes() { return release == null ? 0 : release.size(); }
+    long totalBytes() { return samples == null ? 0 : samples.size; }
+    boolean incremental() { return release != null && totalBytes() < release.size(); }
 
     // Network callbacks are serialized by the download worker. Publish only useful samples.
     private final class Samples implements java.util.function.LongConsumer {
@@ -254,7 +255,7 @@ final class AppUpdateInstall {
         GitHubReleases selectedSource = source;
         GitHubReleases.Release selectedRelease = release;
         downloaded = 0;
-        Samples current = new Samples(selectedRelease.size());
+        Samples current = new Samples(selectedRelease.transferSize());
         samples = current;
         report(State.DOWNLOADING);
         // Scheduled transfers already run under AutoUpdateJob. Only user actions may start this service.
@@ -271,7 +272,15 @@ final class AppUpdateInstall {
                 }
                 try {
                     Files.deleteIfExists(archive.toPath());
-                    selectedSource.download(selectedRelease, archive, () -> automaticAllowed(run), current);
+                    Samples full = new Samples(selectedRelease.size());
+                    selectedSource.downloadUpdate(selectedRelease, new File(app.getApplicationInfo().sourceDir),
+                            archive, () -> automaticAllowed(run), current, full, () -> main.post(() -> {
+                                if (samples != current) return;
+                                samples = full;
+                                downloaded = 0;
+                                if (transferObserver != null) transferObserver.run();
+                                if (observer != null && !hidden) observer.run();
+                            }));
                 } catch (IOException | RuntimeException failure) {
                     // Network exceptions can include temporary signed download URLs in their messages.
                     android.util.Log.w("AppUpdateInstall", "Update download failed: " + failure.getClass().getSimpleName());

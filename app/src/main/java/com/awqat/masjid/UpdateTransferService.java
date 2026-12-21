@@ -50,6 +50,8 @@ public final class UpdateTransferService extends Service {
         return START_NOT_STICKY;
     }
 
+    private long lastTotal;
+
     private int percent() {
         long total = install.totalBytes();
         return total <= 0 ? 0 : (int) Math.min(100, install.downloadedBytes() * 100L / total);
@@ -61,7 +63,8 @@ public final class UpdateTransferService extends Service {
                 .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Notification.Builder builder = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(local.getString(progress == 100 ? R.string.update_verifying : R.string.update_install_downloading))
+                .setContentTitle(local.getString(progress == 100 ? R.string.update_verifying
+                        : install.incremental() ? R.string.update_delta : R.string.update_install_downloading))
                 .setContentText(DisplayFormat.digits(progress) + "%")
                 .setContentIntent(PendingIntent.getActivity(this, ID, open, PendingIntent.FLAG_IMMUTABLE))
                 .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
@@ -78,7 +81,8 @@ public final class UpdateTransferService extends Service {
             return;
         }
         int next = percent();
-        if (last == next) return;
+        if (last == next && lastTotal == install.totalBytes()) return;
+        lastTotal = install.totalBytes();
         last = next;
         try {
             manager.notify(ID, notification(next));
