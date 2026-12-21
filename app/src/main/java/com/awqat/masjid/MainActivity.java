@@ -492,6 +492,10 @@ public final class MainActivity extends LocalizedActivity {
         updateBackNavigation();
     }
 
+    void keepSettingsScrollOnLayout() {
+        if (scroll != null) scroll.restore(scroll.position());
+    }
+
     void updateSettingsSave() {
         boolean show = tab == 3 && preferences.canSaveSection();
         if (!show) {

@@ -7,12 +7,6 @@ import static com.awqat.masjid.DisplayFormat.gregorianLabel;
 import static com.awqat.masjid.Ui.*;
 
 import android.app.DatePickerDialog;
-import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.RectF;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -116,7 +110,7 @@ public final class MoonActivity extends LocalizedActivity {
         hero.setBackground(ui.shape(getColor(R.color.panel_background), 23));
         ui.pad(hero, 14, 10, 14);
         hero.setGravity(Gravity.CENTER);
-        hero.addView(new MoonDisk(this, phase.angle), new LinearLayout.LayoutParams(ui.dp(200), ui.dp(200)));
+        hero.addView(new AlertMoonView(this, phase.angle), new LinearLayout.LayoutParams(ui.dp(200), ui.dp(200)));
         TextView name = ui.text(phaseName(phase.angle), 23, getColor(R.color.panel_silver_text), true);
         name.setGravity(Gravity.CENTER);
         hero.addView(name);
@@ -230,39 +224,4 @@ public final class MoonActivity extends LocalizedActivity {
         }
     }
 
-    private static final class MoonDisk extends View {
-        private static final int SIZE = 192;
-        private final Bitmap shading;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-
-        MoonDisk(Context context, double phase) {
-            super(context);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            double direction = Math.toRadians(phase);
-            int[] pixels = new int[SIZE * SIZE];
-            for (int y = 0; y < SIZE; y++) {
-                for (int x = 0; x < SIZE; x++) {
-                    double dx = (x + 0.5) / (SIZE / 2.0) - 1;
-                    double dy = (y + 0.5) / (SIZE / 2.0) - 1;
-                    double r2 = dx * dx + dy * dy;
-                    if (r2 >= 1) continue;
-                    double z = Math.sqrt(1 - r2);
-                    double sunlight = Math.max(0, dx * Math.sin(direction) - z * Math.cos(direction));
-                    double surface = 0.88 + 0.06 * Math.sin(21 * dx + 6 * Math.cos(dy * 7))
-                        + 0.04 * Math.sin(34 * dy + dx * 8);
-                    double glow = Math.sqrt(sunlight) * surface;
-                    pixels[y * SIZE + x] = Color.rgb((int) (34 + glow * 216),
-                        (int) (41 + glow * 197), (int) (39 + glow * 160));
-                }
-            }
-            shading = Bitmap.createBitmap(pixels, SIZE, SIZE, Bitmap.Config.ARGB_8888);
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            float side = Math.min(getWidth(), getHeight()) * 0.84f;
-            float x = (getWidth() - side) / 2;
-            float y = (getHeight() - side) / 2;
-            canvas.drawBitmap(shading, null, new RectF(x, y, x + side, y + side), paint);
-        }
-    }
 }

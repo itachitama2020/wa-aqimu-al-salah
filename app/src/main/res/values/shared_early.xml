@@ -1,0 +1,4 @@
+<resources>
+    <string name="shared_early_display">العرض وحركات الإيقاف لجميع الصلوات</string>
+    <string name="shared_early_disabled">للتعديل، فعّل «عرض إشعارات أخرى» من إعدادات الإشعارات.</string>
+</resources>

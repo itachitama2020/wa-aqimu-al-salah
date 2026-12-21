@@ -17,8 +17,61 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class AlertGestureTest {
+    @Test public void zeroAndOneHaveOneRandomStopAndThreeImmediateSnoozes() {
+        Random random = new Random(42);
+        var directions = new java.util.HashSet<Integer>();
+        for (int n = 0; n <= 1; n++) {
+            for (int sample = 0; sample < 48; sample++) {
+                AlertGesture g = new AlertGesture(n, true, random);
+                int red = 0;
+                for (int d = 0; d < 4; d++) {
+                    g.reset();
+                    assertTrue(g.visible(d));
+                    if (g.stops(d)) { red++; directions.add(d); }
+                    assertEquals(g.stops(d) ? STOP : SNOOZE, g.hit(d));
+                    assertEquals(NONE, g.release());
+                    assertEquals(NONE, g.hit(d));
+                }
+                assertEquals(1, red);
+                AlertGesture exhausted = new AlertGesture(n, false, random);
+                int visible = 0;
+                for (int d = 0; d < 4; d++) if (exhausted.visible(d)) {
+                    visible++;
+                    assertEquals(STOP, exhausted.hit(d));
+                }
+                assertEquals(1, visible);
+            }
+        }
+        assertEquals(4, directions.size());
+    }
+
+    @Test public void directDragFinishesOnceAndZeroSurvivesReload() {
+        Context app = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(app);
+        settings.earlyStopMoves = settings.stopMoves = settings.adhanStopMoves = 0;
+        settings.save();
+        AppSettings restored = new AppSettings(app);
+        assertEquals(0, restored.stopMoves);
+        assertEquals(0, restored.earlyStopMoves);
+        assertEquals(1, restored.adhanStopMoves);
+        for (int n = 0; n <= 1; n++) {
+            var results = new ArrayList<AlertGesture.Result>();
+            TextView hint = new TextView(app);
+            var v = new AlertSwipeView(app, n, true, hint, new TextView(app), results::add);
+            v.layout(0, 0, 360, 360);
+            assertEquals(app.getString(R.string.swipe_choice), hint.getText().toString());
+            for (int d = 0; d < 4; d++) assertTrue(v.showsArrow(d));
+            touch(v, MotionEvent.ACTION_DOWN, 180);
+            touch(v, MotionEvent.ACTION_MOVE, 53);
+            assertEquals(1, results.size());
+            touch(v, MotionEvent.ACTION_UP, 53);
+            advance(501);
+            assertEquals(1, results.size());
+            for (int d = 0; d < 4; d++) assertFalse(v.showsArrow(d));
+        }
+    }
     @Test public void anyFirstDirectionThenOnlyAnotherDirectionAndOneTerminalAction() {
-        for (int n = 1; n <= 10; n++) {
+        for (int n = 2; n <= 10; n++) {
             for (int start = 0; start < 4; start++) {
                 AlertGesture g = new AlertGesture(n, true, new Random(start));
                 int dir = start;
@@ -104,7 +157,7 @@ public class AlertGestureTest {
     @Test public void continuousDragMustHitEachVisibleArrowToStop() {
         Context app = RuntimeEnvironment.getApplication();
         int[] x = {180, 307, 180, 53}, y = {53, 180, 307, 180};
-        for (int n = 1; n <= 10; n++) {
+        for (int n = 2; n <= 10; n++) {
             var results = new ArrayList<AlertGesture.Result>();
             var v = new AlertSwipeView(app, n, true, new TextView(app), new TextView(app), results::add);
             v.layout(0, 0, 360, 360);

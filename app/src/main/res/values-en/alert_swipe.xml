@@ -8,4 +8,5 @@
     <string name="swipe_channel">Reminder alarms</string>
     <string name="swipe_final">Release to snooze or continue to stop</string>
     <string name="swipe_continue">Keep dragging to the next arrow</string>
+    <string name="swipe_choice">Drag to the double-ringed red arrow to stop, or any blue arrow to snooze</string>
 </resources>

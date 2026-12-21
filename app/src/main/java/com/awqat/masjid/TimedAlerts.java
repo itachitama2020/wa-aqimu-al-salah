@@ -51,12 +51,12 @@ final class TimedAlerts {
 
     static boolean present(Context context, Turn turn, AppSettings settings, PrayerEngine.Prayer earlyPrayer,
                            String title, String body, Uri path, String fallbackChannel, AlertOptions options) {
-        return present(context, turn, settings, earlyPrayer, title, body, path, fallbackChannel, options, null);
+        return present(context, turn, settings, earlyPrayer, title, body, path, fallbackChannel, options, null, null);
     }
 
     static boolean present(Context context, Turn turn, AppSettings settings, PrayerEngine.Prayer earlyPrayer,
                            String title, String body, Uri path, String fallbackChannel, AlertOptions options,
-                           SunriseAlerts.Rule sunrise) {
+                           SunriseAlerts.Rule sunrise, ReminderScene scene) {
         if (!PrayerNotifications.allowed(context)) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return false;
@@ -72,6 +72,7 @@ final class TimedAlerts {
         data.putString("alertKind", early ? "early" : "reminder");
         data.putInt("prayer", early ? earlyPrayer.ordinal() : -1);
         data.putInt("stopMoves", early ? settings.earlyStopMoves : settings.stopMoves);
+        if (scene != null) scene.write(data);
         if (sunrise != null) {
             data.putString("alertKind", "sunrise");
             data.putString("sunriseSlot", sunrise.slot().name());

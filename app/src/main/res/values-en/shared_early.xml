@@ -1,0 +1,4 @@
+<resources>
+    <string name="shared_early_display">Display and stop gestures for all prayers</string>
+    <string name="shared_early_disabled">To edit, turn on “Show other notifications” in notification settings.</string>
+</resources>

@@ -50,7 +50,8 @@ final class AlertSwipeView extends View {
 
     private void updateHint() {
         int text;
-        if (gesture.total == 1) text = R.string.swipe_stop;
+        if (gesture.directChoice()) text = R.string.swipe_choice;
+        else if (gesture.total == 1) text = R.string.swipe_stop;
         else if (gesture.step() == 1) text = R.string.swipe_begin;
         else if (!gesture.snoozable) text = gesture.last() ? R.string.swipe_stop : R.string.swipe_continue;
         else text = gesture.last() ? R.string.swipe_final : R.string.swipe_more;
@@ -144,7 +145,11 @@ final class AlertSwipeView extends View {
             if (showsArrow(i)) {
                 canvas.save();
                 canvas.translate(0, -reach);
-                disc(canvas, radius * .76f, gesture.last() ? red : blue);
+                disc(canvas, radius * .76f, gesture.stops(i) ? red : blue);
+                if (gesture.directChoice() && gesture.stops(i)) {
+                    paint.setStrokeWidth(radius * .045f);
+                    canvas.drawCircle(0, 0, radius * .89f, paint);
+                }
                 paint.setStrokeWidth(radius * .09f);
                 canvas.drawPath(arrow, paint);
                 canvas.restore();
@@ -184,8 +189,9 @@ final class AlertSwipeView extends View {
             }
             if (mustLeave) break;
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            if (gesture.hit(i) == AlertGesture.Result.STOP) {
-                complete(AlertGesture.Result.STOP);
+            AlertGesture.Result hit = gesture.hit(i);
+            if (hit != AlertGesture.Result.NONE) {
+                complete(hit);
                 return true;
             }
             waiting = true;

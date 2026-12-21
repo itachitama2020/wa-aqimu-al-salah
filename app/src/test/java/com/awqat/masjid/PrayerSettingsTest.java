@@ -156,17 +156,23 @@ public class PrayerSettingsTest {
             assertFalse(activity.settings.popupFor(ASR));
             assertTrue(byDescription(activity, "الأذان · شاشة كاملة").performClick());
             tapText(prayerNumber(content(activity), "الأذان" + moves), "+");
-            NumberControl early = prayerNumber(content(activity), "التنبيه المبكر" + moves);
-            early.field().setText("٩٩");
-            assertEquals(10, early.lastValidValue());
+            assertNull(findText(content(activity), "التنبيه المبكر"));
             assertTrue(byDescription(activity, "التذكيرات · صوت بالخلفية").performClick());
-            assertSame(early, prayerNumber(content(activity), "التنبيه المبكر" + moves));
             assertPrayerNumberDisabled(activity, "التذكيرات" + moves);
 
             controller.recreate();
             activity = controller.get();
             assertTrue(byDescription(activity, "التذكيرات · صوت بالخلفية").isSelected());
             assertPrayerNumberDisabled(activity, "التذكيرات" + moves);
+            tapText(activity, activity.getString(R.string.settings_save));
+            activity.onBackPressed();
+            tapText(activity, "إعدادات الصلوات");
+            NumberControl early = prayerNumber(content(activity), "التنبيه المبكر" + moves);
+            early.field().setText("٩٩");
+            assertEquals(10, early.lastValidValue());
+            controller.recreate();
+            activity = controller.get();
+            assertEquals(10, prayerNumber(content(activity), "التنبيه المبكر" + moves).lastValidValue());
             tapText(activity, activity.getString(R.string.settings_save));
             AppSettings saved = new AppSettings(context);
             assertTrue(saved.popupFor(ASR));
@@ -192,7 +198,7 @@ public class PrayerSettingsTest {
             View background = byDescription(activity, "الأذان · صوت بالخلفية");
             assertTrue(background.performClick());
             assertPrayerNumberDisabled(activity, count);
-            assertTrue(byDescription(activity, "التنبيه المبكر · شاشة كاملة").isSelected());
+            assertTrue(activity.settings.popupEarly);
             assertTrue(byDescription(activity, "التذكيرات · شاشة كاملة").isSelected());
             assertTrue(byDescription(activity, "الأذان · شاشة كاملة").performClick());
             NumberControl swipes = prayerNumber(content(activity), count);
@@ -238,12 +244,15 @@ public class PrayerSettingsTest {
             assertTrue(other.isChecked());
             assertTrue(reminders.isEnabled());
             assertFalse(byDescription(activity, "الأذان · شاشة كاملة").isEnabled());
-            assertFalse(byDescription(activity, "التنبيه المبكر · شاشة كاملة").isEnabled());
             assertPrayerNumberDisabled(activity, "الأذان" + moves);
-            assertPrayerNumberDisabled(activity, "التنبيه المبكر" + moves);
             assertTrue(prayerNumber(content(activity), "التذكيرات" + moves).field().isEnabled());
             assertTrue(reminders.performClick());
             assertFalse(activity.settings.popupReminders);
+            tapText(activity, activity.getString(R.string.settings_save));
+            activity.onBackPressed();
+            tapText(activity, "إعدادات الصلوات");
+            assertFalse(byDescription(activity, "التنبيه المبكر · شاشة كاملة").isEnabled());
+            assertPrayerNumberDisabled(activity, "التنبيه المبكر" + moves);
         }
     }
 
@@ -1586,6 +1595,8 @@ public class PrayerSettingsTest {
             assertPrayerNumberDisabled(activity, "مستوى صوت الأذان");
 
             assertPrayerNumberDisabled(activity, "بدء الصامت");
+            assertFalse(findText(content(activity), "تنبيه السحور").isEnabled());
+            assertPrayerNumberDisabled(activity, activity.getString(R.string.timing_suhoor_offset));
             View quiet = findView(content(activity), view -> view.getContentDescription() != null
                     && view.getContentDescription().toString().startsWith("الصامت التلقائي ·"));
             assertNotNull(quiet);
@@ -1750,9 +1761,16 @@ public class PrayerSettingsTest {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, "الإشعارات");
-            View root = content(activity);
-            NumberControl suhoor = prayerNumber(root, activity.getString(R.string.timing_suhoor_offset));
-            root = ishaPage(activity, java.time.LocalDate.of(2027, 2, 7));
+            assertNull(findText(content(activity), "تنبيه السحور"));
+            activity.onBackPressed();
+            activity.openTab(0);
+            tapText(activity, "الفجر");
+            NumberControl suhoor = prayerNumber(content(activity), activity.getString(R.string.timing_suhoor_offset));
+            assertFalse(suhoor.field().isEnabled());
+            ((Switch) findText(content(activity), "تنبيه السحور")).performClick();
+            assertTrue(suhoor.field().isEnabled());
+            View root = ishaPage(activity, java.time.LocalDate.of(2027, 2, 7));
+            assertNull(findText(root, "تنبيه السحور"));
             NumberControl tarawih = prayerNumber(root, activity.getString(R.string.timing_tarawih_start));
             NumberControl quiet = prayerNumber(root, activity.getString(R.string.timing_tarawih_quiet_start));
             assertEquals(Integer.valueOf(35), suhoor.value());
@@ -1767,8 +1785,8 @@ public class PrayerSettingsTest {
             tapText(suhoor, "+");
             tapText(tarawih, "−");
             tapText(quiet, "+");
-            tapText(activity, activity.getString(R.string.settings_save));
             AppSettings restored = new AppSettings(activity);
+            assertTrue(restored.suhoorAlarm);
             assertEquals(-36, restored.suhoorOffset());
             assertEquals(21, restored.tarawihStartOffset());
             assertEquals(-13, restored.tarawihQuietOffset(true));

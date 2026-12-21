@@ -61,6 +61,7 @@ import com.awqat.masjid.PrayerEngine.Prayer;
 
 final class SettingsPages {
     static final int PRAYER_DETAILS_INSET = 12;
+    private static final int CONTROL_GAP_DP = 6;
     private static final String CLOCK_OFFSET_DRAFTS = "settingsClockOffsetDrafts";
     private static final String LEAD_SIGN_DRAFTS = "settingsLeadSignDrafts";
     private final MainActivity activity;
@@ -430,14 +431,6 @@ final class SettingsPages {
         renderAlertDisplay(settingsGroup(page, R.string.alert_display_title));
 
         ui.gap(page, 8);
-        LinearLayout alerts = settingsGroup(page, R.string.settings_group_alerts);
-        toggle(alerts, tr("تنبيه السحور"), settings.suhoorAlarm, value -> settings.suhoorAlarm = value);
-        relativeNumberSetting(alerts, R.string.timing_suhoor_offset, settings.suhoorOffset(),
-                AppSettings.MAX_ALERT_OFFSET, true, R.string.relative_before_fajr,
-                R.string.relative_at_fajr, R.string.relative_after_fajr,
-                value -> settings.suhoorMinutes = AppSettings.storedPrayerValue(PrayerOption.EARLY_MINUTES, value));
-
-        ui.gap(page, 8);
         LinearLayout quiet = settingsGroup(page, R.string.settings_panel_quiet);
         quietHeading = quiet;
         renderQuiet(quiet);
@@ -460,17 +453,14 @@ final class SettingsPages {
         Switch other = settingsSwitch(activity.getString(R.string.settings_other_notifications), settings.otherNotifications);
         addRow(card, other);
         activity.note(card, activity.getString(R.string.settings_other_notifications_scope));
-        AlertDisplayControls early = alertDisplay(card, R.string.alert_display_early,
-                settings.earlyStopMoves, value -> settings.earlyStopMoves = value,
-                settings.popupEarly, enabled -> settings.popupEarly = enabled);
         AlertDisplayControls reminders = alertDisplay(card, R.string.reminder_navigation_compact,
                 settings.stopMoves, value -> settings.stopMoves = value,
                 settings.popupReminders, enabled -> settings.popupReminders = enabled);
-        early.setAllowed(unlocked && settings.otherNotifications);
         reminders.setAllowed(settings.otherNotifications);
         other.setOnCheckedChangeListener((button, enabled) -> {
+            // Re-enabling a numeric field can move focus during the next layout.
+            activity.keepSettingsScrollOnLayout();
             settings.otherNotifications = enabled;
-            early.setAllowed(unlocked && enabled);
             reminders.setAllowed(enabled);
             markDraftChanged();
             activity.updateSettingsSave();
@@ -483,7 +473,8 @@ final class SettingsPages {
         ui.pad(group, 4, 8, 8);
         String title = activity.getString(name);
         String key = "alertDisplay:" + activity.getResources().getResourceEntryName(name);
-        NumberControl moves = numberSetting(group, key, title, count, 1, AlertGesture.MAX, true, 0, 0, 0, saveCount);
+        int minimum = name == R.string.prayer_adhan_time ? 1 : 0;
+        NumberControl moves = numberSetting(group, key, title, count, minimum, AlertGesture.MAX, true, saveCount);
         addRow(card, group);
         return new AlertDisplayControls(activity, group, title, moves, popup, enabled -> {
             saveMode.accept(enabled);
@@ -791,6 +782,13 @@ final class SettingsPages {
         page.addView(shared);
         LinearLayout behavior = ui.card(page);
         sharedAdhanOption(behavior, PrayerOption.FLIP, activity.getString(R.string.prayer_flip_closes_adhan));
+        ui.gap(page, 12);
+        LinearLayout sharedEarly = settingsGroup(page, R.string.shared_early_display);
+        if (!settings.otherNotifications) activity.note(sharedEarly, activity.getString(R.string.shared_early_disabled));
+        alertDisplay(sharedEarly, R.string.alert_display_early,
+                settings.earlyStopMoves, value -> settings.earlyStopMoves = value,
+                settings.popupEarly, enabled -> settings.popupEarly = enabled)
+                .setAllowed(!locked && settings.otherNotifications);
     }
 
     private void sharedAdhanOption(LinearLayout card, PrayerOption option, String title) {
@@ -955,23 +953,26 @@ final class SettingsPages {
         }
 
         BooleanSupplier alerts = () -> edit && settings.prayerAlertsEnabledFor(prayer);
-        ui.gap(page, 10);
+        ui.gap(page, 12);
         if (prayer == Prayer.DHUHR) quietHeading(page, activity.getString(R.string.prayer_dhuhr_heading));
         renderPrayerQuiet(ui.card(page), prayer, false, edit, inlineTiming, changed, refreshOptions);
-        ui.gap(page, 8);
-        renderPrayerAdhan(ui.card(page), prayer, edit, alerts, inlineTiming, changed, refreshOptions);
-        ui.gap(page, 8);
-        LinearLayout reminders = ui.card(page);
-        renderPrayerCue(reminders, prayer, true, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
-        renderPrayerCue(reminders, prayer, false, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
-        if (prayer == Prayer.DHUHR) {
-            ui.gap(page, 8);
+        ui.gap(page, 12);
+        LinearLayout adhan = ui.card(page);
+        renderPrayerAdhan(adhan, prayer, edit, alerts, inlineTiming, changed, refreshOptions);
+        renderPrayerCue(adhan, prayer, false, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
+        ui.gap(page, 12);
+        renderPrayerCue(ui.card(page), prayer, true, edit, alerts, inlineTiming, changed, refreshOptions, prayerTime, cueTimes);
+        if (prayer == Prayer.FAJR) {
+            ui.gap(page, 12);
+            renderSuhoor(ui.card(page), edit, changed, refreshOptions);
+        } else if (prayer == Prayer.DHUHR) {
+            ui.gap(page, 12);
             quietHeading(page, activity.getString(R.string.prayer_friday_heading));
             LinearLayout friday = ui.card(page);
             renderPrayerQuiet(friday, prayer, true, edit, inlineTiming, changed, refreshOptions);
             fridayTimeOptions(friday, edit, changed, refreshOptions);
         } else if (prayer == Prayer.ISHA && settings.isTarawihNight(date)) {
-            ui.gap(page, 8);
+            ui.gap(page, 12);
             TextView title = ui.text(activity.getString(R.string.tarawih_heading), 16, INK, true);
             title.setGravity(Gravity.CENTER);
             ui.pad(title, 3, 5, 4);
@@ -980,6 +981,24 @@ final class SettingsPages {
             renderTarawih(ui.card(page), edit, inlineTiming, changed, refreshOptions);
         }
         refreshOptions.forEach(Runnable::run);
+    }
+
+    private void renderSuhoor(LinearLayout card, boolean edit, Runnable changed, List<Runnable> refresh) {
+        Switch enabled = settingsSwitch(tr("تنبيه السحور"), settings.suhoorAlarm);
+        styleEnabled(enabled, edit);
+        if (edit) enabled.setOnCheckedChangeListener((view, on) -> {
+            if (settings.prayersLocked()) return;
+            settings.suhoorAlarm = on;
+            changed.run();
+        });
+        addRow(card, enabled);
+        String title = activity.getString(R.string.timing_suhoor_offset);
+        NumberControl time = prayerValue(Prayer.FAJR, "suhoorLead", title, -settings.suhoorOffset(),
+                -AppSettings.MAX_ALERT_OFFSET, AppSettings.MAX_ALERT_OFFSET, true, edit, true,
+                lead -> settings.suhoorMinutes = AppSettings.storedPrayerValue(PrayerOption.EARLY_MINUTES, -lead));
+        addRow(card, time.withRelativeLabel(ui, title, R.string.relative_after_fajr,
+                R.string.relative_at_fajr, R.string.relative_before_fajr));
+        refresh.add(() -> time.setInputEnabled(edit && settings.suhoorAlarm));
     }
 
     private void renderTarawih(LinearLayout card, boolean edit, boolean inline, Runnable changed,
@@ -1124,14 +1143,18 @@ final class SettingsPages {
             if (!friday && mode == AppSettings.MuteMode.DND) continue;
             modeWidth = Math.max(modeWidth, (int) Math.ceil(label.getPaint().measureText(quietModeLabel(mode))) + ui.dp(8));
         }
-        boolean oneRow = settingsWidth() >= modeWidth + startWidth + durationWidth;
+        int gap = ui.dp(CONTROL_GAP_DP);
+        ui.pad(row, 0, 5, 5);
+        boolean oneRow = settingsWidth() >= modeWidth + startWidth + durationWidth + 2 * gap;
         if (oneRow) row.addView(modeControl, new LinearLayout.LayoutParams(modeWidth, WRAP));
         else addRow(card, modeControl);
         LinearLayout startGroup = captionedNumber(start, startTitle);
         startGroup.addView(direction, new LinearLayout.LayoutParams(MATCH, WRAP));
         View durationGroup = captionedNumber(duration, durationTitle);
-        if (settingsWidth() >= startWidth + durationWidth) {
+        if (settingsWidth() >= startWidth + durationWidth + gap) {
             LinearLayout.LayoutParams startPosition = new LinearLayout.LayoutParams(0, WRAP, 1);
+            if (oneRow) startPosition.setMarginStart(gap);
+            startPosition.setMarginEnd(gap);
             startPosition.gravity = Gravity.TOP;
             row.addView(startGroup, startPosition);
             LinearLayout.LayoutParams durationPosition = new LinearLayout.LayoutParams(durationWidth, WRAP);
@@ -1140,6 +1163,7 @@ final class SettingsPages {
         } else {
             row.setOrientation(LinearLayout.VERTICAL);
             row.addView(startGroup, new LinearLayout.LayoutParams(MATCH, WRAP));
+            ui.gap(row, CONTROL_GAP_DP);
             row.addView(durationGroup, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
         addRow(card, row);
@@ -1195,6 +1219,7 @@ final class SettingsPages {
                 && settings.selectedToneFor(prayer) != AppSettings.Tone.OFF;
         String title = tr("الأذان");
         LinearLayout adhan = ui.row();
+        ui.pad(adhan, 0, 5, 5);
         TextView heading = ui.text(title, 15, INK, true);
         heading.setPaddingRelative(ui.dp(8), 0, ui.dp(8), 0);
         adhan.addView(heading);
@@ -1209,6 +1234,7 @@ final class SettingsPages {
 
         String fadeTitle = activity.getString(R.string.compact_fade);
         LinearLayout fadeRow = ui.row();
+        ui.pad(fadeRow, 0, 5, 5);
         TextView fadeLabel = ui.text(activity.getString(R.string.compact_fade_caption), 14, INK, false);
         fadeLabel.setPaddingRelative(ui.dp(8), 0, 0, 0);
         ui.weighted(fadeRow, fadeLabel);
@@ -1254,7 +1280,7 @@ final class SettingsPages {
         String soundTitle = activity.getString(early ? R.string.compact_early_sound : R.string.iqama_setting_sound);
         LinearLayout row = ui.row();
         LinearLayout soundColumn = ui.column();
-        ui.pad(soundColumn, 8, 4, 4);
+        ui.pad(soundColumn, 8, 8, 8);
         soundColumn.setGravity(Gravity.CENTER_VERTICAL);
         soundColumn.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
         LinearLayout name = ui.row();
@@ -1311,7 +1337,7 @@ final class SettingsPages {
                 nameLabel.getPaint().measureText(title) + ui.dp(20),
                 display.getPaint().measureText(cueSoundLabel("", early)))) + sidePadding + ui.dp(4);
         titleWidth = Math.max(ui.dp(116), titleWidth);
-        boolean stack = settingsWidth() < titleWidth + number.minimumInlineWidth() + ui.dp(TOUCH_TARGET_DP);
+        boolean stack = settingsWidth() < titleWidth + number.minimumInlineWidth() + ui.dp(TOUCH_TARGET_DP + CONTROL_GAP_DP);
         row.addView(soundColumn, stack ? new LinearLayout.LayoutParams(0, WRAP, 1)
                 : new LinearLayout.LayoutParams(titleWidth, WRAP));
         if (!stack) row.addView(minutesControl, new LinearLayout.LayoutParams(0, WRAP, 1));
@@ -1319,6 +1345,7 @@ final class SettingsPages {
         if (stack) {
             LinearLayout group = ui.column();
             group.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
+            ui.gap(group, CONTROL_GAP_DP);
             group.addView(minutesControl, new LinearLayout.LayoutParams(MATCH, WRAP));
             addRow(card, group);
         } else addRow(card, row);
@@ -1366,7 +1393,9 @@ final class SettingsPages {
 
     private LinearLayout.LayoutParams toggleSize() {
         int target = ui.dp(TOUCH_TARGET_DP);
-        return new LinearLayout.LayoutParams(target, target);
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(target, target);
+        position.setMarginStart(ui.dp(CONTROL_GAP_DP));
+        return position;
     }
 
     private int settingsWidth() {
@@ -2139,25 +2168,16 @@ final class SettingsPages {
 
     private void numberSetting(LinearLayout card, String label, int value, int low, int high, boolean enabled,
                                IntConsumer save) {
-        numberSetting(card, "setting:" + label, label, value, low, high, enabled, 0, 0, 0, save);
-    }
-
-    private void relativeNumberSetting(LinearLayout card, int title, int value, int limit, boolean enabled,
-                                       int before, int at, int after, IntConsumer save) {
-        String key = "setting:" + activity.getResources().getResourceEntryName(title);
-        // Numeric controls associate the first hint with the negative value.
-        numberSetting(card, key, activity.getString(title), -value, -limit, limit, enabled,
-                after, at, before, lead -> save.accept(-lead));
+        numberSetting(card, "setting:" + label, label, value, low, high, enabled, save);
     }
 
     private NumberControl numberSetting(LinearLayout card, String key, String label, int value, int low, int high, boolean enabled,
-                               int before, int at, int after, IntConsumer save) {
+                               IntConsumer save) {
         String[] restored = restoredPrayerNumberDrafts.remove(key);
-        boolean relative = before != 0;
         NumberControl control = new NumberControl(activity, ui, label, low, high,
-                restored == null ? value : parseNumber(restored, 1, value), restored == null ? null : restored[0], relative);
+                restored == null ? value : parseNumber(restored, 1, value), restored == null ? null : restored[0], false);
         control.setInputEnabled(enabled);
-        View row = relative ? control.withRelativeLabel(ui, label, before, at, after) : control.withLabel(ui, label);
+        View row = control.withLabel(ui, label);
         if (enabled) {
             control.onValueChanged(entered -> {
                 save.accept(entered);

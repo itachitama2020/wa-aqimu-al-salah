@@ -78,7 +78,7 @@ public class PageNavigationTest {
             tap(a, "الإشعارات");
             PageScroll scroll = layout(a);
             scroll.scrollTo(0, 195);
-            Switch control = (Switch)find(scroll, "تنبيه السحور");
+            Switch control = (Switch)find(scroll, a.getString(R.string.settings_other_notifications));
             control.toggle();
             assertSame(scroll, layout(a));
             assertEquals(195, scroll.getScrollY());

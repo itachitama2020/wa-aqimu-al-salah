@@ -396,7 +396,7 @@ public final class AlertScheduler {
                 source = Uri.parse(CueSounds.playbackPath(context, sunriseRule.sound()));
             }
             return TimedAlerts.present(context, turn, settings, null, title, body, source, QUIET_CHANNEL,
-                    sunriseRule.alertOptions(), sunriseRule);
+                    sunriseRule.alertOptions(), sunriseRule, null);
         }
         if (type == PRESET) {
             if (event.containsKey("fastingDate")) {
@@ -415,7 +415,8 @@ public final class AlertScheduler {
                     personal.customSound, channel, tr("التذكيرات"));
             Uri source = reminderPlayback(manager, selected, personalChannel, timelyAudio);
             return TimedAlerts.present(context, turn, settings, null, title, body, source,
-                    source == null && personal.alertOptions.timed() ? null : personalChannel, personal.alertOptions);
+                    source == null && personal.alertOptions.timed() ? null : personalChannel, personal.alertOptions,
+                    null, ReminderScene.personal(settings, personal, turn.origin()));
         }
         PrayerEngine.Prayer prayer = null;
         AppSettings.Tone tone = AppSettings.Tone.ADHAN;
@@ -443,7 +444,8 @@ public final class AlertScheduler {
         if (type == WAKE || type == REMINDER) {
             String fallback = quiet || !timelyAudio ? QUIET_CHANNEL : channel;
             Uri source = reminderPlayback(manager, selected, fallback, timelyAudio);
-            return TimedAlerts.present(context, turn, settings, null, title, body, source, fallback, AlertOptions.LEGACY);
+            return TimedAlerts.present(context, turn, settings, null, title, body, source, fallback, AlertOptions.LEGACY,
+                    null, type == WAKE ? new ReminderScene(ReminderScene.Kind.SUHOOR, 0) : null);
         }
         if (tone == AppSettings.Tone.OFF) return false;
         String recording = type == ADHAN ? settings.adhanUriFor(prayer) : settings.iqamaSoundFor(prayer);
@@ -502,7 +504,7 @@ public final class AlertScheduler {
                 ? QUIET_CHANNEL : ReminderAudio.channel(context, sound, customSound, base, fasting ? main.getName().toString() : title);
         Uri source = reminderPlayback(manager, main, channel, timelyAudio);
         return TimedAlerts.present(context, turn, settings, null, title, body, source,
-                source == null && options.timed() ? null : channel, options);
+                source == null && options.timed() ? null : channel, options, null, ReminderScene.preset(fasting, kind));
     }
 
     // Keep even one-shot clips under the same audio focus and media interruption policy.

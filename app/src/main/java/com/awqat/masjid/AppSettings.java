@@ -440,8 +440,8 @@ public final class AppSettings {
         widgetGregorianMonthName = values.getBoolean("widgetGregorianMonthName", false);
         // Keep the legacy key read-only so a partial save of one category cannot change another.
         int legacyMoves = values.getInt("stopMoves", 2);
-        stopMoves = AlertGesture.limit(values.getInt("reminderStopMoves", legacyMoves));
-        earlyStopMoves = AlertGesture.limit(values.getInt("earlyStopMoves", legacyMoves));
+        stopMoves = AlertGesture.alertLimit(values.getInt("reminderStopMoves", legacyMoves));
+        earlyStopMoves = AlertGesture.alertLimit(values.getInt("earlyStopMoves", legacyMoves));
         adhanStopMoves = AlertGesture.limit(values.getInt("adhanStopMoves", 1));
         popupEarly = values.getBoolean("popupEarly", true);
         popupReminders = values.getBoolean("popupReminders", true);
@@ -544,8 +544,8 @@ public final class AppSettings {
         values.putBoolean("showNightTimes", showNightTimes);
         values.putBoolean("remindersGrid", remindersGrid);
         values.putBoolean("widgetGregorianMonthName", widgetGregorianMonthName);
-        values.putInt("reminderStopMoves", AlertGesture.limit(stopMoves));
-        values.putInt("earlyStopMoves", AlertGesture.limit(earlyStopMoves));
+        values.putInt("reminderStopMoves", AlertGesture.alertLimit(stopMoves));
+        values.putInt("earlyStopMoves", AlertGesture.alertLimit(earlyStopMoves));
         values.putInt("adhanStopMoves", AlertGesture.limit(adhanStopMoves));
         values.putBoolean("popupEarly", popupEarly);
         values.putBoolean("popupReminders", popupReminders);

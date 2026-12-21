@@ -8,4 +8,5 @@
     <string name="swipe_channel">منبّهات التذكير</string>
     <string name="swipe_final">أفلت للغفوة أو تابع للإيقاف</string>
     <string name="swipe_continue">تابع إلى السهم التالي دون رفع إصبعك</string>
+    <string name="swipe_choice">اسحب للأحمر ذي الحلقتين للإيقاف، أو لأي سهم أزرق للغفوة</string>
 </resources>
