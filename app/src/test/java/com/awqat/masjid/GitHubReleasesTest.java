@@ -151,7 +151,7 @@ public class GitHubReleasesTest {
         List<Long> samples = new ArrayList<>();
         client.download(verified, target, () -> true, samples::add);
         assertEquals(java.util.Arrays.asList(0L, 2L, 0L, 5L), samples);
-        assertEquals("hello", Files.readString(target.toPath()));
+        assertEquals("hello", new String(Files.readAllBytes(target.toPath()), java.nio.charset.StandardCharsets.UTF_8));
         assertEquals(2, received.get());
     }
 
@@ -189,7 +189,7 @@ public class GitHubReleasesTest {
         client.download(release, target);
 
         assertEquals(List.of(release.downloadUrl().toExternalForm(), asset), visited);
-        assertEquals("fake APK", Files.readString(target.toPath()));
+        assertEquals("fake APK", new String(Files.readAllBytes(target.toPath()), java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Test public void acceptsAProgressingDownloadAfterTenMinutesButEnforcesTheHourLimit() throws Exception {

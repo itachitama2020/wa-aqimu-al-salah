@@ -53,6 +53,13 @@ public final class NotificationReliabilityTest {
     @Before public void setup() {
         var application = RuntimeEnvironment.getApplication();
         Shadows.shadowOf(application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        // Register the real receiver if the local test manifest omitted it.
+        if (Shadows.shadowOf(application).getRegisteredReceivers().stream()
+                .noneMatch(entry -> entry.getBroadcastReceiver() instanceof AlertReceiver)) {
+            var filter = new android.content.IntentFilter(PrayerNotifications.ACTION_DISMISS_STATUS);
+            filter.addDataScheme("awqat-status");
+            application.registerReceiver(new AlertReceiver(), filter, Context.RECEIVER_NOT_EXPORTED);
+        }
         context = application;
         notifications = context.getSystemService(NotificationManager.class);
     }

@@ -645,7 +645,8 @@ public final class AlertScheduler {
         if (previous == null) return;
         target.setImportance(previous.getImportance());
         if (previous.getSound() == null) target.setSound(null, null);
-        target.setBypassDnd(previous.canBypassDnd());
+        // DND exceptions belong to the specific channel chosen in Android settings.
+        // Keep the default for new channels and never reapply an exception on registration.
         target.setShowBadge(previous.canShowBadge());
         target.setLockscreenVisibility(previous.getLockscreenVisibility());
         target.enableLights(previous.shouldShowLights());
