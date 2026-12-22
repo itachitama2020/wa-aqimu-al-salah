@@ -27,7 +27,7 @@ final class AppUpdateNotice {
         var preferences = context.getSharedPreferences("app_update_notices", Context.MODE_PRIVATE);
         if (version.equals(preferences.getString(LAST_RELEASE, ""))) return;
         Context localized = L10n.localized(context);
-        String number = "\u2066" + DisplayFormat.digits(version) + "\u2069";
+        String number = "\u2066" + DisplayFormat.releaseLabel(version) + "\u2069";
         if (post(context, AVAILABILITY, localized.getString(R.string.update_release_title),
                 localized.getString(R.string.update_release_notice, number))) {
             preferences.edit().putString(LAST_RELEASE, version).apply();

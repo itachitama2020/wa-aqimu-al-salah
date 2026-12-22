@@ -11,6 +11,15 @@ import java.util.Locale;
 import com.awqat.masjid.AppSettings.NumberStyle;
 
 final class DisplayFormat {
+    // The updater and Android keep the original monotonically increasing version series.
+    static String releaseLabel(String version) {
+        if (version.matches("1\\.0\\.[0-9]{2,9}")) {
+            int patch = Integer.parseInt(version.substring(4));
+            if (patch >= 67) return digits(patch - 67);
+        }
+        return digits(version);
+    }
+
     static final Locale ARABIC = Locale.forLanguageTag("ar");
     private static final String LATIN_DIGITS = "0123456789";
     private static final String ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";

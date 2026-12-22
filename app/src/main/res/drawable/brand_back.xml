@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The launcher masks the central 72 units. Keep all highlights behind the emblem. -->
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="48">
+                <item android:offset="0" android:color="#FFFFF6"/>
+                <item android:offset="0.53" android:color="#FFFAE4"/>
+                <item android:offset="0.64" android:color="#F9E5A4"/>
+                <item android:offset="0.693" android:color="#FFFCE3"/>
+                <item android:offset="0.706" android:color="#B77E26"/>
+                <item android:offset="0.725" android:color="#FFF2AD"/>
+                <item android:offset="0.74" android:color="#E0B353"/>
+                <item android:offset="0.754" android:color="#164C39"/>
+                <item android:offset="1" android:color="#062C24"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="24" android:startY="24" android:endX="84" android:endY="84">
+                <item android:offset="0" android:color="#00FFFFFF"/>
+                <item android:offset="0.19" android:color="#A6FFFFFF"/>
+                <item android:offset="0.38" android:color="#00FFFFFF"/>
+                <item android:offset="0.77" android:color="#00FFFFFF"/>
+                <item android:offset="0.86" android:color="#66FFFFED"/>
+                <item android:offset="1" android:color="#00FFFFFF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

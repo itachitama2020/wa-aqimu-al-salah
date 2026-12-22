@@ -2288,7 +2288,7 @@ final class SettingsPages {
     private void renderAbout(LinearLayout body) {
         try {
             String version = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
-            if (version != null) activity.note(body, tr("الإصدار") + " " + readableNumber(digits(version)));
+            if (version != null) activity.note(body, tr("الإصدار") + " " + readableNumber(DisplayFormat.releaseLabel(version)));
         } catch (PackageManager.NameNotFoundException ignored) {
             // The app information can still be shown without the installed version.
         }

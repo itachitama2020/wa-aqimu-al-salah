@@ -1,4 +1,4 @@
 <resources>
     <color name="brand_surface">#F9F8F4</color>
-    <fraction name="brand_inset">19%</fraction>
+    <fraction name="brand_inset">17%</fraction>
 </resources>

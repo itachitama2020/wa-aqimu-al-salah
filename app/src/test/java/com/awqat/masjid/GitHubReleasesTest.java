@@ -36,6 +36,12 @@ import java.util.concurrent.atomic.AtomicLong;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, manifest = Config.NONE)
 public class GitHubReleasesTest {
+    @Test public void publicReleaseNumbersRestartAtZeroOnlyForTheNewSeries() {
+        assertEquals(DisplayFormat.digits(0), DisplayFormat.releaseLabel("1.0.67"));
+        assertEquals(DisplayFormat.digits(1), DisplayFormat.releaseLabel("1.0.68"));
+        assertEquals(DisplayFormat.digits("1.0.66"), DisplayFormat.releaseLabel("1.0.66"));
+        assertEquals(DisplayFormat.digits("2.0.0"), DisplayFormat.releaseLabel("2.0.0"));
+    }
     @Rule public TemporaryFolder files = new TemporaryFolder();
 
     private final GitHubReleases releases = new GitHubReleases("Owner/wa-aqimu-al-salah");

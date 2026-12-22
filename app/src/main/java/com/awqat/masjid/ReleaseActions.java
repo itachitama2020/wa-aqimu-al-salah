@@ -141,7 +141,7 @@ final class ReleaseActions {
         AlertDialog.Builder detail = new AlertDialog.Builder(activity).setTitle(R.string.update_title)
                 .setNeutralButton(R.string.source_code, (dialog, which) -> openSource());
         if (result.release != null) {
-            String version = "\u2066" + DisplayFormat.digits(result.release.version()) + "\u2069";
+            String version = "\u2066" + DisplayFormat.releaseLabel(result.release.version()) + "\u2069";
             detail.setMessage(activity.getString(R.string.update_available, version))
                     .setPositiveButton(R.string.update_install_now, (dialog, which) -> install.start(releases, result.release))
                     .setNegativeButton(android.R.string.cancel, null);
