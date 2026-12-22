@@ -504,7 +504,7 @@ public final class AlertScheduler {
                 ? QUIET_CHANNEL : ReminderAudio.channel(context, sound, customSound, base, fasting ? main.getName().toString() : title);
         Uri source = reminderPlayback(manager, main, channel, timelyAudio);
         return TimedAlerts.present(context, turn, settings, null, title, body, source,
-                source == null && options.timed() ? null : channel, options, null, ReminderScene.preset(fasting, kind));
+                source == null && options.timed() ? null : channel, options, null, ReminderScene.preset(event, kind));
     }
 
     // Keep even one-shot clips under the same audio focus and media interruption policy.
@@ -795,6 +795,9 @@ public final class AlertScheduler {
             if (at != null) {
                 Bundle alert = presetEvent(day + "/fasting", "", fast, fasting.sound(), true, false);
                 alert.putLong("fastingDate", day.toEpochDay());
+                // Use the fast itself, even if its reminder rings the previous evening.
+                var white = PresetReminders.Fast.WHITE_DAYS;
+                alert.putBoolean("whiteDays", fasting.included(white) && white.occurs(day, lunar));
                 if (fasting.anchor() != PresetReminders.FastingAnchor.CLOCK) {
                     long grace = at.isEqual(dawn) ? MINUTE_MS : 0;
                     alert.putLong("presetDeadline", epoch(dawn) + grace);

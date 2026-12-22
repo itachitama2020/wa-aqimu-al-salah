@@ -439,7 +439,7 @@ public final class AppSettings {
         remindersGrid = values.getBoolean("remindersGrid", true);
         widgetGregorianMonthName = values.getBoolean("widgetGregorianMonthName", false);
         // Keep the legacy key read-only so a partial save of one category cannot change another.
-        int legacyMoves = values.getInt("stopMoves", 2);
+        int legacyMoves = values.getInt("stopMoves", 1);
         stopMoves = AlertGesture.alertLimit(values.getInt("reminderStopMoves", legacyMoves));
         earlyStopMoves = AlertGesture.alertLimit(values.getInt("earlyStopMoves", legacyMoves));
         adhanStopMoves = AlertGesture.limit(values.getInt("adhanStopMoves", 1));

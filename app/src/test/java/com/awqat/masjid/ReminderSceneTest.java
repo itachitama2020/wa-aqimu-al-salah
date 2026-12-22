@@ -20,6 +20,17 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class ReminderSceneTest {
+    @Test public void qibliBackdropIsReservedForFajrAdhan() {
+        Bundle early = new Bundle();
+        early.putString("alertKind", "early");
+        for (var prayer : PrayerEngine.Prayer.values()) {
+            assertEquals(prayer == PrayerEngine.Prayer.FAJR,
+                    AdhanScreen.scene(prayer.ordinal()) == R.drawable.alert_fajr);
+            assertNotEquals(R.drawable.alert_fajr, AdhanScreen.scene(prayer.ordinal(), early));
+        }
+        for (var kind : ReminderScene.Kind.values()) assertNotEquals(R.drawable.alert_fajr, kind.drawable);
+    }
+
     @Test public void eachEarlyAlertHasItsOwnResourceSeparateFromAdhan() {
         var ids = new HashSet<Integer>();
         Bundle early = new Bundle();
@@ -34,17 +45,41 @@ public class ReminderSceneTest {
 
     @Test public void presetsAndUnknownLegacyAlertsHaveStableFallbacks() {
         Bundle data = new Bundle();
-        ReminderScene.preset(true, PresetReminders.Kind.SUNRISE).write(data);
+        Bundle event = new Bundle();
+        event.putBoolean("presetFasting", true);
+        ReminderScene.preset(event, PresetReminders.Kind.SUNRISE).write(data);
         assertEquals(R.drawable.alert_fasting, AdhanScreen.scene(-1, data));
-        ReminderScene.preset(false, PresetReminders.Kind.MORNING).write(data);
+        event.clear();
+        ReminderScene.preset(event, PresetReminders.Kind.MORNING).write(data);
         assertEquals(R.drawable.alert_dhikr_morning, AdhanScreen.scene(-1, data));
-        ReminderScene.preset(false, PresetReminders.Kind.EVENING).write(data);
+        ReminderScene.preset(event, PresetReminders.Kind.EVENING).write(data);
         assertEquals(R.drawable.alert_dhikr_evening, AdhanScreen.scene(-1, data));
         new ReminderScene(ReminderScene.Kind.SUHOOR, 0).write(data);
         assertEquals(R.drawable.alert_suhoor, AdhanScreen.scene(-1, data));
         data.putString("reminderScene", "unknown");
         assertEquals(R.drawable.alert_isha, AdhanScreen.scene(-1, data));
         assertEquals("", new ReminderScene(ReminderScene.Kind.WEEKLY, 8).weekday(Locale.ENGLISH));
+    }
+
+    @Test public void allWhiteDayFastsShowTheFullMoonEvenOnThePreviousEvening() {
+        var settings = new AppSettings(RuntimeEnvironment.getApplication());
+        settings.calendar = HijriEngine.Calendar.SAUDI;
+        settings.hijriAdjustment = 1;
+        var first = HijriEngine.gregorian(1448, 7, 13, settings.calendar, settings.hijriAdjustment);
+        settings.presetFasting = new PresetReminders.Fasting(true, PresetReminders.Fast.WHITE_DAYS.bit(),
+                20 * 60, PresetReminders.Sound.SYSTEM);
+        var plan = AlertScheduler.plan(settings, first, true, false, false);
+        for (int i = 0; i < 3; i++) {
+            var day = first.plusDays(i);
+            long at = day.minusDays(1).atTime(20, 0).atZone(settings.zone()).toInstant().toEpochMilli();
+            var event = plan.timeline.get(at).stream().filter(e -> e.getBoolean("presetFasting")).findFirst().orElseThrow();
+            assertEquals(day.toEpochDay(), event.getLong("fastingDate"));
+            Bundle data = new Bundle();
+            ReminderScene.preset(event, PresetReminders.Kind.SUNRISE).write(data);
+            assertEquals(ReminderScene.Kind.WHITE_DAYS, ReminderScene.read(data).kind());
+            assertEquals(15, ReminderScene.read(data).day());
+            assertEquals(R.drawable.alert_hijri, AdhanScreen.scene(-1, data));
+        }
     }
 
     @Test public void weeklyNotificationRetainsLocalDeliveryDayAndSnoozeControls() {

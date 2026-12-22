@@ -9,6 +9,7 @@ import android.graphics.Shader;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -24,20 +25,21 @@ final class AlertSwipeView extends View {
     private final Path arrow = new Path();
     private final AlertGesture gesture;
     private final Consumer<AlertGesture.Result> action;
-    private final TextView hint, progress;
+    private final TextView progress;
     private final float dp;
     private float reach, radius, x, y;
-    private static final int REVEAL_DELAY_MS = 500;
+    private static final int REVEAL_DELAY_MS = 50;
+    private static final int FADE_MS = 50;
+    private long revealStart;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable reveal = this::revealTarget;
     private boolean tracking, waiting, finished, mustLeave;
     private Shader blue, red, handle;
 
-    AlertSwipeView(Context context, int moves, boolean snoozable, TextView hint, TextView progress,
+    AlertSwipeView(Context context, int moves, boolean snoozable, TextView progress,
                    Consumer<AlertGesture.Result> action) {
         super(context);
         this.action = action;
-        this.hint = hint;
         this.progress = progress;
         gesture = new AlertGesture(moves, snoozable, new Random());
         dp = getResources().getDisplayMetrics().density;
@@ -55,10 +57,10 @@ final class AlertSwipeView extends View {
         else if (gesture.step() == 1) text = R.string.swipe_begin;
         else if (!gesture.snoozable) text = gesture.last() ? R.string.swipe_stop : R.string.swipe_continue;
         else text = gesture.last() ? R.string.swipe_final : R.string.swipe_more;
-        hint.setText(text);
+        progress.setVisibility(gesture.total == 1 ? GONE : VISIBLE);
         progress.setText(gesture.total == 1 ? "" : getContext().getString(R.string.swipe_progress,
                 DisplayFormat.digits(gesture.step()), DisplayFormat.digits(gesture.total)));
-        setContentDescription(hint.getText());
+        setContentDescription(getContext().getString(text));
         invalidate();
     }
 
@@ -80,9 +82,14 @@ final class AlertSwipeView extends View {
         reset();
     }
 
+    float topArrowEdge() {
+        return getY() + getHeight() * .5f - reach - radius * .76f;
+    }
+
     private void revealTarget() {
         if (!tracking || finished || !waiting) return;
         waiting = false;
+        revealStart = SystemClock.uptimeMillis();
         // A finger parked on the hidden target must leave and re-enter it.
         for (int i = 0; i < 4; i++) {
             if (showsArrow(i) && over(i)) mustLeave = true;
@@ -124,15 +131,23 @@ final class AlertSwipeView extends View {
 
     boolean showsArrow(int direction) { return !finished && !waiting && gesture.visible(direction); }
 
+    int arrowOpacity() {
+        if (finished || waiting) return 0;
+        if (gesture.step() == 1) return 255;
+        long elapsed = SystemClock.uptimeMillis() - revealStart;
+        return elapsed >= FADE_MS ? 255 : (int) (255 * elapsed / FADE_MS);
+    }
+
     private static Shader glow(float size, int center, int edge, int rim, int haze) {
         return new RadialGradient(0, 0, size * 1.48f,
                 new int[]{center, edge, rim, haze, haze & 0xffffff},
                 new float[]{0f, .59f, .66f, .69f, 1f}, Shader.TileMode.CLAMP);
     }
 
-    private void disc(Canvas canvas, float size, Shader shader) {
+    private void disc(Canvas canvas, float size, Shader shader, int opacity) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xffffffff);
+        paint.setAlpha(opacity);
         paint.setShader(shader);
         canvas.drawCircle(0, 0, size * 1.48f, paint);
         paint.setShader(null);
@@ -141,15 +156,13 @@ final class AlertSwipeView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         canvas.translate(getWidth() * .5f, getHeight() * .5f);
+        int opacity = arrowOpacity();
+        if (!waiting && !finished && opacity < 255) postInvalidateOnAnimation();
         for (int i = 0; i < 4; i++) {
             if (showsArrow(i)) {
                 canvas.save();
                 canvas.translate(0, -reach);
-                disc(canvas, radius * .76f, gesture.stops(i) ? red : blue);
-                if (gesture.directChoice() && gesture.stops(i)) {
-                    paint.setStrokeWidth(radius * .045f);
-                    canvas.drawCircle(0, 0, radius * .89f, paint);
-                }
+                disc(canvas, radius * .76f, gesture.stops(i) ? red : blue, opacity);
                 paint.setStrokeWidth(radius * .09f);
                 canvas.drawPath(arrow, paint);
                 canvas.restore();
@@ -157,7 +170,7 @@ final class AlertSwipeView extends View {
             canvas.rotate(90);
         }
         canvas.translate(x, y);
-        disc(canvas, radius, handle);
+        disc(canvas, radius, handle, 255);
         paint.setStrokeWidth(radius * .065f);
         canvas.drawCircle(0, 0, radius * .31f, paint);
         paint.setStyle(Paint.Style.FILL);
@@ -187,6 +200,7 @@ final class AlertSwipeView extends View {
                 mustLeave = false;
                 continue;
             }
+            if (arrowOpacity() == 0) mustLeave = true;
             if (mustLeave) break;
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             AlertGesture.Result hit = gesture.hit(i);

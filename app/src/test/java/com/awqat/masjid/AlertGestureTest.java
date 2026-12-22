@@ -56,10 +56,11 @@ public class AlertGestureTest {
         assertEquals(1, restored.adhanStopMoves);
         for (int n = 0; n <= 1; n++) {
             var results = new ArrayList<AlertGesture.Result>();
-            TextView hint = new TextView(app);
-            var v = new AlertSwipeView(app, n, true, hint, new TextView(app), results::add);
+            TextView progress = new TextView(app);
+            var v = new AlertSwipeView(app, n, true, progress, results::add);
             v.layout(0, 0, 360, 360);
-            assertEquals(app.getString(R.string.swipe_choice), hint.getText().toString());
+            assertEquals(app.getString(R.string.swipe_choice), v.getContentDescription().toString());
+            assertEquals(android.view.View.GONE, progress.getVisibility());
             for (int d = 0; d < 4; d++) assertTrue(v.showsArrow(d));
             touch(v, MotionEvent.ACTION_DOWN, 180);
             touch(v, MotionEvent.ACTION_MOVE, 53);
@@ -140,7 +141,7 @@ public class AlertGestureTest {
     @Test public void cancelledDragsTapsAndOutsideTouchesDoNothing() {
         Context app = RuntimeEnvironment.getApplication();
         var results = new ArrayList<AlertGesture.Result>();
-        var v = new AlertSwipeView(app, 3, true, new TextView(app), new TextView(app), results::add);
+        var v = new AlertSwipeView(app, 3, true, new TextView(app), results::add);
         v.layout(0, 0, 360, 360);
         assertFalse(touch(v, MotionEvent.ACTION_DOWN, 0));
         touch(v, MotionEvent.ACTION_DOWN, 180);
@@ -159,19 +160,24 @@ public class AlertGestureTest {
         int[] x = {180, 307, 180, 53}, y = {53, 180, 307, 180};
         for (int n = 2; n <= 10; n++) {
             var results = new ArrayList<AlertGesture.Result>();
-            var v = new AlertSwipeView(app, n, true, new TextView(app), new TextView(app), results::add);
+            var v = new AlertSwipeView(app, n, true, new TextView(app), results::add);
             v.layout(0, 0, 360, 360);
             touch(v, MotionEvent.ACTION_DOWN, 180);
             int previous = -1;
             for (int i = 0; i < n; i++) {
                 if (i > 0) {
-                    advance(499);
+                    advance(49);
                     for (int d = 0; d < 4; d++) {
                         assertFalse(v.showsArrow(d));
                         move(v, x[d], y[d]);
                     }
                     move(v, 180, 180);
                     advance(1);
+                    assertEquals(0, v.arrowOpacity());
+                    advance(25);
+                    assertEquals(127, v.arrowOpacity());
+                    advance(25);
+                    assertEquals(255, v.arrowOpacity());
                 }
                 int visible = 0, next = -1;
                 for (int d = 0; d < 4; d++) {
@@ -200,15 +206,15 @@ public class AlertGestureTest {
     @Test public void releaseDuringDelaySnoozesAndCancelledTimerCannotRevealNextDrag() {
         Context app = RuntimeEnvironment.getApplication();
         var results = new ArrayList<AlertGesture.Result>();
-        var v = new AlertSwipeView(app, 2, true, new TextView(app), new TextView(app), results::add);
+        var v = new AlertSwipeView(app, 2, true, new TextView(app), results::add);
         v.layout(0, 0, 360, 360);
         touch(v, MotionEvent.ACTION_DOWN, 180);
         touch(v, MotionEvent.ACTION_MOVE, 53);
-        advance(300);
+        advance(30);
         touch(v, MotionEvent.ACTION_CANCEL, 53);
         touch(v, MotionEvent.ACTION_DOWN, 180);
         touch(v, MotionEvent.ACTION_MOVE, 53);
-        advance(201);
+        advance(21);
         for (int d = 0; d < 4; d++) assertFalse(v.showsArrow(d));
         touch(v, MotionEvent.ACTION_UP, 53);
         advance(600);
@@ -229,7 +235,9 @@ public class AlertGestureTest {
     @Test public void settingsPersistAndStaleControlsCannotScheduleTwice() {
         Context app = RuntimeEnvironment.getApplication();
         var settings = new AppSettings(app);
-        assertEquals(2, settings.stopMoves);
+        assertEquals(1, settings.stopMoves);
+        assertEquals(1, settings.earlyStopMoves);
+        assertEquals(1, settings.adhanStopMoves);
         settings.stopMoves = 11;
         settings.save();
         assertEquals(10, new AppSettings(app).stopMoves);

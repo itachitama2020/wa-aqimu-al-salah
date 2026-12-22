@@ -11,7 +11,7 @@ import java.util.Locale;
 record ReminderScene(Kind kind, int day) {
     enum Kind {
         DEFAULT(R.drawable.alert_isha),
-        FASTING(R.drawable.alert_fasting), SUHOOR(R.drawable.alert_suhoor),
+        FASTING(R.drawable.alert_fasting), WHITE_DAYS(R.drawable.alert_hijri), SUHOOR(R.drawable.alert_suhoor),
         MORNING(R.drawable.alert_dhikr_morning), EVENING(R.drawable.alert_dhikr_evening),
         WEEKLY(R.drawable.alert_weekly), HIJRI(R.drawable.alert_hijri), GREGORIAN(R.drawable.alert_gregorian);
 
@@ -19,8 +19,11 @@ record ReminderScene(Kind kind, int day) {
         Kind(int drawable) { this.drawable = drawable; }
     }
 
-    static ReminderScene preset(boolean fasting, PresetReminders.Kind kind) {
-        if (fasting) return new ReminderScene(Kind.FASTING, 0);
+    static ReminderScene preset(Bundle event, PresetReminders.Kind kind) {
+        if (event.getBoolean("presetFasting")) {
+            return event.getBoolean("whiteDays") ? new ReminderScene(Kind.WHITE_DAYS, 15)
+                    : new ReminderScene(Kind.FASTING, 0);
+        }
         return new ReminderScene(switch (kind) {
             case MORNING -> Kind.MORNING;
             case EVENING -> Kind.EVENING;

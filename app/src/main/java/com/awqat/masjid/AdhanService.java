@@ -312,7 +312,7 @@ public final class AdhanService extends Service {
         }
         if (screen != null || timedAlert != null && timedAlert.getBoolean("useScreen", true)) {
             int prayer = timedAlert == null ? intent.getIntExtra("prayer", -1) : timedAlert.getInt("prayer", -1);
-            int moves = timedAlert == null ? intent.getIntExtra("stopMoves", 1) : timedAlert.getInt("stopMoves", 2);
+            int moves = timedAlert == null ? intent.getIntExtra("stopMoves", 1) : timedAlert.getInt("stopMoves", 1);
             AlertPresentation.show(this, key, title, body, prayer, moves, timedAlert);
         }
         String customSound = intent.getStringExtra("customSound");

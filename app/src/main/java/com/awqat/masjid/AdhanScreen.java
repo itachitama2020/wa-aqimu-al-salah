@@ -45,24 +45,33 @@ public final class AdhanScreen extends LocalizedActivity {
         contents.setGravity(Gravity.CENTER);
         ui.pad(contents, 14, 8, 8);
         int fill = LinearLayout.LayoutParams.MATCH_PARENT;
+        float cm = getResources().getDisplayMetrics().ydpi / 2.54f;
         android.widget.ScrollView header = new android.widget.ScrollView(this);
         header.setFillViewport(true);
         header.addView(contents);
         screen.addView(header, wide ? new LinearLayout.LayoutParams(0, fill, 1)
-                : new LinearLayout.LayoutParams(fill, 0, 3));
+                : new LinearLayout.LayoutParams(fill, 0, 1.65f));
+        if (!wide) screen.addView(new android.widget.Space(this), new LinearLayout.LayoutParams(fill, 0, 1.35f));
         String weekday = reminder.weekday(L10n.locale());
         if (!weekday.isEmpty()) label(contents, ui, weekday, 24, R.color.accent_dark);
-        label(contents, ui, getIntent().getStringExtra("title"), 31, R.color.panel_silver_text);
+        TextView title = label(contents, ui, getIntent().getStringExtra("title"), 39, R.color.panel_silver_text);
+        title.setMaxLines(Integer.MAX_VALUE);
+        title.setEllipsize(null);
+        title.setShadowLayer(ui.dp(8), 0, 0, 0x82ffdd93);
+        title.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b <= t || b-t == ob-ot) return;
+            title.getPaint().setShader(new LinearGradient(0, 0, 0, b-t,
+                    new int[]{0xffffefbf, 0xffffffff, 0xffffe3a1},
+                    new float[]{0f,.46f,1f}, Shader.TileMode.CLAMP));
+            title.invalidate();
+        });
         String body = reminder.screenBody(getIntent().getStringExtra("body"), L10n.locale());
-        label(contents, ui, body, 16, R.color.panel_silver_text);
-        ui.gap(contents, 20);
-        TextView hint = label(contents, ui, "", 18, R.color.accent_dark);
-        hint.setMinLines(2);
+        if (!android.text.TextUtils.isEmpty(body)) label(contents, ui, body, 16, R.color.panel_silver_text);
         TextView progress = label(contents, ui, "", 15, R.color.panel_silver_text);
         int fallback = data == null ? settings.adhanStopMoves
                 : prayer >= 0 ? settings.earlyStopMoves : settings.stopMoves;
         int moves = getIntent().getIntExtra("stopMoves", fallback);
-        swipe = new AlertSwipeView(this, moves, snoozable, hint, progress, result -> {
+        swipe = new AlertSwipeView(this, moves, snoozable, progress, result -> {
             if (data != null) {
                 if (!TimedAlerts.complete(this, data, result == AlertGesture.Result.SNOOZE)) {
                     swipe.retry();
@@ -80,13 +89,18 @@ public final class AdhanScreen extends LocalizedActivity {
                 : new LinearLayout.LayoutParams(fill, 0, 2));
         // Move the touch surface with its artwork. Leave room for the header on short screens.
         screen.addOnLayoutChangeListener((v, left, top, right, bottom, ol, ot, or, ob) -> {
-            float cm = getResources().getDisplayMetrics().ydpi / 2.54f;
-            float lift = Math.min(cm, Math.max(0, header.getHeight() - ui.dp(200)));
+            float available = wide ? header.getHeight() : swipe.getTop() - header.getTop();
+            float lift = Math.min(cm, Math.max(0, available - ui.dp(200)));
             if (wide) lift = Math.min(lift, Math.max(0, (swipe.getHeight() - swipe.getWidth()) / 2f));
             swipe.setTranslationY(-lift);
-            if (!wide) {
-                int padding = Math.round(lift);
-                if (header.getPaddingBottom() != padding) header.setPadding(0, 0, 0, padding);
+            if (moon != null && !wide) {
+                int lastLine = 0;
+                for (int i = 0; i < contents.getChildCount(); i++) {
+                    View line = contents.getChildAt(i);
+                    if (line.getVisibility() == View.VISIBLE) lastLine = line.getBottom();
+                }
+                float textBottom = header.getY() + Math.min(header.getHeight(), lastLine);
+                moon.placeBetween(textBottom, swipe.topArrowEdge());
             }
         });
         setContentView(backdrop);
@@ -95,6 +109,7 @@ public final class AdhanScreen extends LocalizedActivity {
     }
 
     private AlertSwipeView swipe;
+    private AlertMoonView moon;
 
     static int scene(int index) {
         return scene(index, null);
@@ -122,27 +137,49 @@ public final class AdhanScreen extends LocalizedActivity {
         return R.drawable.sunrise_at;
     }
 
+    // Distance of the subject below the image midpoint, as a share of the source height.
+    static float liftFor(int drawable) {
+        if (drawable == R.drawable.alert_fasting) return .19f;
+        if (drawable == R.drawable.alert_suhoor) return .21f;
+        if (drawable == R.drawable.alert_dhikr_evening) return .12f;
+        if (drawable == R.drawable.alert_dhuhr || drawable == R.drawable.alert_isha) return .07f;
+        return 0f;
+    }
+
     private FrameLayout backdrop(int drawable, boolean wide, ReminderScene reminder) {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xff081327);
         ImageView picture = new ImageView(this);
         picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         picture.setImageResource(drawable);
-        picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        root.addView(picture);
-        if (reminder.kind() == ReminderScene.Kind.HIJRI && reminder.day() >= 1 && reminder.day() <= 30) {
-            View moon = new AlertMoonView(this, reminder.day());
-            moon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            root.addView(moon, new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-            root.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-                int size = Math.round(.65f * Math.min(r - l, b - t));
-                int top = Math.round(.47f * (b - t) - size / 2f);
-                var params = (FrameLayout.LayoutParams) moon.getLayoutParams();
-                if (params.width == size && params.topMargin == top) return;
-                params.width = params.height = size;
-                params.topMargin = top;
-                moon.setLayoutParams(params);
+        float lift = liftFor(drawable);
+        if (lift == 0) picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        else {
+            picture.setScaleType(ImageView.ScaleType.MATRIX);
+            picture.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                float w = r-l, h = b-t;
+                float iw = picture.getDrawable().getIntrinsicWidth(), ih = picture.getDrawable().getIntrinsicHeight();
+                float scale = Math.max(w/iw, h/ih);
+                float bottom = h/2f + (.5f-lift)*ih*scale;
+                android.graphics.Matrix matrix = new android.graphics.Matrix();
+                matrix.setScale(scale, scale);
+                matrix.postTranslate((w-iw*scale)/2f, bottom-ih*scale);
+                picture.setImageMatrix(matrix);
+                // Fade the photo into the dark control area instead of stretching its lower edge.
+                if (bottom < h && w > 0) {
+                    var fade = new android.graphics.drawable.GradientDrawable(
+                            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                            new int[]{0x00081327, 0xff081327});
+                    picture.setForeground(new android.graphics.drawable.InsetDrawable(fade,
+                            0, (int)(bottom-.14f*h), 0, (int)(h-bottom)));
+                } else picture.setForeground(null);
             });
+        }
+        root.addView(picture);
+        boolean full = reminder.kind() == ReminderScene.Kind.WHITE_DAYS;
+        if (full || (reminder.kind() == ReminderScene.Kind.HIJRI && reminder.day() >= 1 && reminder.day() <= 30)) {
+            moon = new AlertMoonView(this, reminder.day(), full);
+            root.addView(moon);
         }
         ShapeDrawable shade = new ShapeDrawable(new RectShape());
         shade.setShaderFactory(new ShapeDrawable.ShaderFactory() {
@@ -154,7 +191,9 @@ public final class AdhanScreen extends LocalizedActivity {
         });
         View overlay = new View(this);
         overlay.setBackground(shade);
-        root.addView(overlay);
+        // In portrait the moon has a dedicated gap and needs no text scrim.
+        if (moon != null && !wide) root.addView(overlay, 1);
+        else root.addView(overlay);
         return root;
     }
 
