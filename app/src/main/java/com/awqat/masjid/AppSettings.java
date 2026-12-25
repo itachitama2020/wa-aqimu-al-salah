@@ -274,6 +274,8 @@ public final class AppSettings {
     int earlyStopMoves;
     boolean popupEarly;
     boolean popupReminders;
+    static final String SOUND_IN_SILENT_KEY = "soundInSilent";
+    boolean soundInSilent;
     public boolean ongoingPrayer;
     static final String OTHER_NOTIFICATIONS_KEY = "otherNotifications";
     boolean otherNotifications;
@@ -445,6 +447,7 @@ public final class AppSettings {
         adhanStopMoves = AlertGesture.limit(values.getInt("adhanStopMoves", 1));
         popupEarly = values.getBoolean("popupEarly", true);
         popupReminders = values.getBoolean("popupReminders", true);
+        soundInSilent = values.getBoolean(SOUND_IN_SILENT_KEY, false);
         popupAdhan = values.getBoolean("popupAdhan", false);
         ongoingPrayer = values.getBoolean("ongoingPrayer", true);
         otherNotifications = values.getBoolean(OTHER_NOTIFICATIONS_KEY, false);
@@ -549,6 +552,7 @@ public final class AppSettings {
         values.putInt("adhanStopMoves", AlertGesture.limit(adhanStopMoves));
         values.putBoolean("popupEarly", popupEarly);
         values.putBoolean("popupReminders", popupReminders);
+        values.putBoolean(SOUND_IN_SILENT_KEY, soundInSilent);
         values.putBoolean("popupAdhan", popupAdhan);
         values.putBoolean("ongoingPrayer", ongoingPrayer);
         values.putBoolean(OTHER_NOTIFICATIONS_KEY, otherNotifications);

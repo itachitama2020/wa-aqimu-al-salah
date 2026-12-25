@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_automatic_sounds">أصوات التطبيق التلقائية</string>
+    <string name="settings_sound_in_silent">السماح بالصوت في الصامت والاهتزاز</string>
+    <string name="settings_sound_in_silent_hint">عند التفعيل، تستخدم جميع الأصوات التلقائية مستوى صوت المنبّهات. يظل «عدم الإزعاج» خاضعًا لاستثناءات الهاتف.</string>
+</resources>

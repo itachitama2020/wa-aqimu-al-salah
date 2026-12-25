@@ -19,6 +19,47 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class AlertOptionsTest {
+    @Test public void failedPlaybackCannotFallBackToAnotherSound() {
+        var app = RuntimeEnvironment.getApplication();
+        AlertScheduler.registerChannels(app);
+        var manager = app.getSystemService(NotificationManager.class);
+        for (String requested : new String[]{AlertScheduler.EARLY_CHANNEL, AlertScheduler.QUIET_CHANNEL,
+                "reminder_sound_birds", null}) {
+            var channel = manager.getNotificationChannel(TimedAlerts.silentFallback(requested));
+            assertNull(channel.getSound());
+            assertFalse(channel.canBypassDnd());
+            assertFalse(channel.shouldVibrate());
+        }
+    }
+
+    @org.robolectric.annotation.Implements(NotificationManager.class)
+    public static class FullScreenManager extends org.robolectric.shadows.ShadowNotificationManager {
+        @org.robolectric.annotation.Implementation
+        protected boolean canUseFullScreenIntent() { return true; }
+    }
+
+    @Test @Config(shadows = FullScreenManager.class)
+    public void earlyReminderKeepsItsCategoryOnScreenAndAfterSnooze() {
+        var app = RuntimeEnvironment.getApplication();
+        AlertScheduler.registerChannels(app);
+        var manager = app.getSystemService(NotificationManager.class);
+        for (int snoozes : new int[]{0, 1}) {
+            var data = new TimedAlerts.Turn("FAJR/early", 123L, snoozes)
+                    .control(new AlertOptions(3, 5, 3, 0));
+            data.putString("alertKind", "early");
+            for (boolean popup : new boolean[]{true, false}) {
+                data.putBoolean("useScreen", popup);
+                var notice = TimedAlerts.build(app, "Fajr", "Early", data, true, TimedAlerts.CHANNEL);
+                assertEquals(android.app.Notification.CATEGORY_REMINDER, notice.category);
+                assertEquals(popup, notice.fullScreenIntent != null);
+                var controls = manager.getNotificationChannel(notice.getChannelId());
+                assertNull(controls.getSound());
+                assertFalse(controls.canBypassDnd());
+                assertEquals(2, notice.actions.length);
+            }
+        }
+    }
+
     @Test public void independentModesAndMoveCountsSurvivePartialSavesAndBackup() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         var prefs = context.getSharedPreferences(AppSettings.STORE, 0);

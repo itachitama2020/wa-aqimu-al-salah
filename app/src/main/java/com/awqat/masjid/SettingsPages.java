@@ -431,6 +431,12 @@ final class SettingsPages {
         renderAlertDisplay(settingsGroup(page, R.string.alert_display_title));
 
         ui.gap(page, 8);
+        LinearLayout sounds = settingsGroup(page, R.string.settings_automatic_sounds);
+        toggle(sounds, activity.getString(R.string.settings_sound_in_silent), settings.soundInSilent,
+                enabled -> settings.soundInSilent = enabled);
+        activity.note(sounds, activity.getString(R.string.settings_sound_in_silent_hint));
+
+        ui.gap(page, 8);
         LinearLayout quiet = settingsGroup(page, R.string.settings_panel_quiet);
         quietHeading = quiet;
         renderQuiet(quiet);

@@ -81,8 +81,13 @@ final class TimedAlerts {
         }
         register(context, data.getString("token"));
         if (path != null && AdhanService.playTimedAlert(context, turn.key(), title, body, path, options, data)) return true;
-        show(context, title, body, data, AdhanService.isPrayerAudioActive() ? CHANNEL : fallbackChannel);
+        // Never replace a rejected recording with an independent notification sound.
+        show(context, title, body, data, silentFallback(fallbackChannel));
         return false;
+    }
+
+    static String silentFallback(String channel) {
+        return AlertScheduler.QUIET_CHANNEL.equals(channel) ? channel : CHANNEL;
     }
 
     static boolean canShowScreen(NotificationManager manager) {
@@ -107,7 +112,7 @@ final class TimedAlerts {
             PendingIntent screen = PendingIntent.getActivity(context, 0, intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             builder.setContentIntent(screen);
-            if (popup) builder.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(screen, true);
+            if (popup) builder.setFullScreenIntent(screen, true);
         }
         if (audible && Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);

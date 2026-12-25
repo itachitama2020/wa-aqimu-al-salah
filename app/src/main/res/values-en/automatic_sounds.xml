@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_automatic_sounds">Automatic app sounds</string>
+    <string name="settings_sound_in_silent">Allow sound in silent and vibrate modes</string>
+    <string name="settings_sound_in_silent_hint">When enabled, all automatic sounds use the alarm volume. Your phone’s Do Not Disturb exceptions still apply.</string>
+</resources>

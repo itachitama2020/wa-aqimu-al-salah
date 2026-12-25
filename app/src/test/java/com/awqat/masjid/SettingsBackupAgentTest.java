@@ -3,6 +3,7 @@ package com.awqat.masjid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.net.Uri;
@@ -24,6 +25,31 @@ import java.nio.charset.StandardCharsets;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public final class SettingsBackupAgentTest {
+    @Test public void soundInSilentIsOptInAndSurvivesDraftSaveAndRestore() throws Exception {
+        Context app = RuntimeEnvironment.getApplication();
+        var prefs = app.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE);
+        prefs.edit().putString("city", "Basra").apply();
+        var oldBackup = BackupData.decode(BackupData.capture(app).encode());
+        var settings = new AppSettings(app);
+        assertFalse(settings.soundInSilent);
+        var baseline = settings.snapshot();
+        settings.soundInSilent = true;
+        var rotated = new AppSettings(app);
+        rotated.restoreSnapshot(settings.snapshot());
+        assertTrue(rotated.soundInSilent);
+        rotated.saveChanges(baseline);
+        assertTrue(new AppSettings(app).soundInSilent);
+        var enabledBackup = BackupData.decode(BackupData.capture(app).encode());
+        oldBackup.restore(app);
+        assertFalse(new AppSettings(app).soundInSilent);
+        enabledBackup.restore(app);
+        assertTrue(new AppSettings(app).soundInSilent);
+        settings.soundInSilent = false;
+        settings.save();
+        assertFalse(new AppSettings(app).soundInSilent);
+        assertEquals("Basra", prefs.getString("city", null));
+    }
+
     @Test public void manualModeNeverUploadsUnsavedSettingsOrWidgets() throws Exception {
         Context app = RuntimeEnvironment.getApplication();
         app.getSharedPreferences("drive_backup", Context.MODE_PRIVATE).edit().putBoolean("automatic", false).commit();

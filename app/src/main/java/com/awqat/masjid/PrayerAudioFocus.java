@@ -27,7 +27,10 @@ final class PrayerAudioFocus extends AudioManager.AudioPlaybackCallback
     }
 
     boolean acquire(AudioAttributes attributes) {
-        boolean quietCue = attributes.getUsage() == AudioAttributes.USAGE_MEDIA;
+        return acquire(attributes, attributes.getUsage() == AudioAttributes.USAGE_MEDIA);
+    }
+
+    boolean acquire(AudioAttributes attributes, boolean quietCue) {
         AudioFocusRequest next = new AudioFocusRequest.Builder(quietCue
                 ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK : AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(attributes)

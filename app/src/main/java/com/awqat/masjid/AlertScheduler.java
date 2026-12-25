@@ -460,7 +460,7 @@ public final class AlertScheduler {
                     type == IQAMA, tone, type == ADHAN && settings.flipFor(prayer),
                     type == ADHAN ? settings.volumeFor(prayer) : 100, type == ADHAN ? settings.fadeFor(prayer) : 0, screen,
                     prayer == null ? -1 : prayer.ordinal(), settings.adhanStopMoves)) {
-                notify(context, key, title, body, channel, screen);
+                notify(context, key, title, body, QUIET_CHANNEL, screen);
             }
             return true;
         }

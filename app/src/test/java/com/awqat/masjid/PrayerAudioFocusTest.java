@@ -19,6 +19,27 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class PrayerAudioFocusTest {
+    @Test public void automaticSoundsShareSystemPolicyAndNeverRequestBypass() {
+        for (var key : List.of("FAJR/early", "ASR/early", "adhan", "iqama", "sunrise",
+                "reminder", "quiet-START", "quiet-END", "quiet-BEFORE_DND", "quiet-AFTER_DND")) {
+            for (boolean allow : new boolean[]{false, true}) {
+                var policy = AdhanService.playbackAttributes(key, allow);
+                assertEquals(allow ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION_EVENT,
+                        policy.getUsage());
+                assertEquals(0, policy.getFlags());
+                var focus = session();
+                boolean cue = key.startsWith("quiet-");
+                assertTrue(focus.acquire(policy, cue));
+                var request = shadowOf(audio).getLastAudioFocusRequest().audioFocusRequest;
+                assertEquals(policy, request.getAudioAttributes());
+                assertEquals(cue ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK :
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, request.getFocusGain());
+                focus.close();
+            }
+        }
+        assertEquals(AudioAttributes.USAGE_MEDIA, AdhanService.playbackAttributes(null, false).getUsage());
+        assertEquals(AudioAttributes.USAGE_MEDIA, AdhanService.playbackAttributes("quiet-preview", true).getUsage());
+    }
     private final AudioManager audio = RuntimeEnvironment.getApplication().getSystemService(AudioManager.class);
     private final Handler main = new Handler(Looper.getMainLooper());
     private int stops;

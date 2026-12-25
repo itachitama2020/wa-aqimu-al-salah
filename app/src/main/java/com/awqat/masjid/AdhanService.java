@@ -43,22 +43,26 @@ public final class AdhanService extends Service {
     private static AdhanService instance;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable timeout = () -> finishPlayback(false);
-    private final AudioAttributes attributes = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
-    private final AudioAttributes ringAttributes = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
-    private final AudioAttributes quietAttributes = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-    private final AudioAttributes noticeAttributes = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+    private final Runnable timeout = () -> finishPlayback();
+    private static final AudioAttributes NOTICE = sound(AudioAttributes.USAGE_NOTIFICATION_EVENT);
+    private static final AudioAttributes ALARM = sound(AudioAttributes.USAGE_ALARM);
+    private static final AudioAttributes PREVIEW = sound(AudioAttributes.USAGE_MEDIA);
+    private static AudioAttributes sound(int usage) {
+        return new AudioAttributes.Builder().setUsage(usage)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+    }
+
+    static AudioAttributes playbackAttributes(String key, boolean soundInSilent) {
+        if (key == null || "quiet-preview".equals(key)) return PREVIEW;
+        return soundInSilent ? ALARM : NOTICE;
+    }
     private HandlerThread audioThread;
     private Handler audioHandler;
     private volatile int requestGeneration;
     private long serviceRequestGeneration = -1L;
     private MediaPlayer player;
     private PrayerAudioFocus focus;
-    private boolean backgroundAdhan;
+    private AudioAttributes playbackPolicy = NOTICE;
     private String key;
     private String title;
     private String body;
@@ -124,7 +128,7 @@ public final class AdhanService extends Service {
 
     static boolean previewQuietSound(Context context, String sound) {
         AdhanService current = instance;
-        if (current != null && "quiet-preview".equals(current.key)) current.finishPlayback(false);
+        if (current != null && "quiet-preview".equals(current.key)) current.finishPlayback();
         if (AppSettings.IQAMA_NO_SOUND.equals(sound)) return false;
         return launchClip(context, "quiet-preview", tr("معاينة الصوت"), tr("صوت الصامت"),
                 CueSounds.playbackPath(context, sound), 5_000L, false, null, null, 0, 0);
@@ -140,7 +144,7 @@ public final class AdhanService extends Service {
     static void stopScreenPrayer(String key) {
         AdhanService active = instance;
         if (active != null && key != null && key.equals(active.key) && !active.clipOnly) {
-            active.finishPlayback(false);
+            active.finishPlayback();
         }
     }
 
@@ -150,7 +154,7 @@ public final class AdhanService extends Service {
             if (active == null || token == null) return;
             active.handler.post(() -> {
                 if (active.timedAlert != null && token.equals(active.timedAlert.getString("token"))) {
-                    active.finishPlayback(false);
+                    active.finishPlayback();
                 }
             });
         }
@@ -216,7 +220,7 @@ public final class AdhanService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || STOP.equals(intent.getAction())) {
-            finishPlayback(false);
+            finishPlayback();
             return START_NOT_STICKY;
         }
         String requestedKey = intent.getStringExtra("key");
@@ -225,7 +229,7 @@ public final class AdhanService extends Service {
             serviceRequestGeneration = intent.getLongExtra("serviceGeneration", serviceRequestGeneration);
             if (key != null) {
                 if (timedAlert != null) AlertPresentation.close(key, timedAlert);
-                leaveNotification(false);
+                leaveNotification();
             }
             if (clipOnly) quietAudioPlaying = false;
             else if (key != null) prayerAudioPlaying = false;
@@ -245,7 +249,7 @@ public final class AdhanService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         @SuppressWarnings("deprecation")
         PendingIntent screen = intent.getParcelableExtra("screen");
-        backgroundAdhan = !clipOnly && !iqama && key != null && screen == null;
+
         android.app.Notification prayerStatus = screen == null && timedAlert == null
                 ? PrayerNotifications.forForegroundPlayback(this) : null;
         boolean previouslyShared = usingPrayerStatus;
@@ -290,23 +294,25 @@ public final class AdhanService extends Service {
         } else if (SystemClock.elapsedRealtime() < deadline) {
             handler.postDelayed(() -> afterDnd(intent, screen, generation, deadline), 100);
         } else {
-            finishPlayback(false);
+            finishPlayback();
         }
     }
 
     private void beginPlayback(Intent intent, PendingIntent screen) {
         long deadline = intent.getLongExtra("clipDeadline", 0);
         if (deadline > 0 && deadline <= System.currentTimeMillis()) {
-            finishPlayback(false);
+            finishPlayback();
             return;
         }
         AudioManager audio = getSystemService(AudioManager.class);
         if (audio == null) {
-            finishPlayback(!clipOnly || earlyClip);
+            finishPlayback();
             return;
         }
         focus = new PrayerAudioFocus(audio, handler, this::interruptPlayback);
-        if (!focus.acquire(playbackAttributes())) {
+        AudioAttributes policy = playbackAttributes(key, getSharedPreferences(AppSettings.STORE, MODE_PRIVATE)
+                .getBoolean(AppSettings.SOUND_IN_SILENT_KEY, false));
+        if (!focus.acquire(policy, clipOnly && !earlyClip)) {
             interruptPlayback();
             return;
         }
@@ -327,6 +333,8 @@ public final class AdhanService extends Service {
         int generation = requestGeneration;
         if (intent.getBooleanExtra("flip", false)) phoneFlip = new PhoneFlip();
         audioHandler.post(() -> {
+            if (generation != requestGeneration) return;
+            playbackPolicy = policy;
             if (clipOnly) {
                 trySource(Uri.parse(customSound), 0, false, generation, timedDuration);
             } else if (AppSettings.Tone.TAKBIR.name().equals(tone)) {
@@ -349,7 +357,7 @@ public final class AdhanService extends Service {
     private void tryFallback(int stage, boolean useIqama, int generation) {
         if (generation != requestGeneration) return;
         if (clipOnly) {
-            complete(generation, earlyClip);
+            complete(generation);
             return;
         }
         if (stage <= 1) {
@@ -358,14 +366,8 @@ public final class AdhanService extends Service {
         } else if (stage <= 2) {
             trySource(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), 2, useIqama, generation);
         } else {
-            complete(generation, true);
+            complete(generation);
         }
-    }
-
-    private AudioAttributes playbackAttributes() {
-        if (backgroundAdhan) return ringAttributes;
-        if (earlyClip) return noticeAttributes;
-        return clipOnly ? quietAttributes : attributes;
     }
 
     private void trySource(Uri uri, int stage, boolean useIqama, int generation) {
@@ -377,7 +379,7 @@ public final class AdhanService extends Service {
         releaseMedia();
         try {
             player = new MediaPlayer();
-            player.setAudioAttributes(playbackAttributes());
+            player.setAudioAttributes(playbackPolicy);
             player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
             player.setOnPreparedListener(ready -> {
                 if (player != ready || generation != requestGeneration) return;
@@ -400,7 +402,7 @@ public final class AdhanService extends Service {
                 }
             });
             player.setOnCompletionListener(finished -> {
-                if (player == finished) complete(generation, false);
+                if (player == finished) complete(generation);
             });
             player.setOnErrorListener((failed, what, extra) -> {
                 if (player == failed) tryFallback(stage + 1, useIqama, generation);
@@ -422,9 +424,9 @@ public final class AdhanService extends Service {
         if (fraction < 1) audioHandler.postDelayed(() -> rampVolume(ready, generation, started, ramp, low, high), 125);
     }
 
-    private void complete(int generation, boolean fallbackSound) {
+    private void complete(int generation) {
         handler.post(() -> {
-            if (generation == requestGeneration) finishPlayback(fallbackSound);
+            if (generation == requestGeneration) finishPlayback();
         });
     }
 
@@ -433,10 +435,10 @@ public final class AdhanService extends Service {
             queuedQuietSounds.clear();
         }
         if (timedAlert != null) AlertPresentation.close(key, timedAlert);
-        finishPlayback(false);
+        finishPlayback();
     }
 
-    private void finishPlayback(boolean fallbackSound) {
+    private void finishPlayback() {
         Context app = getApplicationContext();
         synchronized (AdhanService.class) {
             if (!clipOnly) {
@@ -446,7 +448,7 @@ public final class AdhanService extends Service {
             }
             releasePlayer();
             stopForeground(usingPrayerStatus ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
-            leaveNotification(fallbackSound);
+            leaveNotification();
             stopSelf();
         }
         if (usingPrayerStatus) {
@@ -460,23 +462,21 @@ public final class AdhanService extends Service {
         PrayerNotifications.updateStatus(this, new AppSettings(this), Instant.now());
     }
 
-    private void leaveNotification(boolean fallbackSound) {
+    private void leaveNotification() {
         if (key == null) return;
         if (clipOnly) {
             if (timedAlert != null) {
                 TimedAlerts.showFinished(this, title, body, timedAlert);
                 timedAlert = null;
             } else if (earlyClip) {
-                AlertScheduler.notify(this, key, title, body, fallbackSound ? AlertScheduler.EARLY_CHANNEL : AlertScheduler.QUIET_CHANNEL);
+                AlertScheduler.notify(this, key, title, body, AlertScheduler.QUIET_CHANNEL);
             }
             key = null;
             return;
         }
         if (!iqama) AlertPresentation.close(key, null);
         AlertScheduler.clearAdhanScreen(this, key);
-        String channel = !fallbackSound ? AlertScheduler.QUIET_CHANNEL :
-                iqama ? AlertScheduler.IQAMA_CHANNEL : AlertScheduler.ADHAN_CHANNEL;
-        AlertScheduler.notify(this, key, title, body, channel);
+        AlertScheduler.notify(this, key, title, body, AlertScheduler.QUIET_CHANNEL);
         key = null;
     }
 
@@ -504,7 +504,7 @@ public final class AdhanService extends Service {
     @Override
     public void onDestroy() {
         if (key != null && !iqama && (!clipOnly || timedAlert != null)) AlertPresentation.close(key, timedAlert);
-        if (timedAlert != null) leaveNotification(false);
+        if (timedAlert != null) leaveNotification();
         if (usingPrayerStatus) {
             stopForeground(STOP_FOREGROUND_DETACH);
             refreshPrayerStatus();
@@ -553,7 +553,7 @@ public final class AdhanService extends Service {
                 return;
             }
             if (faceDownSince == 0) faceDownSince = event.timestamp;
-            if (event.timestamp - faceDownSince >= 350_000_000L) finishPlayback(false);
+            if (event.timestamp - faceDownSince >= 350_000_000L) finishPlayback();
         }
 
         @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
