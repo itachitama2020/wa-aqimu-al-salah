@@ -15,7 +15,7 @@ final class DisplayFormat {
     static String releaseLabel(String version) {
         if (version.matches("1\\.0\\.[0-9]{2,9}")) {
             int patch = Integer.parseInt(version.substring(4));
-            if (patch >= 67) return digits(patch - 67);
+            if (patch >= 67 && patch <= 69) return digits(patch - 67);
         }
         return digits(version);
     }

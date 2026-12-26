@@ -19,27 +19,23 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class PrayerAudioFocusTest {
-    @Test public void automaticSoundsShareSystemPolicyAndNeverRequestBypass() {
-        for (var key : List.of("FAJR/early", "ASR/early", "adhan", "iqama", "sunrise",
-                "reminder", "quiet-START", "quiet-END", "quiet-BEFORE_DND", "quiet-AFTER_DND")) {
-            for (boolean allow : new boolean[]{false, true}) {
-                var policy = AdhanService.playbackAttributes(key, allow);
-                assertEquals(allow ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION_EVENT,
-                        policy.getUsage());
-                assertEquals(0, policy.getFlags());
-                var focus = session();
-                boolean cue = key.startsWith("quiet-");
-                assertTrue(focus.acquire(policy, cue));
-                var request = shadowOf(audio).getLastAudioFocusRequest().audioFocusRequest;
-                assertEquals(policy, request.getAudioAttributes());
-                assertEquals(cue ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK :
-                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, request.getFocusGain());
-                focus.close();
-            }
+    @Test public void scheduledPlaybackNeverUsesTheCallOrNotificationStream() {
+        for (String key : List.of("date/FAJR/adhan", "date/ASR/iqama", "date/ISHA/adhan","repeat","quiet-START","quiet-END")) {
+            assertEquals(AudioAttributes.USAGE_ALARM, AdhanService.playbackAttributes(key).getUsage());
         }
-        assertEquals(AudioAttributes.USAGE_MEDIA, AdhanService.playbackAttributes(null, false).getUsage());
-        assertEquals(AudioAttributes.USAGE_MEDIA, AdhanService.playbackAttributes("quiet-preview", true).getUsage());
+        assertEquals(AudioAttributes.USAGE_MEDIA, AdhanService.playbackAttributes(null).getUsage());
+        assertEquals(AudioAttributes.USAGE_MEDIA, AdhanService.playbackAttributes("quiet-preview").getUsage());
     }
+
+    @Test public void silentPreferenceCannotOverrideMutedAlarmVolume() {
+        for (int mode : List.of(AudioManager.RINGER_MODE_NORMAL, AudioManager.RINGER_MODE_SILENT, AudioManager.RINGER_MODE_VIBRATE)) {
+            assertTrue(AdhanService.alarmMuted(0, mode, true));
+            assertTrue(AdhanService.alarmMuted(0, mode, false));
+            assertFalse(AdhanService.alarmMuted(1, mode, true));
+            assertEquals(mode != AudioManager.RINGER_MODE_NORMAL, AdhanService.alarmMuted(1, mode, false));
+        }
+    }
+
     private final AudioManager audio = RuntimeEnvironment.getApplication().getSystemService(AudioManager.class);
     private final Handler main = new Handler(Looper.getMainLooper());
     private int stops;

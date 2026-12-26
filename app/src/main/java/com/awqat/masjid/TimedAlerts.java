@@ -80,14 +80,45 @@ final class TimedAlerts {
             data.putInt("prayer", PrayerEngine.Prayer.SUNRISE.ordinal());
         }
         register(context, data.getString("token"));
+        // Let Android own the sound and the interruption decision for short notifications.
+        // Never start a second player when the system suppresses the notification.
+        if (path != null && !settings.soundInSilent && !options.timed() && options.fadeSeconds() == 0
+                && isNotificationSound(context, path) && fallbackChannel != null) {
+            var base = manager.getNotificationChannel(fallbackChannel);
+            String selected = AlertScheduler.QUIET_CHANNEL;
+            if (base != null && base.getSound() != null && base.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT
+                    && !AdhanService.isPrayerAudioActive()) {
+                selected = path.equals(base.getSound()) ? fallbackChannel
+                        : ReminderAudio.channelForUri(context, path, fallbackChannel, base.getName().toString());
+                if (!path.equals(base.getSound()) && selected.equals(fallbackChannel)) selected = AlertScheduler.QUIET_CHANNEL;
+            }
+            var soundChannel = manager.getNotificationChannel(selected);
+            if (soundChannel == null || soundChannel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+            if (base != null && !AlertScheduler.QUIET_CHANNEL.equals(selected)
+                    && data.getBoolean("useScreen") && canShowScreen(manager)
+                    && soundChannel.getImportance() == NotificationManager.IMPORTANCE_DEFAULT
+                    && (Build.VERSION.SDK_INT < 29 || !soundChannel.hasUserSetImportance() && !base.hasUserSetImportance())
+                    && path.equals(soundChannel.getSound()) && !soundChannel.canBypassDnd()) {
+                String screenChannel = ReminderAudio.channelForUri(context, path, ALARM_CHANNEL,
+                        context.getString(R.string.swipe_channel) + " · " + soundChannel.getName());
+                if (!ALARM_CHANNEL.equals(screenChannel)) selected = screenChannel;
+            }
+            data.putBoolean("nativeSound", !AlertScheduler.QUIET_CHANNEL.equals(selected));
+            return show(context, title, body, data, selected) && data.getBoolean("nativeSound");
+        }
         if (path != null && AdhanService.playTimedAlert(context, turn.key(), title, body, path, options, data)) return true;
-        // Never replace a rejected recording with an independent notification sound.
-        show(context, title, body, data, silentFallback(fallbackChannel));
+        show(context, title, body, data, AlertScheduler.QUIET_CHANNEL.equals(fallbackChannel) ? fallbackChannel : CHANNEL);
         return false;
     }
 
-    static String silentFallback(String channel) {
-        return AlertScheduler.QUIET_CHANNEL.equals(channel) ? channel : CHANNEL;
+    static boolean isNotificationSound(Context context, Uri path) {
+        if (ReminderAudio.validCustomSound(path.toString())) return true;
+        if (!"android.resource".equals(path.getScheme()) || !context.getPackageName().equals(path.getAuthority())) return false;
+        return switch (String.valueOf(path.getPath())) {
+            case "/raw/click_short", "/raw/click_alt", "/raw/click_double", "/raw/click_double_alt",
+                    "/raw/bird_sharp", "/raw/bird_soft", "/raw/canary_song", "/raw/birds_water" -> true;
+            default -> false;
+        };
     }
 
     static boolean canShowScreen(NotificationManager manager) {
@@ -112,7 +143,13 @@ final class TimedAlerts {
             PendingIntent screen = PendingIntent.getActivity(context, 0, intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             builder.setContentIntent(screen);
-            if (popup) builder.setFullScreenIntent(screen, true);
+            if (popup) builder.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(screen, true);
+            else if (data.getBoolean("nativeSound")) {
+                NotificationManager manager = context.getSystemService(NotificationManager.class);
+                if (canShowScreen(manager) && AlertScheduler.canShowScreen(manager, channel)) {
+                    builder.setFullScreenIntent(screen, true);
+                }
+            }
         }
         if (audible && Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
@@ -140,15 +177,17 @@ final class TimedAlerts {
         return separator < 0 ? token : token.substring(separator + 1);
     }
 
-    private static void show(Context context, String title, String body, Bundle data, String channel) {
+    private static boolean show(Context context, String title, String body, Bundle data, String channel) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (manager == null) return;
+        if (manager == null) return false;
         try {
             String selected = channel == null ? CHANNEL : channel;
             String token = data.getString("token");
             manager.notify(noticeTag(token), noticeId(token), build(context, title, body, data, false, selected));
+            return true;
         } catch (SecurityException | IllegalStateException unavailable) {
             Log.d("TimedAlerts", "The alert controls could not be shown", unavailable);
+            return false;
         }
     }
 

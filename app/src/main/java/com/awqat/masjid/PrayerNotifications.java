@@ -147,7 +147,7 @@ final class PrayerNotifications {
                 : window.iqama ? R.string.status_iqama : R.string.status_next_prayer);
         String time = ClockFormat.time(settings, window.until.atZone(settings.zone()));
         String title = tr(window.slot.prayer.label(window.slot.date));
-        String details = phase + " · " + time;
+        String details = window.slot.prayer == PrayerEngine.Prayer.SUNRISE ? time : phase + " · " + time;
         String withCity = settings.city.isEmpty() ? details : details + " · " + L10n.city(settings.city);
         Bitmap progress = progressBar(localized, window);
         long elapsedTarget = SystemClock.elapsedRealtime() + Duration.between(now, window.until).toMillis();

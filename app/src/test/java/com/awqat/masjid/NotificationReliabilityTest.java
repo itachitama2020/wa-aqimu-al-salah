@@ -140,7 +140,13 @@ public final class NotificationReliabilityTest {
         StatusBarNotification status = status();
         assertNotNull(status);
         Notification notice = status.getNotification();
-        var next = PrayerExtras.next(settings, Instant.now(), false, null);
+        Instant now = Instant.now();
+        LocalDate today = now.atZone(settings.zone()).toLocalDate();
+        var next = java.util.stream.Stream.of(today.minusDays(1), today, today.plusDays(1))
+                .flatMap(day -> settings.prayerTimes(day).entrySet().stream()
+                        .filter(entry -> entry.getValue() != null && entry.getValue().toInstant().isAfter(now))
+                        .map(entry -> new PrayerExtras.Slot(entry.getKey(), day, entry.getValue())))
+                .min(java.util.Comparator.comparing(slot -> slot.at.toInstant())).orElseThrow();
         assertEquals(next.prayer.label(next.date), notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
         assertTrue(notice.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
         assertTrue(notice.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));

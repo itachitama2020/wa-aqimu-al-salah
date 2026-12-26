@@ -66,7 +66,7 @@ final class PrayerStatusWindow {
             for (Map.Entry<PrayerEngine.Prayer, ZonedDateTime> entry : settings.prayerTimes(date).entrySet()) {
                 PrayerEngine.Prayer prayer = entry.getKey();
                 ZonedDateTime adhan = entry.getValue();
-                if (prayer == PrayerEngine.Prayer.SUNRISE || adhan == null) continue;
+                if (adhan == null) continue;
                 if (adhan.toInstant().isAfter(now)) {
                     if (upcoming == null || adhan.isBefore(upcoming.at)) {
                         upcoming = new PrayerExtras.Slot(prayer, date, adhan);
@@ -78,7 +78,8 @@ final class PrayerStatusWindow {
         }
         Instant previousEnd = recent == null ? null : iqamaAt(settings, recent.prayer, recent.at).toInstant();
         if (recent != null && (previousEnd.isBefore(recent.at.toInstant())
-                || widget && !settings.iqamaScheduledForDisplay(recent.prayer))) {
+                || widget && recent.prayer != PrayerEngine.Prayer.SUNRISE
+                && !settings.iqamaScheduledForDisplay(recent.prayer))) {
             previousEnd = recent.at.toInstant();
         }
         int progressSteps = widget ? 10 : 4;
@@ -88,7 +89,8 @@ final class PrayerStatusWindow {
             }
             Instant reachedEnd = previousEnd.plus(IQAMA_DISPLAY);
             if (upcoming != null && upcoming.at.toInstant().isBefore(reachedEnd)) reachedEnd = upcoming.at.toInstant();
-            if (!widget && reachedEnd.isAfter(now)) {
+            if (!widget && reachedEnd.isAfter(now)
+                    && (upcoming == null || upcoming.prayer != PrayerEngine.Prayer.SUNRISE)) {
                 return new PrayerStatusWindow(recent, recent.at.toInstant(), previousEnd, now, true, reachedEnd, progressSteps);
             }
         }
@@ -99,6 +101,7 @@ final class PrayerStatusWindow {
     }
 
     static ZonedDateTime iqamaAt(AppSettings settings, PrayerEngine.Prayer prayer, ZonedDateTime adhan) {
+        if (prayer == PrayerEngine.Prayer.SUNRISE) return adhan;
         return adhan.plusMinutes(settings.iqamaMinutesFor(prayer));
     }
 

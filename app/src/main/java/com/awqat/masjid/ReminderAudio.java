@@ -33,7 +33,10 @@ final class ReminderAudio {
         if (sound == AppSettings.ReminderSound.SILENT) return AlertScheduler.QUIET_CHANNEL;
         Uri audio = uri(context, sound, customSound);
         if (audio == null) return baseChannel;
+        return channelForUri(context, audio, baseChannel, channelName);
+    }
 
+    static String channelForUri(Context context, Uri audio, String baseChannel, String channelName) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return baseChannel;
         NotificationChannel base = manager.getNotificationChannel(baseChannel);

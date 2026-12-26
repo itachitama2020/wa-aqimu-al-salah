@@ -19,44 +19,36 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class AlertOptionsTest {
-    @Test public void failedPlaybackCannotFallBackToAnotherSound() {
-        var app = RuntimeEnvironment.getApplication();
-        AlertScheduler.registerChannels(app);
-        var manager = app.getSystemService(NotificationManager.class);
-        for (String requested : new String[]{AlertScheduler.EARLY_CHANNEL, AlertScheduler.QUIET_CHANNEL,
-                "reminder_sound_birds", null}) {
-            var channel = manager.getNotificationChannel(TimedAlerts.silentFallback(requested));
-            assertNull(channel.getSound());
-            assertFalse(channel.canBypassDnd());
-            assertFalse(channel.shouldVibrate());
-        }
-    }
-
     @org.robolectric.annotation.Implements(NotificationManager.class)
     public static class FullScreenManager extends org.robolectric.shadows.ShadowNotificationManager {
         @org.robolectric.annotation.Implementation
         protected boolean canUseFullScreenIntent() { return true; }
     }
 
-    @Test @Config(shadows = FullScreenManager.class)
-    public void earlyReminderKeepsItsCategoryOnScreenAndAfterSnooze() {
+    @Config(shadows = FullScreenManager.class)
+    @Test public void birdUsesSystemNotificationWithControlsAndNeverStartsAPlayer() {
         var app = RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
         AlertScheduler.registerChannels(app);
         var manager = app.getSystemService(NotificationManager.class);
-        for (int snoozes : new int[]{0, 1}) {
-            var data = new TimedAlerts.Turn("FAJR/early", 123L, snoozes)
-                    .control(new AlertOptions(3, 5, 3, 0));
-            data.putString("alertKind", "early");
-            for (boolean popup : new boolean[]{true, false}) {
-                data.putBoolean("useScreen", popup);
-                var notice = TimedAlerts.build(app, "Fajr", "Early", data, true, TimedAlerts.CHANNEL);
-                assertEquals(android.app.Notification.CATEGORY_REMINDER, notice.category);
-                assertEquals(popup, notice.fullScreenIntent != null);
-                var controls = manager.getNotificationChannel(notice.getChannelId());
-                assertNull(controls.getSound());
-                assertFalse(controls.canBypassDnd());
-                assertEquals(2, notice.actions.length);
-            }
+        var settings = new AppSettings(app);
+        settings.popupEarly = true;
+        settings.popupReminders = false;
+        var bird = ReminderAudio.uri(app, AppSettings.ReminderSound.BIRD_SHARP, "");
+        for (boolean early : new boolean[]{true, false}) {
+            String key = early ? "bird-early" : "bird-reminder";
+            var turn = new TimedAlerts.Turn(key, 1L, 0);
+            TimedAlerts.present(app, turn, settings, early ? PrayerEngine.Prayer.FAJR : null,
+                    "A", "B", bird, early ? AlertScheduler.EARLY_CHANNEL : AlertScheduler.REMINDER_CHANNEL,
+                    AlertOptions.LEGACY);
+            var notice = Shadows.shadowOf(manager).getNotification(key, AlertScheduler.NOTIFICATION_ID);
+            var actual = manager.getNotificationChannel(notice.getChannelId());
+            assertEquals(bird, actual.getSound());
+            assertFalse(actual.canBypassDnd());
+            assertEquals(android.app.Notification.CATEGORY_REMINDER, notice.category);
+            assertEquals(2, notice.actions.length);
+            assertEquals(early, notice.fullScreenIntent != null);
+            assertNull(Shadows.shadowOf(app).getNextStartedService());
         }
     }
 

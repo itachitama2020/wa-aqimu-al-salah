@@ -36,6 +36,12 @@ import java.util.concurrent.atomic.AtomicLong;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, manifest = Config.NONE)
 public class GitHubReleasesTest {
+    @Test public void firstStableSeriesUsesFullNumbersAndIgnoresArchivedBuilds() throws Exception {
+        assertEquals(DisplayFormat.digits("0.0.1"), DisplayFormat.releaseLabel("0.0.1"));
+        assertNull(releases.parseLatestVersion(complete("v1.0.69").toString(), "0.0.1"));
+        assertNull(releases.parseLatestVersion(complete("v0.0.1").toString(), "0.0.1"));
+        assertEquals("0.0.2", releases.parseLatestVersion(complete("v0.0.2").toString(), "0.0.1"));
+    }
     @Test public void publicReleaseNumbersRestartAtZeroOnlyForTheNewSeries() {
         assertEquals(DisplayFormat.digits(0), DisplayFormat.releaseLabel("1.0.67"));
         assertEquals(DisplayFormat.digits(1), DisplayFormat.releaseLabel("1.0.68"));

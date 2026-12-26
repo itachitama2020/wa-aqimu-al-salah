@@ -122,7 +122,8 @@ public class SunriseAlertsTest {
         assertFalse(settings.otherNotifications);
         settings.setSunrise(AT, settings.sunrise(AT).withEnabled(true).withPopup(true)
                 .withSound("builtin:hayya_makkah").withAlertOptions(AlertOptions.DEFAULT));
-        settings.setSunrise(AFTER, settings.sunrise(AFTER).withEnabled(true).withPopup(false).withMinutes(12));
+        settings.setSunrise(AFTER, settings.sunrise(AFTER).withEnabled(true).withPopup(false).withMinutes(12)
+                .withAlertOptions(AlertOptions.DEFAULT));
         settings.save();
         ZonedDateTime sunrise = settings.prayerTimes(monday).get(PrayerEngine.Prayer.SUNRISE);
         Bundle data = deliver(sunrise, AT);

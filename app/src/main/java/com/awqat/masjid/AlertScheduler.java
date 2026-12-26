@@ -395,7 +395,7 @@ public final class AlertScheduler {
                     && playableChannelSound(manager, base, WAKE_CHANNEL) != null) {
                 source = Uri.parse(CueSounds.playbackPath(context, sunriseRule.sound()));
             }
-            return TimedAlerts.present(context, turn, settings, null, title, body, source, QUIET_CHANNEL,
+            return TimedAlerts.present(context, turn, settings, null, title, body, source, source == null ? QUIET_CHANNEL : WAKE_CHANNEL,
                     sunriseRule.alertOptions(), sunriseRule, null);
         }
         if (type == PRESET) {
@@ -507,7 +507,7 @@ public final class AlertScheduler {
                 source == null && options.timed() ? null : channel, options, null, ReminderScene.preset(event, kind));
     }
 
-    // Keep even one-shot clips under the same audio focus and media interruption policy.
+    // Resolve the user's channel before deciding how to deliver the alert.
     private static Uri reminderPlayback(NotificationManager manager, NotificationChannel base, String channel,
                                         boolean timelyAudio) {
         if (!timelyAudio || QUIET_CHANNEL.equals(channel)) return null;
@@ -669,7 +669,12 @@ public final class AlertScheduler {
             Map<PrayerEngine.Prayer, ZonedDateTime> times = settings.prayerTimes(day);
             for (Map.Entry<PrayerEngine.Prayer, ZonedDateTime> slot : times.entrySet()) {
                 PrayerEngine.Prayer prayer = slot.getKey();
-                if (prayer == PrayerEngine.Prayer.SUNRISE) continue;
+                if (prayer == PrayerEngine.Prayer.SUNRISE) {
+                    // Display boundary only. Sunrise alerts are scheduled independently.
+                    if (widget) addWidgetEvent(plan.timeline, slot.getValue());
+                    if (status) addStatusBoundary(plan.timeline, slot.getValue());
+                    continue;
+                }
                 if (includeNotifications) addPrayerEvents(plan.timeline, settings, day, prayer, slot.getValue());
                 AppSettings.MuteMode quietMode = settings.quickQuietModeFor(prayer);
                 if (!prayer.isFridayPrayer(day) && quietMode != AppSettings.MuteMode.OFF) {

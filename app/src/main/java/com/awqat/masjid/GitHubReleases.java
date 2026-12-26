@@ -449,6 +449,10 @@ final class GitHubReleases {
     }
 
     private static int compare(Matcher first, Matcher second) {
+        // The first public series starts at 0.0.1. Never offer an archived
+        // pre-reset 1.0.x build to a 0.x device, even if GitHub changes "latest".
+        if (second.group(1).equals("0") && first.group(1).equals("1")
+                && first.group(2).equals("0") && Integer.parseInt(first.group(3)) <= 69) return -1;
         for (int component = 1; component <= 3; component++) {
             int comparison = Integer.compare(Integer.parseInt(first.group(component)), Integer.parseInt(second.group(component)));
             if (comparison != 0) return comparison;
