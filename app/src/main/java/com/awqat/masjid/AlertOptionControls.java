@@ -102,10 +102,10 @@ final class AlertOptionControls {
         allowed = enabled;
         boolean playing = enabled && options.timed();
         style(timed, allowed);
-        style(fade, playing);
+        style(fade, enabled);
         numberEnabled(duration, playing);
         numberEnabled(snooze, playing);
-        numberEnabled(fadeTime, playing && options.fadeSeconds() > 0);
+        numberEnabled(fadeTime, enabled && options.fadeSeconds() > 0);
         style(countLabel, playing);
         for (int index = 0; index < COUNT_CHOICES.length; index++) {
             int choice = COUNT_CHOICES[index];

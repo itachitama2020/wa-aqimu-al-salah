@@ -53,6 +53,7 @@ public final class AdhanService extends Service {
     private volatile int requestGeneration;
     private long serviceRequestGeneration = -1L;
     private MediaPlayer player;
+    private android.media.VolumeShaper activeFade;
     private PrayerAudioFocus focus;
     private AudioAttributes playbackPolicy = MEDIA;
     private String key;
@@ -402,17 +403,24 @@ public final class AdhanService extends Service {
                 try {
                     float volume = adjustedVolume;
                     int clipDuration = ready.getDuration();
-                    int ramp = timedDuration == 0 && clipDuration > 0 ? Math.min(fadeMillis, clipDuration) : fadeMillis;
-                    float starting = ramp == 0 ? volume : volume * 0.15f;
-                    ready.setVolume(starting, starting);
+                    int ramp = PlaybackFade.duration(fadeMillis, clipDuration, timedDuration > 0);
                     ready.setLooping(timedDuration > 0);
+                    ready.setVolume(volume, volume);
+                    if (ramp > 0) {
+                        try {
+                            activeFade = PlaybackFade.start(ready, ramp);
+                        } catch (RuntimeException unsupported) {
+                            float start = volume * PlaybackFade.gain(0);
+                            ready.setVolume(start, start);
+                        }
+                    }
                     ready.start();
                     if (timedDuration > 0) handler.post(() -> {
                         if (generation != requestGeneration) return;
                         handler.removeCallbacks(timeout);
                         handler.postDelayed(timeout, timedDuration);
                     });
-                    if (ramp > 0) rampVolume(ready, generation, SystemClock.elapsedRealtime(), ramp, starting, volume);
+                    if (ramp > 0 && activeFade == null) rampVolume(ready, generation, SystemClock.elapsedRealtime(), ramp, volume);
                 } catch (IllegalStateException unableToStart) {
                     tryFallback(stage + 1, useIqama, generation);
                 }
@@ -432,12 +440,17 @@ public final class AdhanService extends Service {
         }
     }
 
-    private void rampVolume(MediaPlayer ready, int generation, long started, int ramp, float low, float high) {
+    private void rampVolume(MediaPlayer ready, int generation, long started, int ramp, float high) {
         if (player != ready || requestGeneration != generation) return;
         float fraction = Math.min(1, (SystemClock.elapsedRealtime() - started) / (float) ramp);
-        float level = low + (high - low) * fraction;
-        ready.setVolume(level, level);
-        if (fraction < 1) audioHandler.postDelayed(() -> rampVolume(ready, generation, started, ramp, low, high), 125);
+        float level = high * PlaybackFade.gain(fraction);
+        try {
+            ready.setVolume(level, level);
+        } catch (IllegalStateException stopped) {
+            return;
+        }
+        if (fraction < 1) audioHandler.postDelayed(() -> rampVolume(ready, generation, started, ramp, high),
+                Math.max(1, Math.min(30, ramp / 16)));
     }
 
     private void complete(int generation, boolean fallbackSound) {
@@ -516,6 +529,15 @@ public final class AdhanService extends Service {
         if (player != null) {
             player.release();
             player = null;
+            if (activeFade != null) {
+                try {
+                    activeFade.close();
+                } catch (RuntimeException alreadyReleased) {
+                    // Some devices release the shaper with the player.
+                } finally {
+                    activeFade = null;
+                }
+            }
         }
     }
 
