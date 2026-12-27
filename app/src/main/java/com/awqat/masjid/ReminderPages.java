@@ -152,9 +152,7 @@ final class ReminderPages {
     private LinearLayout card(String title, int color, boolean preset, boolean enabled, Consumer<Boolean> change) {
         LinearLayout card = preset ? ui.column() : ui.row();
         card.setMinimumHeight(ui.dp(68));
-        var background = ui.shape(ReminderColors.blend(PAPER, color, preset ? 19 : 12), CARD_RADIUS_DP);
-        background.setStroke(ui.dp(1), preset ? LINE : color);
-        card.setBackground(background);
+        card.setBackground(ui.reminderSurface(color, preset));
         card.setClipToOutline(true);
         ui.pad(card, 9, 3, 3);
         TextView name = ui.text(title, 15, INK, true);

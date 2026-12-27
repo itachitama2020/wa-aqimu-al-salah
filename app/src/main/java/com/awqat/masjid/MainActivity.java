@@ -347,7 +347,8 @@ public final class MainActivity extends LocalizedActivity {
     }
 
     private void renderSavedSettings() {
-        if (settings.themeMode.isDark(getResources().getConfiguration()) != initialDark || settings.english != initialEnglish
+        if (settings.themeMode.isDark(getResources().getConfiguration()) != initialDark
+                || calm() != (settings.themeMode == AppSettings.ThemeMode.CALM) || settings.english != initialEnglish
                 || settings.numberStyle != initialNumberStyle) recreate();
         else render(false);
     }
@@ -629,7 +630,7 @@ public final class MainActivity extends LocalizedActivity {
     private void addNavigation() {
         LinearLayout nav = ui.row();
         ui.pad(nav, pageInset(10), 4, 4);
-        nav.setBackgroundColor(PAPER);
+        nav.setBackground(ui.navigationSurface());
         View divider = new View(this);
         divider.setBackgroundColor(LINE);
         root.addView(divider, new LinearLayout.LayoutParams(MATCH, ui.dp(1)));
@@ -768,9 +769,9 @@ public final class MainActivity extends LocalizedActivity {
         TextView caption = ui.text(tr("الصلاة القادمة"), 13, GOLD, true);
         caption.setIncludeFontPadding(false);
         words.addView(caption);
-        TextView prayer = ui.text(next == null ? "—" : tr(next.prayer.label(next.date)), 26, Color.WHITE, true);
+        TextView prayer = ui.text(next == null ? "—" : tr(next.prayer.label(next.date)), 26, calm() ? INK : Color.WHITE, true);
         prayer.setIncludeFontPadding(false);
-        countdown = ui.number("—", 32, Color.WHITE);
+        countdown = ui.number("—", 32, calm() ? INK : Color.WHITE);
         countdown.setTypeface(android.graphics.Typeface.create("sans-serif-light", 0));
         countdown.setFontFeatureSettings("tnum");
         countdown.setGravity((L10n.english() ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
@@ -824,7 +825,7 @@ public final class MainActivity extends LocalizedActivity {
             if (todayView) row.setPaddingRelative(ui.dp(1), 0, ui.dp(9), 0);
             else ui.pad(row, 13, 5, 5);
             row.setMinimumHeight(ui.dp(TOUCH_TARGET_DP));
-            if (prayer == highlight) row.setBackgroundColor(SOFT);
+            if (prayer == highlight) row.setBackground(ui.shape(SOFT, 0));
             int tint = prayer == highlight ? ACCENT : INK;
             if (todayView) {
                 row.addView(prayer == PrayerEngine.Prayer.SUNRISE ? new View(this) : quickQuietControl(prayer),

@@ -44,14 +44,15 @@ public final class AppSettings {
     }
 
     enum ThemeMode {
-        SYSTEM(R.string.theme_mode_system), LIGHT(R.string.theme_mode_light), DARK(R.string.theme_mode_dark);
+        SYSTEM(R.string.theme_mode_system), LIGHT(R.string.theme_mode_light), DARK(R.string.theme_mode_dark),
+        CALM(R.string.theme_mode_calm);
 
         final int label;
 
         ThemeMode(int label) { this.label = label; }
 
         boolean isDark(Configuration configuration) {
-            return this == DARK || this == SYSTEM
+            return this == DARK || this == CALM || this == SYSTEM
                     && (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         }
 

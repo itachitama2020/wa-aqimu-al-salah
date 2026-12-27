@@ -32,8 +32,9 @@ final class PrayerHeroArtwork extends Drawable {
     PrayerHeroArtwork(Context context, float radius, boolean rtl) {
         this.radius = radius;
         this.rtl = rtl;
-        background = context.getColor(R.color.panel_background);
-        fade = context.getColor(R.color.panel_overlay);
+        boolean calm = context instanceof LocalizedActivity activity && activity.calm();
+        background = context.getColor(calm ? R.color.panel_calm : R.color.panel_background);
+        fade = context.getColor(calm ? R.color.panel_overlay_calm : R.color.panel_overlay);
         BitmapDrawable resource = (BitmapDrawable) context.getDrawable(R.drawable.mosque_night);
         bitmap = resource.getBitmap();
         ColorMatrix neutral = new ColorMatrix();

@@ -107,7 +107,7 @@ public final class MoonActivity extends LocalizedActivity {
         Instant at = focus.atTime(21, 0).atZone(settings.zone()).toInstant();
         MoonEngine.Phase phase = MoonEngine.phase(at);
         LinearLayout hero = ui.column();
-        hero.setBackground(ui.shape(getColor(R.color.panel_background), 23));
+        hero.setBackground(ui.shape(getColor(calm() ? R.color.panel_calm : R.color.panel_background), 23));
         ui.pad(hero, 14, 10, 14);
         hero.setGravity(Gravity.CENTER);
         hero.addView(new AlertMoonView(this, phase.angle), new LinearLayout.LayoutParams(ui.dp(200), ui.dp(200)));

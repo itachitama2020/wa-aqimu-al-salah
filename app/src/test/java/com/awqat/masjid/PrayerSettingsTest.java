@@ -1218,14 +1218,14 @@ public class PrayerSettingsTest {
         }
     }
 
-    @Test public void appearanceShowsThreeThemeModesAndSavesOnlyTheSelectedChange() {
+    @Test public void appearanceShowsFourThemeModesAndSavesOnlyTheSelectedChange() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             activity.openTab(3);
             tapText(activity, activity.getString(R.string.settings_appearance));
             tapText(activity, activity.getString(R.string.theme_title));
             ListView choices = ShadowAlertDialog.getLatestAlertDialog().getListView();
-            assertEquals(3, choices.getCount());
+            assertEquals(4, choices.getCount());
             selectChoice(choices, activity.getString(R.string.theme_mode_dark));
             assertEquals(AppSettings.ThemeMode.DARK, activity.settings.themeMode);
             assertEquals(AppSettings.ThemeMode.SYSTEM, new AppSettings(activity).themeMode);

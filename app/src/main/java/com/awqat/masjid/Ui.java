@@ -34,6 +34,7 @@ final class Ui {
     static final int CONTROL_RADIUS_DP = 12;
     private static final int CONTROL_LABEL_SP = 14;
     private static boolean darkPalette;
+    private static boolean calmPalette;
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -45,19 +46,26 @@ final class Ui {
 
     static void applyColors(Context context, boolean dark) {
         darkPalette = dark;
-        BG = context.getColor(dark ? R.color.surface_background_dark : R.color.surface_background_light);
-        PAPER = context.getColor(dark ? R.color.surface_card_dark : R.color.surface_card_light);
-        INK = context.getColor(dark ? R.color.text_primary_dark : R.color.text_primary_light);
-        SUB = context.getColor(dark ? R.color.text_secondary_dark : R.color.text_secondary_light);
-        ACCENT = context.getColor(dark ? R.color.accent_dark : R.color.accent_light);
-        SOFT = context.getColor(dark ? R.color.surface_selected_dark : R.color.surface_selected_light);
-        LINE = context.getColor(dark ? R.color.divider_dark : R.color.divider_light);
+        calmPalette = context instanceof LocalizedActivity activity && activity.calm();
+        BG = context.getColor(calmPalette ? R.color.surface_background_calm : dark ? R.color.surface_background_dark : R.color.surface_background_light);
+        PAPER = context.getColor(calmPalette ? R.color.surface_card_calm : dark ? R.color.surface_card_dark : R.color.surface_card_light);
+        INK = context.getColor(calmPalette ? R.color.text_primary_calm : dark ? R.color.text_primary_dark : R.color.text_primary_light);
+        SUB = context.getColor(calmPalette ? R.color.text_secondary_calm : dark ? R.color.text_secondary_dark : R.color.text_secondary_light);
+        ACCENT = context.getColor(calmPalette ? R.color.accent_calm : dark ? R.color.accent_dark : R.color.accent_light);
+        SOFT = context.getColor(calmPalette ? R.color.surface_selected_calm : dark ? R.color.surface_selected_dark : R.color.surface_selected_light);
+        LINE = context.getColor(calmPalette ? R.color.divider_calm : dark ? R.color.divider_dark : R.color.divider_light);
         RED = context.getColor(dark ? R.color.error_dark : R.color.error_light);
         VIBRATION = context.getColor(dark ? R.color.prayer_vibration_dark : R.color.prayer_vibration_light);
         GOLD = context.getColor(R.color.accent_dark);
     }
 
     static void insetPage(Window window, View root, boolean dark) {
+        if (root.getBackground() instanceof android.graphics.drawable.ColorDrawable fill && fill.getColor() == BG) {
+            root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    calmPalette ? new int[]{0xFF34746B, BG, 0xFF2D405B, 0xFF18615A}
+                    : dark ? new int[]{0xFF233139, BG, 0xFF191E28}
+                    : new int[]{0xFFE3F0E9, BG, 0xFFF2E3CB}));
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false);
             // The window controller requires a decor view, which may not exist during onCreate.
@@ -161,8 +169,15 @@ final class Ui {
     }
 
     GradientDrawable shape(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
+        boolean glazed = color == SOFT || color == PAPER || color == silver(false);
+        GradientDrawable drawable = glazed && radius > 0 ? new GlassSurface(dp(radius),
+                context.getResources().getDisplayMetrics().density, calmPalette, darkPalette) : new GradientDrawable();
+        if (glazed) {
+            drawable.setOrientation(GradientDrawable.Orientation.TL_BR);
+            drawable.setColors(glass(color));
+        } else {
+            drawable.setColor(color);
+        }
         drawable.setCornerRadius(dp(radius));
         return drawable;
     }
@@ -173,11 +188,41 @@ final class Ui {
         return drawable;
     }
 
+    // Tinted highlights, without a white bloom. User-selected reminder colors remain unchanged.
+    private int[] glass(int color) {
+        if (calmPalette) {
+            if (color == SOFT) return new int[]{0xEC635A3C, 0xBF374C3F, 0xD84D503A};
+            if (color == PAPER) return new int[]{0xC438615B, 0xAC193B40, 0xBB24374B, 0xB02C5956};
+            return new int[]{0xD342615C, 0xCA24464C, 0xCD345354};
+        }
+        int sheen = darkPalette ? 0xFF739898 : 0xFFFFFAE9;
+        return new int[]{androidx.core.graphics.ColorUtils.blendARGB(color, sheen, darkPalette ? .12f : .28f),
+                androidx.core.graphics.ColorUtils.setAlphaComponent(color, 222),
+                androidx.core.graphics.ColorUtils.setAlphaComponent(color, 246)};
+    }
+
+    GradientDrawable reminderSurface(int tint, boolean preset) {
+        GradientDrawable card = shape(PAPER, CARD_RADIUS_DP);
+        int[] colors = glass(PAPER);
+        for (int i = 0; i < colors.length; i++) {
+            colors[i] = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    ReminderColors.blend(colors[i], tint, preset ? 19 : 12), Color.alpha(colors[i]));
+        }
+        card.setColors(colors);
+        card.setStroke(dp(1), preset ? LINE : tint);
+        return card;
+    }
+
+    GradientDrawable navigationSurface() {
+        return shape(PAPER, 0);
+    }
+
     GradientDrawable cardSurface() {
         return bordered(PAPER, CARD_RADIUS_DP, LINE, 1);
     }
 
     private int silver(boolean edge) {
+        if (calmPalette) return edge ? 0xFF67928A : 0xFF335553;
         if (edge) return context.getColor(darkPalette ? R.color.metal_silver_dark_edge : R.color.metal_silver_edge);
         return context.getColor(darkPalette ? R.color.metal_silver_dark_light : R.color.metal_silver_light);
     }
@@ -186,7 +231,7 @@ final class Ui {
         StateListDrawable fills = new StateListDrawable();
         fills.addState(new int[]{android.R.attr.state_focused}, bordered(color, radius, ACCENT, 2));
         fills.addState(new int[]{}, shape(color, radius));
-        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x296A4619), fills, shape(PAPER, radius)));
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(calmPalette ? 0x3068C9AB : 0x296A4619), fills, shape(PAPER, radius)));
         view.setOnClickListener(clicked -> run.run());
         view.setFocusable(true);
     }
@@ -276,12 +321,13 @@ final class Ui {
                 : bordered(fill, CONTROL_RADIUS_DP, ACCENT, 2));
         surfaces.addState(new int[]{}, primary ? metallic(context.getColor(R.color.metal_gold_edge), 1)
                 : bordered(fill, CONTROL_RADIUS_DP, edge, 1));
-        return new RippleDrawable(ColorStateList.valueOf(0x326A4619), surfaces, shape(PAPER, CONTROL_RADIUS_DP));
+        return new RippleDrawable(ColorStateList.valueOf(calmPalette ? 0x3468C9AB : 0x326A4619), surfaces, shape(PAPER, CONTROL_RADIUS_DP));
     }
 
     private GradientDrawable metallic(int stroke, int width) {
         GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{context.getColor(R.color.metal_gold_light), context.getColor(R.color.metal_gold_mid)});
+                calmPalette ? new int[]{0xFFF2D295, 0xFFDCB674, 0xFFEAC789}
+                        : new int[]{context.getColor(R.color.metal_gold_light), context.getColor(R.color.metal_gold_mid)});
         fill.setCornerRadius(dp(CONTROL_RADIUS_DP));
         fill.setStroke(dp(width), stroke);
         return fill;
@@ -320,7 +366,9 @@ final class Ui {
         dialog.show();
         Window window = dialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(new InsetDrawable(cardSurface(), dp(14), dp(8), dp(14), dp(8)));
+            GradientDrawable panel = cardSurface();
+            panel.setColor(PAPER);
+            window.setBackgroundDrawable(new InsetDrawable(panel, dp(14), dp(8), dp(14), dp(8)));
             window.getDecorView().setLayoutDirection(L10n.layout());
         }
         Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);

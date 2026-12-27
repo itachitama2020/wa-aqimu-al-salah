@@ -85,7 +85,7 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
         muted = Ui.SUB;
         cardColor = Ui.PAPER;
         subtle = Ui.SOFT;
-        panelColor = getColor(R.color.panel_background);
+        panelColor = getColor(calm() ? R.color.panel_calm : R.color.panel_background);
         panelText = getColor(R.color.panel_silver_text);
         panelGold = getColor(R.color.accent_dark);
         panelMuted = getColor(R.color.panel_motion_track);
@@ -577,7 +577,7 @@ public final class CompanionActivity extends LocalizedActivity implements Sensor
     }
 
     private RippleDrawable actionBackground(int fill) {
-        int ink = fill == panelColor ? 0x33FFFFFF : 0x296A4619;
+        int ink = calm() ? 0x3068C9AB : fill == panelColor ? 0x33FFFFFF : 0x296A4619;
         return new RippleDrawable(ColorStateList.valueOf(ink), rounded(fill, 12), rounded(Color.WHITE, 12));
     }
 

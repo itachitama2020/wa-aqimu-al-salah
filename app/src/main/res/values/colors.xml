@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="surface_background_light">#F2F1ED</color>
+    <color name="surface_background_light">#F3EFE5</color>
     <color name="surface_card_light">#FFFDF9</color>
-    <color name="text_primary_light">#25221D</color>
-    <color name="text_secondary_light">#55565B</color>
-    <color name="accent_light">#6A4619</color>
+    <color name="text_primary_light">#162D29</color>
+    <color name="text_secondary_light">#475D58</color>
+    <color name="accent_light">#77501B</color>
     <color name="surface_selected_light">#F1E5CB</color>
     <color name="divider_light">#E4E0D8</color>
     <color name="error_light">#973B36</color>
     <color name="prayer_quiet_icon_light">#A2212D</color>
     <color name="prayer_vibration_light">#235CA3</color>
-    <color name="surface_background_dark">#1D1F23</color>
-    <color name="surface_card_dark">#2A2C31</color>
+    <color name="surface_background_dark">#171F26</color>
+    <color name="surface_card_dark">#253038</color>
     <color name="text_primary_dark">#FBF4E5</color>
     <color name="text_secondary_dark">#C8C8CE</color>
     <color name="accent_dark">#F3CE83</color>
     <color name="surface_selected_dark">#4C3E28</color>
-    <color name="divider_dark">#464952</color>
+    <color name="divider_dark">#42525C</color>
     <color name="error_dark">#F5ABA8</color>
     <color name="prayer_quiet_icon_dark">#FF666F</color>
     <color name="prayer_vibration_dark">#87B9FF</color>
@@ -26,12 +26,21 @@
     <color name="metal_gold_ink">#21180D</color>
     <color name="update_button_orange">#873807</color>
     <color name="update_button_red">#A52D26</color>
-    <color name="metal_silver_light">#F0F1F3</color>
-    <color name="metal_silver_edge">#D3D5DB</color>
-    <color name="metal_silver_dark_light">#34373E</color>
-    <color name="metal_silver_dark_edge">#595E68</color>
+    <color name="metal_silver_light">#F1EEE5</color>
+    <color name="metal_silver_edge">#CFCABA</color>
+    <color name="metal_silver_dark_light">#34424C</color>
+    <color name="metal_silver_dark_edge">#556775</color>
     <color name="panel_background">#232428</color>
     <color name="panel_overlay">#D9232428</color>
     <color name="panel_silver_text">#ECE9E3</color>
     <color name="panel_motion_track">#8E8881</color>
+    <color name="surface_background_calm">#173637</color>
+    <color name="surface_card_calm">#284949</color>
+    <color name="text_primary_calm">#F8F2DF</color>
+    <color name="text_secondary_calm">#D3E5DB</color>
+    <color name="accent_calm">#FFDA92</color>
+    <color name="surface_selected_calm">#465344</color>
+    <color name="divider_calm">#517370</color>
+    <color name="panel_calm">#123331</color>
+    <color name="panel_overlay_calm">#CC18423F</color>
 </resources>

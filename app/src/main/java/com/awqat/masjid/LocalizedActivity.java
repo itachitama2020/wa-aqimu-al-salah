@@ -14,9 +14,14 @@ abstract class LocalizedActivity extends Activity {
         DriveBackups.get(this);
     }
 
+    private AppSettings.ThemeMode appearance;
+
+    final boolean calm() { return appearance == AppSettings.ThemeMode.CALM; }
+
     final boolean applyAppearance(AppSettings settings) {
+        appearance = settings.themeMode;
         boolean dark = settings.themeMode.isDark(getResources().getConfiguration());
-        setTheme(dark ? R.style.AppTheme_Dark : R.style.AppTheme);
+        setTheme(calm() ? R.style.AppTheme_Calm : dark ? R.style.AppTheme_Dark : R.style.AppTheme);
         return dark;
     }
 }

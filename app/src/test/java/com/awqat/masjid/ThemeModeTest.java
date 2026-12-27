@@ -68,6 +68,26 @@ public final class ThemeModeTest {
         }
     }
 
+    @Test public void calmIsIndependentOfNightModeAndSurvivesBackup() throws Exception {
+        Context app = RuntimeEnvironment.getApplication();
+        AppSettings settings = new AppSettings(app);
+        settings.themeMode = AppSettings.ThemeMode.CALM;
+        settings.save();
+        BackupData saved = BackupData.decode(BackupData.capture(app).encode());
+        settings.themeMode = AppSettings.ThemeMode.DARK;
+        settings.save();
+        saved.restore(app);
+        assertEquals(AppSettings.ThemeMode.CALM, new AppSettings(app).themeMode);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            assertTrue(controller.get().calm());
+            assertFalse(lightStatusBar(controller.get()));
+            assertEquals(app.getColor(R.color.surface_card_calm), Ui.PAPER);
+            controller.configurationChange(withNightMode(controller.get(), Configuration.UI_MODE_NIGHT_YES));
+            assertTrue(controller.get().calm());
+            assertEquals(app.getColor(R.color.surface_card_calm), Ui.PAPER);
+        }
+    }
+
     private static Configuration withNightMode(MainActivity activity, int mode) {
         Configuration changed = new Configuration(activity.getResources().getConfiguration());
         changed.uiMode = (changed.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | mode;

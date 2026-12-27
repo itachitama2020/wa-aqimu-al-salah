@@ -22,4 +22,12 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>
+    <style name="AppTheme.Calm" parent="AppTheme.Dark">
+        <item name="android:windowBackground">@color/surface_background_calm</item>
+        <item name="android:colorAccent">@color/accent_calm</item>
+        <item name="android:colorControlActivated">@color/accent_calm</item>
+        <item name="android:colorControlHighlight">#3068C9AB</item>
+        <item name="android:textColorPrimary">@color/text_primary_calm</item>
+        <item name="android:textColorSecondary">@color/text_secondary_calm</item>
+    </style>
 </resources>
