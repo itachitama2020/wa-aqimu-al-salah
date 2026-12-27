@@ -62,9 +62,9 @@ final class Ui {
     static void insetPage(Window window, View root, boolean dark) {
         if (root.getBackground() instanceof android.graphics.drawable.ColorDrawable fill && fill.getColor() == BG) {
             root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    calmPalette ? new int[]{0xFF34746B, BG, 0xFF2D405B, 0xFF18615A}
-                    : dark ? new int[]{0xFF233139, BG, 0xFF191E28}
-                    : new int[]{0xFFE3F0E9, BG, 0xFFF2E3CB}));
+                    calmPalette ? new int[]{0xFF05716A, BG, 0xFF325A90, 0xFF057172}
+                    : dark ? new int[]{0xFF12494D, BG, 0xFF20345C, 0xFF104943}
+                    : new int[]{0xFFB1EFDE, BG, 0xFFCDE5FF, 0xFFFFE6B5}));
         }
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false);
@@ -192,10 +192,14 @@ final class Ui {
     private int[] glass(int color) {
         if (calmPalette) {
             if (color == SOFT) return new int[]{0xEC635A3C, 0xBF374C3F, 0xD84D503A};
-            if (color == PAPER) return new int[]{0xC438615B, 0xAC193B40, 0xBB24374B, 0xB02C5956};
+            if (color == PAPER) return new int[]{0xC42C6861, 0xA71C4954, 0xB1244763, 0xB021635E};
             return new int[]{0xD342615C, 0xCA24464C, 0xCD345354};
         }
-        int sheen = darkPalette ? 0xFF739898 : 0xFFFFFAE9;
+        if (color == PAPER) {
+            return darkPalette ? new int[]{0xC32A5059, 0xB1192B40, 0xB5204156}
+                    : new int[]{0xDFF9FFF8, 0xA7FFFEF8, 0xD6FFF4E1};
+        }
+        int sheen = darkPalette ? 0xFF70BABA : 0xFFFFFAE9;
         return new int[]{androidx.core.graphics.ColorUtils.blendARGB(color, sheen, darkPalette ? .12f : .28f),
                 androidx.core.graphics.ColorUtils.setAlphaComponent(color, 222),
                 androidx.core.graphics.ColorUtils.setAlphaComponent(color, 246)};
