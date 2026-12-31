@@ -9,12 +9,34 @@ import android.os.Looper;
 import java.time.Instant;
 
 public final class AlertReceiver extends BroadcastReceiver {
+    private static final java.util.concurrent.Executor DELIVERIES =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "AlertDelivery"));
+
     @Override
     public void onReceive(Context context, Intent intent) {
+        boolean replay = TimedAlerts.isReplay(intent);
+        if (replay || AlertScheduler.ACTION_ALARM.equals(intent.getAction())) {
+            Context app = context.getApplicationContext();
+            int left = replay ? 0 : AlertScheduler.takeScheduled(app, intent);
+            if (left < 0) return;
+            PendingResult pending = goAsync();
+            DELIVERIES.execute(() -> {
+                try {
+                    if (replay) TimedAlerts.receive(app, intent);
+                    else AlertScheduler.deliverReserved(app, intent, System.currentTimeMillis());
+                } finally {
+                    if (!replay && left < 8) {
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            try { AlertScheduler.reschedule(app); }
+                            finally { if (pending != null) pending.finish(); }
+                        });
+                    } else if (pending != null) pending.finish();
+                }
+            });
+            return;
+        }
         if (TimedAlerts.receive(context, intent)) return;
-        if (AlertScheduler.ACTION_ALARM.equals(intent.getAction())) {
-            AlertScheduler.deliver(context, intent);
-        } else if (PrayerNotifications.ACTION_DISMISS_STATUS.equals(intent.getAction())) {
+        if (PrayerNotifications.ACTION_DISMISS_STATUS.equals(intent.getAction())) {
             restoreAfterSwipe(context, intent);
         } else if (PrayerNotifications.ACTION_REPOST_STATUS.equals(intent.getAction())) {
             PrayerNotifications.repostStatus(context);

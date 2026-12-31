@@ -47,6 +47,11 @@ final class SunriseAlerts {
 
         int minutes() { return Math.abs(offset); }
 
+        // Snoozes keep the original occurrence even when the reminder crossed midnight.
+        long deadline(long origin) {
+            return slot == Slot.BEFORE ? origin + minutes() * 60_000L : 0L;
+        }
+
         Rule withEnabled(boolean v) {
             return new Rule(slot, v, anchor, offset, clock, days, sound, popup, alertOptions);
         }

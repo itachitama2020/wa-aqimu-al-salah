@@ -4,6 +4,11 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class PlaybackFadeTest {
+    @Test public void lateDeliveryStillReachesTargetBeforeCutoff() {
+        assertEquals(2250, PlaybackFade.withinDeadline(60000, 3000));
+        assertEquals(3000, PlaybackFade.withinDeadline(3000, 3000));
+        assertEquals(0, PlaybackFade.withinDeadline(60000, -1));
+    }
     @Test public void perceptualGainIsSteadyAndReachesSelectedMaximum() {
         assertEquals(0.03162, PlaybackFade.gain(0), 0.0001);
         assertEquals(0.17783, PlaybackFade.gain(.5f), 0.0001);

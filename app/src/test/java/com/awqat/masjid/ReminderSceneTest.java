@@ -95,7 +95,10 @@ public class ReminderSceneTest {
                 AlertOptions.LEGACY, null, ReminderScene.personal(settings, reminder, turn.origin()));
         var manager = shadowOf(app.getSystemService(NotificationManager.class));
         var notification = manager.getNotification("weekly", AlertScheduler.NOTIFICATION_ID);
-        var data = shadowOf(notification.contentIntent).getSavedIntent().getBundleExtra(TimedAlerts.SERVICE_DATA);
+        assertNull(notification.fullScreenIntent);
+        assertEquals(MainActivity.class.getName(), shadowOf(notification.contentIntent)
+                .getSavedIntent().getComponent().getClassName());
+        var data = shadowOf(notification.actions[1].actionIntent).getSavedIntent().getBundleExtra(TimedAlerts.SERVICE_DATA);
         assertEquals(1, data.getInt("snoozes"));
         assertEquals(R.drawable.alert_weekly, AdhanScreen.scene(-1, data));
         assertEquals("Friday", ReminderScene.read(data).weekday(Locale.ENGLISH));

@@ -292,6 +292,7 @@ public final class AppSettings {
     public int fastingHour;
     public int fastingMinute;
     PresetReminders.Fasting presetFasting;
+    PresetReminders.Fasting whiteSuhoor;
     Map<PresetReminders.Kind, PresetReminders.Daily> presetDaily;
     private EnumMap<SunriseAlerts.Slot, SunriseAlerts.Rule> sunriseRules;
     ThemeMode themeMode;

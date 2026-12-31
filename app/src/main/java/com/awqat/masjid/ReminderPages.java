@@ -249,7 +249,9 @@ final class ReminderPages {
     private void setPresetEnabled(ReminderVisibility.Preset preset, boolean enabled) {
         if (preset == ReminderVisibility.Preset.FASTING) {
             PresetReminders.Fasting fasting = settings.presetFasting;
-            if (enabled && fasting.days() == 0) fasting = fasting.withDays(PresetReminders.Fast.WHITE_DAYS.bit());
+            if (enabled && fasting.days() == 0 && !settings.whiteSuhoor.enabled()) {
+                fasting = fasting.withDays(PresetReminders.Fast.WHITE_DAYS.bit());
+            }
             settings.presetFasting = fasting.withEnabled(enabled);
         } else {
             EnumSet<PresetReminders.Kind> dhikr = PresetReminders.dhikrKinds();

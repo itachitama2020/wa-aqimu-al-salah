@@ -53,7 +53,6 @@ public final class AdhanService extends Service {
     private volatile int requestGeneration;
     private long serviceRequestGeneration = -1L;
     private MediaPlayer player;
-    private android.media.VolumeShaper activeFade;
     private PrayerAudioFocus focus;
     private AudioAttributes playbackPolicy = MEDIA;
     private String key;
@@ -61,12 +60,15 @@ public final class AdhanService extends Service {
     private String body;
     private boolean iqama;
     private PhoneFlip phoneFlip;
-    private volatile float adjustedVolume = 1f;
-    private volatile int fadeMillis;
+    // Confined to the audio worker, including retries on a different source.
+    private float adjustedVolume = 1f;
+    private int fadeMillis;
+    private boolean silentSession;
     private boolean clipOnly;
     private boolean earlyClip;
     private boolean usingPrayerStatus;
     private Bundle timedAlert;
+    private Runnable pendingScreen;
 
     static boolean play(Context context, String key, String title, String body, String customSound, boolean iqama,
                         AppSettings.Tone tone, boolean flip, int volume, int fade, PendingIntent screen) {
@@ -131,7 +133,16 @@ public final class AdhanService extends Service {
                                   AlertOptions options, Bundle controls) {
         return launchClip(context, key, title, body, path.toString(),
                 options.timed() ? options.durationMinutes() * 60_000L : EARLY_CLIP_LIMIT_MS,
-                true, null, controls, options.fadeSeconds(), 0);
+                true, null, controls, options.fadeSeconds(), controls.getLong("alertDeadline"));
+    }
+
+    // Consult the actual playback session, not the much longer notification action lifetime.
+    static synchronized boolean ownsScreen(String prayerKey, Bundle data) {
+        AdhanService active = instance;
+        if (active == null || active.key == null) return false;
+        if (data == null) return !active.clipOnly && !active.iqama && active.key.equals(prayerKey);
+        String token = data.getString("token");
+        return active.timedAlert != null && token != null && token.equals(active.timedAlert.getString("token"));
     }
 
     static void stopScreenPrayer(String key) {
@@ -221,13 +232,13 @@ public final class AdhanService extends Service {
         synchronized (AdhanService.class) {
             serviceRequestGeneration = intent.getLongExtra("serviceGeneration", serviceRequestGeneration);
             if (key != null) {
-                if (timedAlert != null) AlertPresentation.close(key, timedAlert);
                 leaveNotification(false);
             }
             if (clipOnly) quietAudioPlaying = false;
             else prayerAudioPlaying = false;
             releasePlayer();
             key = requestedKey;
+            silentSession = false;
             title = intent.getStringExtra("title");
             body = intent.getStringExtra("body");
             iqama = intent.getBooleanExtra("iqama", false);
@@ -307,43 +318,47 @@ public final class AdhanService extends Service {
                 .getBoolean(AppSettings.SOUND_IN_SILENT_KEY, false);
         boolean muted = alarm && alarmMuted(audio.getStreamVolume(AudioManager.STREAM_ALARM),
                 audio.getRingerMode(), allowInSilent);
-        if (!muted) focus = new PrayerAudioFocus(audio, handler, this::interruptPlayback);
-        if (!muted && !focus.acquire(playbackPolicy, clipOnly && !earlyClip)) {
-            interruptPlayback();
-            return;
-        }
-        if (screen != null || timedAlert != null && timedAlert.getBoolean("useScreen", true)) {
-            int prayer = timedAlert == null ? intent.getIntExtra("prayer", -1) : timedAlert.getInt("prayer", -1);
-            int moves = timedAlert == null ? intent.getIntExtra("stopMoves", 1) : timedAlert.getInt("stopMoves", 1);
-            AlertPresentation.show(this, key, title, body, prayer, moves, timedAlert);
-        }
+        boolean display = screen != null || timedAlert != null && timedAlert.getBoolean("useScreen", true);
+        int prayer = timedAlert == null ? intent.getIntExtra("prayer", -1) : timedAlert.getInt("prayer", -1);
+        int moves = timedAlert == null ? intent.getIntExtra("stopMoves", 1) : timedAlert.getInt("stopMoves", 1);
+        long clipTimeout = intent.getLongExtra("clipTimeout", 60_000L);
+        if (deadline > 0) clipTimeout = Math.min(clipTimeout, deadline - System.currentTimeMillis());
+        silentSession = muted;
         if (muted) {
-            // Keep the gesture screen and snooze controls, without starting a player or taking focus.
+            if (!display) {
+                finishPlayback(false);
+                return;
+            }
+            // Keep the same playback clock without taking audio focus or emitting sound.
             synchronized (AdhanService.class) {
                 if (clipOnly) quietAudioPlaying = false;
                 else prayerAudioPlaying = false;
             }
-            if (screen == null && (timedAlert == null || !timedAlert.getBoolean("useScreen", true))) {
-                finishPlayback(false);
-            } else {
-                handler.postDelayed(timeout, clipOnly ? intent.getLongExtra("clipTimeout", 60_000L) : PLAYBACK_LIMIT_MS);
+        } else {
+            focus = new PrayerAudioFocus(audio, handler, this::interruptPlayback);
+            if (!focus.acquire(playbackPolicy, clipOnly && !earlyClip)) {
+                interruptPlayback();
+                return;
             }
-            return;
+        }
+        if (display) {
+            pendingScreen = () -> AlertPresentation.show(this, key, title, body, prayer, moves, timedAlert);
         }
         String customSound = intent.getStringExtra("customSound");
         boolean useIqama = iqama;
         String tone = intent.getStringExtra("tone");
-        adjustedVolume = Math.max(1, Math.min(100, intent.getIntExtra("volume", 100))) / 100f;
+        float target = muted ? 0f : Math.max(1, Math.min(100, intent.getIntExtra("volume", 100))) / 100f;
         int fadeSeconds = intent.getIntExtra("fade", 0);
-        fadeMillis = fadeSeconds > 0 ? 1000 * AppSettings.clampFadeSeconds(fadeSeconds) : 0;
-        long clipTimeout = intent.getLongExtra("clipTimeout", 60_000L);
-        if (deadline > 0) clipTimeout = Math.min(clipTimeout, deadline - System.currentTimeMillis());
+        int fade = !muted && fadeSeconds > 0 ? 1000 * AppSettings.clampFadeSeconds(fadeSeconds) : 0;
         long timedDuration = timedAlert == null || !timedAlert.getBoolean("loop") ? 0 : clipTimeout;
         int generation = requestGeneration;
         if (intent.getBooleanExtra("flip", false)) phoneFlip = new PhoneFlip();
         audioHandler.post(() -> {
+            if (generation != requestGeneration) return;
+            adjustedVolume = target;
+            fadeMillis = fade;
             if (clipOnly) {
-                trySource(Uri.parse(customSound), 0, false, generation, timedDuration);
+                trySource(Uri.parse(customSound), 0, false, generation, timedDuration, deadline);
             } else if (AppSettings.Tone.TAKBIR.name().equals(tone)) {
                 trySource(bundled(R.raw.takbir), 1, false, generation);
             } else if (AppSettings.Tone.SYSTEM.name().equals(tone)) {
@@ -388,10 +403,10 @@ public final class AdhanService extends Service {
     }
 
     private void trySource(Uri uri, int stage, boolean useIqama, int generation) {
-        trySource(uri, stage, useIqama, generation, 0);
+        trySource(uri, stage, useIqama, generation, 0, 0);
     }
 
-    private void trySource(Uri uri, int stage, boolean useIqama, int generation, long timedDuration) {
+    private void trySource(Uri uri, int stage, boolean useIqama, int generation, long timedDuration, long deadline) {
         if (generation != requestGeneration) return;
         releaseMedia();
         try {
@@ -404,23 +419,39 @@ public final class AdhanService extends Service {
                     float volume = adjustedVolume;
                     int clipDuration = ready.getDuration();
                     int ramp = PlaybackFade.duration(fadeMillis, clipDuration, timedDuration > 0);
+                    if (deadline > 0) {
+                        ramp = PlaybackFade.withinDeadline(ramp, deadline - System.currentTimeMillis());
+                    }
                     ready.setLooping(timedDuration > 0);
-                    ready.setVolume(volume, volume);
-                    if (ramp > 0) {
-                        try {
-                            activeFade = PlaybackFade.start(ready, ramp);
-                        } catch (RuntimeException unsupported) {
-                            float start = volume * PlaybackFade.gain(0);
-                            ready.setVolume(start, start);
-                        }
+                    // Set the first frame explicitly. A device accepting a VolumeShaper
+                    // does not tell us what gain it actually applied to the track.
+                    float initial = ramp > 0 ? volume * PlaybackFade.gain(0) : volume;
+                    ready.setVolume(initial, initial);
+                    if (deadline > 0 && System.currentTimeMillis() >= deadline) {
+                        complete(generation, false);
+                        return;
                     }
                     ready.start();
-                    if (timedDuration > 0) handler.post(() -> {
+                    handler.post(() -> {
                         if (generation != requestGeneration) return;
-                        handler.removeCallbacks(timeout);
-                        handler.postDelayed(timeout, timedDuration);
+                        long remaining = deadline > 0 ? deadline - System.currentTimeMillis() : Long.MAX_VALUE;
+                        if (remaining <= 0) {
+                            finishPlayback(false);
+                            return;
+                        }
+                        if (timedDuration > 0) {
+                            handler.removeCallbacks(timeout);
+                            handler.postDelayed(timeout, Math.min(remaining, timedDuration));
+                        } else if (pendingScreen != null && clipDuration > 0) {
+                            // Completion closes the screen. Only use a watchdog if the player stalls.
+                            handler.removeCallbacks(timeout);
+                            handler.postDelayed(timeout, Math.min(remaining, clipDuration + 5000L));
+                        }
+                        Runnable show = pendingScreen;
+                        pendingScreen = null;
+                        if (show != null) show.run();
                     });
-                    if (ramp > 0 && activeFade == null) rampVolume(ready, generation, SystemClock.elapsedRealtime(), ramp, volume);
+                    if (ramp > 0) rampVolume(ready, generation, SystemClock.elapsedRealtime(), ramp, volume);
                 } catch (IllegalStateException unableToStart) {
                     tryFallback(stage + 1, useIqama, generation);
                 }
@@ -463,7 +494,6 @@ public final class AdhanService extends Service {
         synchronized (AdhanService.class) {
             queuedQuietSounds.clear();
         }
-        if (timedAlert != null) AlertPresentation.close(key, timedAlert);
         finishPlayback(false);
     }
 
@@ -477,7 +507,7 @@ public final class AdhanService extends Service {
             }
             releasePlayer();
             stopForeground(usingPrayerStatus ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
-            leaveNotification(fallbackSound);
+            leaveNotification(fallbackSound && !silentSession);
             stopSelf();
         }
         if (usingPrayerStatus) {
@@ -495,6 +525,7 @@ public final class AdhanService extends Service {
         if (key == null) return;
         if (clipOnly) {
             if (timedAlert != null) {
+                AlertPresentation.close(key, timedAlert);
                 TimedAlerts.showFinished(this, title, body, timedAlert);
                 timedAlert = null;
             } else if (earlyClip) {
@@ -512,6 +543,7 @@ public final class AdhanService extends Service {
     }
 
     private void releasePlayer() {
+        pendingScreen = null;
         handler.removeCallbacks(timeout);
         if (phoneFlip != null) {
             phoneFlip.stop();
@@ -529,21 +561,12 @@ public final class AdhanService extends Service {
         if (player != null) {
             player.release();
             player = null;
-            if (activeFade != null) {
-                try {
-                    activeFade.close();
-                } catch (RuntimeException alreadyReleased) {
-                    // Some devices release the shaper with the player.
-                } finally {
-                    activeFade = null;
-                }
-            }
         }
     }
 
     @Override
     public void onDestroy() {
-        if (key != null && !iqama && (!clipOnly || timedAlert != null)) AlertPresentation.close(key, timedAlert);
+        if (key != null && !iqama && !clipOnly) AlertPresentation.close(key, null);
         if (timedAlert != null) leaveNotification(false);
         if (usingPrayerStatus) {
             stopForeground(STOP_FOREGROUND_DETACH);

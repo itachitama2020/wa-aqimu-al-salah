@@ -96,8 +96,8 @@ public class AlertOptionsTest {
         var reminder = new TimedAlerts.Turn("reminder", 234L, 0);
         TimedAlerts.present(app, early, settings, PrayerEngine.Prayer.ASR, "A", "B", null,
                 AlertScheduler.QUIET_CHANNEL, AlertOptions.LEGACY);
-        TimedAlerts.present(app, reminder, settings, null, "C", "D", null,
-                AlertScheduler.QUIET_CHANNEL, AlertOptions.LEGACY);
+        TimedAlerts.present(app, reminder, settings, null, "C", "D",
+                ReminderAudio.bundled(app, "bird_soft"), AlertScheduler.REMINDER_CHANNEL, AlertOptions.LEGACY);
         var manager = Shadows.shadowOf(app.getSystemService(NotificationManager.class));
         var first = manager.getNotification("early", AlertScheduler.NOTIFICATION_ID);
         assertEquals(2, first.actions.length);
@@ -106,6 +106,9 @@ public class AlertOptionsTest {
                 .getSavedIntent().getComponent().getClassName());
         var second = manager.getNotification("reminder", AlertScheduler.NOTIFICATION_ID);
         var intent = Shadows.shadowOf(second.contentIntent).getSavedIntent();
+        var controls = intent.getBundleExtra(TimedAlerts.SERVICE_DATA);
+        assertEquals(ReminderAudio.bundled(app, "bird_soft").toString(), controls.getString("screenSound"));
+        assertTrue(controls.containsKey("soundPostedAt"));
         assertEquals(AdhanScreen.class.getName(), intent.getComponent().getClassName());
         assertEquals("reminder", intent.getStringExtra("alertKind"));
         assertEquals(5, intent.getIntExtra("stopMoves", -1));

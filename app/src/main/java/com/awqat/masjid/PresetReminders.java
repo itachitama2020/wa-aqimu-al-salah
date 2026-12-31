@@ -17,6 +17,7 @@ import java.util.Map;
 
 final class PresetReminders {
     private static final String FASTING_KEY = "presetFasting";
+    static final String WHITE_SUHOOR = "whiteSuhoor";
     static final int ALL_WEEKDAYS = 0x7f;
     static final int MAX_OFFSET = AppSettings.Reminder.MAX_PRAYER_OFFSET;
     static final int MINUTES_IN_DAY = 24 * 60;
@@ -183,7 +184,8 @@ final class PresetReminders {
         return dhikrEnabled(settings);
     }
     static int fastingRuleCount(AppSettings settings) {
-        return settings.presetFasting.enabled ? Integer.bitCount(settings.presetFasting.days) : 0;
+        if (!settings.presetFasting.enabled) return 0;
+        return Integer.bitCount(settings.presetFasting.days) + (settings.whiteSuhoor.enabled ? 1 : 0);
     }
 
     static int dailyRuleCount(AppSettings settings) {
@@ -212,6 +214,12 @@ final class PresetReminders {
                     + Math.max(0, Math.min(59, settings.fastingMinute));
             settings.presetFasting = new Fasting(days != 0, days, clock, Sound.SYSTEM);
         }
+        settings.whiteSuhoor = parseWhiteSuhoor(values.getString(WHITE_SUHOOR, ""));
+        if (settings.whiteSuhoor == null) {
+            settings.whiteSuhoor = new Fasting(false, Fast.WHITE_DAYS.bit(), 0,
+                    new Sound(AppSettings.ReminderSound.BIRD_SHARP, ""),
+                    FastingAnchor.FASTING_FAJR, -35, AlertOptions.DEFAULT);
+        }
         EnumMap<Kind, Daily> presets = new EnumMap<>(Kind.class);
         for (Kind kind : DAILY) {
             Daily stored = parseDaily(values.getString(kind.key, ""));
@@ -223,13 +231,16 @@ final class PresetReminders {
         settings.presetDaily = presets;
     }
 
+    private static String encodeFasting(Fasting fasting) throws JSONException {
+        return encode(fasting.enabled, fasting.days, fasting.clock, fasting.sound)
+                .put("anchor", fasting.anchor.name()).put("offset", fasting.offset)
+                .put("alert", fasting.alertOptions.json()).toString();
+    }
+
     static void snapshot(AppSettings settings, Bundle values) {
-        Fasting fasting = settings.presetFasting;
         try {
-            JSONObject entry = encode(fasting.enabled, fasting.days, fasting.clock, fasting.sound);
-            entry.put("anchor", fasting.anchor.name()).put("offset", fasting.offset);
-            entry.put("alert", fasting.alertOptions.json());
-            values.putString(FASTING_KEY, entry.toString());
+            values.putString(FASTING_KEY, encodeFasting(settings.presetFasting));
+            values.putString(WHITE_SUHOOR, encodeFasting(settings.whiteSuhoor));
             for (Kind kind : DAILY) {
                 Daily daily = settings.presetDaily.get(kind);
                 JSONObject data = encode(daily.enabled, daily.days, daily.clock, daily.sound);
@@ -243,19 +254,26 @@ final class PresetReminders {
     }
 
     static boolean isKey(String key) {
-        if (key.equals(FASTING_KEY)) return true;
+        if (key.equals(FASTING_KEY) || key.equals(WHITE_SUHOOR)) return true;
         for (Kind kind : DAILY) if (key.equals(kind.key)) return true;
         return false;
     }
 
     static boolean validStored(String key, Object stored) {
         if (!(stored instanceof String encoded)) return false;
+        if (key.equals(WHITE_SUHOOR)) return parseWhiteSuhoor(encoded) != null;
         return key.equals(FASTING_KEY) ? parseFasting(encoded) != null : parseDaily(encoded) != null;
     }
 
     private static JSONObject encode(boolean enabled, int days, int clock, Sound sound) throws JSONException {
         return new JSONObject().put("enabled", enabled).put("days", days).put("clock", clock)
                 .put("sound", sound.type.name()).put("custom", sound.custom);
+    }
+
+    private static Fasting parseWhiteSuhoor(String encoded) {
+        Fasting rule = parseFasting(encoded);
+        return rule != null && rule.anchor == FastingAnchor.FASTING_FAJR && rule.offset < 0
+                && rule.days == Fast.WHITE_DAYS.bit() ? rule : null;
     }
 
     private static Fasting parseFasting(String encoded) {

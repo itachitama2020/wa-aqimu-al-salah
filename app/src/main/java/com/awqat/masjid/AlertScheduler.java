@@ -43,7 +43,6 @@ public final class AlertScheduler {
     static final String POPUP_CHANNEL = "adhan_screen";
     static final String QUIET_CHANNEL = "prayer_quiet_notifications";
     private static final String STORE = "scheduled_prayer_alarms";
-    private static final String DELIVERY_STORE = "delivered_prayer_alarms";
     static final int NOTIFICATION_ID = 700;
     private static final int MAX_SCHEDULED_TIMES = 240;
     private static final long MINUTE_MS = 60_000L;
@@ -177,7 +176,6 @@ public final class AlertScheduler {
             }
         }
         store.edit().putStringSet("times", newTimes).apply();
-        pruneDeliveredEvents(context, now);
     }
 
     private static void schedule(AlarmManager manager, PendingIntent pending, boolean exact,
@@ -265,18 +263,27 @@ public final class AlertScheduler {
         return mode != AppSettings.MuteMode.OFF && applied;
     }
 
-    static void deliver(Context context, Intent intent) {
-        deliver(context, intent, System.currentTimeMillis());
-    }
-
-    static void deliver(Context context, Intent intent, long now) {
+    // Consume the scheduled slot on the same thread as settings-driven rescheduling.
+    static int takeScheduled(Context context, Intent intent) {
         long at = intent.getLongExtra("at", 0L);
         SharedPreferences store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
         Set<String> scheduled = new HashSet<>(store.getStringSet("times", Collections.emptySet()));
-        if (!scheduled.remove(Long.toString(at))) return;
+        if (!scheduled.remove(Long.toString(at))) return -1;
         store.edit().putStringSet("times", scheduled).apply();
         PendingIntent fired = alarmIntent(context, at, null, PendingIntent.FLAG_NO_CREATE);
         if (fired != null) fired.cancel();
+        return scheduled.size();
+    }
+
+    static void deliver(Context context, Intent intent, long now) {
+        int left = takeScheduled(context, intent);
+        if (left < 0) return;
+        deliverReserved(context, intent, now);
+        if (left < 8) reschedule(context);
+    }
+
+    static void deliverReserved(Context context, Intent intent, long now) {
+        long at = intent.getLongExtra("at", 0L);
         ArrayList<Bundle> events = intent.getParcelableArrayListExtra("events");
         if (events == null) return;
         AppSettings settings = new AppSettings(context);
@@ -288,7 +295,8 @@ public final class AlertScheduler {
         events.sort(Comparator.comparingInt(event -> switch (event.getInt("type")) {
             case ADHAN -> 0;
             case IQAMA -> 1;
-            default -> 2;
+            case WAKE -> 2;
+            default -> event.getBoolean(PresetReminders.WHITE_SUHOOR) ? 2 : 3;
         }));
         for (Bundle event : events) {
             int type = event.getInt("type");
@@ -312,7 +320,6 @@ public final class AlertScheduler {
         if (widgetBoundary || prayerBoundary || includes(events, STATUS_BOUNDARY)) {
             PrayerNotifications.updateStatus(context, settings, instant);
         }
-        if (scheduled.size() < 8) reschedule(context);
     }
 
     private static boolean canWarnBeforeDnd(Context context) {
@@ -371,16 +378,15 @@ public final class AlertScheduler {
         String key = event.getString("key", "");
         SunriseAlerts.Rule sunriseRule = sunrise ? SunriseAlerts.current(settings, event, at) : null;
         if (sunrise && sunriseRule == null) return false;
+        if (type == EARLY && now >= event.getLong("before", Long.MAX_VALUE)) return false;
+        if ((sunrise || type == WAKE || event.getBoolean(PresetReminders.WHITE_SUHOOR))
+                && now >= event.getLong("presetDeadline", Long.MAX_VALUE)) return false;
         AppSettings.Reminder personal = null;
         if (type == REMINDER && key.startsWith("hijri/")) {
             personal = currentReminder(settings, key, at);
             if (personal == null) return false;
         }
-        if (snooze == null) {
-            SharedPreferences deliveries = context.getSharedPreferences(DELIVERY_STORE, Context.MODE_PRIVATE);
-            if (deliveries.contains(key)) return false;
-            deliveries.edit().putLong(key, now).apply();
-        }
+        if (snooze == null && !AlertDeliveryStore.claim(context, key, now)) return false;
         TimedAlerts.Turn turn = snooze == null ? new TimedAlerts.Turn(key, at, 0) : snooze;
         String title = event.getString("title", "");
         String body = event.getString("body", "");
@@ -439,13 +445,15 @@ public final class AlertScheduler {
                 if (!path.isEmpty()) source = Uri.parse(path);
             }
             return TimedAlerts.present(context, turn, settings, prayer, title, body, source,
-                    source == null && options.timed() ? null : silent ? QUIET_CHANNEL : channel, options);
+                    source == null && options.timed() ? null : silent ? QUIET_CHANNEL : channel, options,
+                    null, null, event.getLong("before"));
         }
         if (type == WAKE || type == REMINDER) {
             String fallback = quiet || !timelyAudio ? QUIET_CHANNEL : channel;
             Uri source = reminderPlayback(manager, selected, fallback, timelyAudio);
             return TimedAlerts.present(context, turn, settings, null, title, body, source, fallback, AlertOptions.LEGACY,
-                    null, type == WAKE ? new ReminderScene(ReminderScene.Kind.SUHOOR, 0) : null);
+                    null, type == WAKE ? new ReminderScene(ReminderScene.Kind.SUHOOR, 0) : null,
+                    type == WAKE ? event.getLong("presetDeadline") : 0L);
         }
         if (tone == AppSettings.Tone.OFF) return false;
         String recording = type == ADHAN ? settings.adhanUriFor(prayer) : settings.iqamaSoundFor(prayer);
@@ -474,7 +482,8 @@ public final class AlertScheduler {
                                                    PrayerEngine.Prayer prayer, int moves) {
         NotificationChannel popup = manager.getNotificationChannel(POPUP_CHANNEL);
         if (popup == null || popup.getImportance() == NotificationManager.IMPORTANCE_NONE) return null;
-        Intent screen = AlertPresentation.screen(context, key, title, body, prayer.ordinal(), moves, null);
+        Intent screen = AlertPresentation.screen(context, key, title, body, prayer.ordinal(), moves, null)
+                .putExtra("playbackScreen", true);
         return PendingIntent.getActivity(context, 0, screen,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -498,13 +507,15 @@ public final class AlertScheduler {
                 event.getString("presetSound", "DEFAULT"));
         String customSound = event.getString("presetCustomSound", "");
         PresetReminders.Kind kind = AppSettings.readEnum(PresetReminders.Kind.SUNRISE, event.getString("presetKind", ""));
-        AlertOptions options = fasting ? settings.presetFasting.alertOptions()
+        boolean whiteWake = event.getBoolean(PresetReminders.WHITE_SUHOOR);
+        AlertOptions options = whiteWake ? settings.whiteSuhoor.alertOptions() : fasting ? settings.presetFasting.alertOptions()
                 : event.containsKey("presetKind") ? settings.presetDaily.get(kind).alertOptions() : AlertOptions.LEGACY;
         String channel = quiet || !timelyAudio || sound == AppSettings.ReminderSound.SILENT
                 ? QUIET_CHANNEL : ReminderAudio.channel(context, sound, customSound, base, fasting ? main.getName().toString() : title);
         Uri source = reminderPlayback(manager, main, channel, timelyAudio);
         return TimedAlerts.present(context, turn, settings, null, title, body, source,
-                source == null && options.timed() ? null : channel, options, null, ReminderScene.preset(event, kind));
+                source == null && options.timed() ? null : channel, options, null, ReminderScene.preset(event, kind),
+                whiteWake ? event.getLong("presetDeadline") : 0);
     }
 
     // Resolve the user's channel before deciding how to deliver the alert.
@@ -795,9 +806,19 @@ public final class AlertScheduler {
         PresetReminders.Fasting fasting = settings.presetFasting;
         String fast = fasting.reason(day, lunar);
         ZonedDateTime dawn = times.get(PrayerEngine.Prayer.FAJR);
+        var suhoor = settings.whiteSuhoor;
+        ZonedDateTime wakeAt = fasting.enabled() && suhoor.enabled() && !suhoor.reason(day, lunar).isEmpty()
+                ? suhoor.time(day, settings, previousPrayers, dawn) : null;
+        if (wakeAt != null) {
+            Bundle wake = presetEvent(day + "/whiteSuhoor", tr("وقت السحور") + " · " + tr("الأيام البيض"),
+                    tr("الفجر الساعة ") + ClockFormat.time(settings, dawn), suhoor.sound(), true, true);
+            wake.putBoolean(PresetReminders.WHITE_SUHOOR, true);
+            wake.putLong("presetDeadline", epoch(dawn));
+            add(timeline, epoch(wakeAt), wake);
+        }
         if (fasting.enabled() && !fast.isEmpty()) {
             ZonedDateTime at = fasting.time(day, settings, previousPrayers, dawn);
-            if (at != null) {
+            if (at != null && !at.equals(wakeAt)) {
                 Bundle alert = presetEvent(day + "/fasting", "", fast, fasting.sound(), true, false);
                 alert.putLong("fastingDate", day.toEpochDay());
                 // Use the fast itself, even if its reminder rings the previous evening.
@@ -810,11 +831,13 @@ public final class AlertScheduler {
                 add(timeline, epoch(at), alert);
             }
         }
-        if (settings.suhoorAlarm && (lunar.month == 9 || !fast.isEmpty())) {
+        if (settings.suhoorAlarm && dawn != null && (lunar.month == 9 || !fast.isEmpty())
+                && !dawn.plusMinutes(settings.suhoorOffset()).equals(wakeAt)) {
             int offset = settings.suhoorOffset();
             String title = tr(offset < 0 ? "وقت السحور" : "تذكير بالسحور");
-            add(timeline, epoch(dawn.plusMinutes(offset)),
-                    event(WAKE, day + "/suhoor", title, tr("الفجر الساعة ") + ClockFormat.time(settings, dawn)));
+            Bundle wake = event(WAKE, day + "/suhoor", title, tr("الفجر الساعة ") + ClockFormat.time(settings, dawn));
+            if (offset < 0) wake.putLong("presetDeadline", epoch(dawn));
+            add(timeline, epoch(dawn.plusMinutes(offset)), wake);
         }
     }
 
@@ -921,16 +944,6 @@ public final class AlertScheduler {
                     && !AppSettings.ReminderSound.SILENT.name().equals(event.getString("presetSound"))) return true;
         }
         return false;
-    }
-
-    private static void pruneDeliveredEvents(Context context, long now) {
-        SharedPreferences deliveries = context.getSharedPreferences(DELIVERY_STORE, Context.MODE_PRIVATE);
-        SharedPreferences.Editor edit = deliveries.edit();
-        for (Map.Entry<String, ?> item : deliveries.getAll().entrySet()) {
-            Object at = item.getValue();
-            if (at instanceof Long && (Long) at < now - 8 * 24 * 60 * MINUTE_MS) edit.remove(item.getKey());
-        }
-        edit.apply();
     }
 
     static final class Plan {

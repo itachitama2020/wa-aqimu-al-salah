@@ -63,6 +63,89 @@ public class PresetRemindersTest {
         settings = new AppSettings(application);
     }
 
+    @Test public void whiteSuhoorHasItsOwnTimeSoundAndFajrDeadlineAndAvoidsDuplicateWakeups() {
+        settings.presetFasting = new PresetReminders.Fasting(true, PresetReminders.Fast.WHITE_DAYS.bit(),
+                19 * 60 + 7, new PresetReminders.Sound(SILENT, ""));
+        assertFalse(settings.whiteSuhoor.enabled());
+        settings.whiteSuhoor = settings.whiteSuhoor.withEnabled(true).withOffset(-42)
+                .withSound(new PresetReminders.Sound(ADHAN, ""));
+        settings.suhoorAlarm = true;
+        settings.suhoorMinutes = 42;
+        settings.save();
+        settings.reload();
+        assertTrue(settings.whiteSuhoor.alertOptions().timed());
+        assertEquals(SILENT, settings.presetFasting.sound().type());
+        assertEquals(ADHAN, settings.whiteSuhoor.sound().type());
+        var first = lunarDay(1448, 7, 13);
+        var plan = AlertScheduler.plan(settings, first, true, false, false);
+        for (int i = 0; i < 3; i++) {
+            var day = first.plusDays(i);
+            long previous = day.minusDays(1).atTime(19, 7).atZone(settings.zone()).toInstant().toEpochMilli();
+            assertTrue(plan.timeline.get(previous).stream()
+                    .anyMatch(e -> (day + "/fasting").equals(e.getString("key"))));
+            var fajr = settings.prayerTimes(day).get(PrayerEngine.Prayer.FAJR);
+            var alarms = plan.timeline.get(fajr.minusMinutes(42).toInstant().toEpochMilli());
+            var wake = alarms.stream().filter(e -> e.getBoolean(PresetReminders.WHITE_SUHOOR))
+                    .findFirst().orElseThrow();
+            assertTrue(wake.getBoolean("presetWake"));
+            assertEquals(ADHAN.name(), wake.getString("presetSound"));
+            assertEquals(fajr.toInstant().toEpochMilli(), wake.getLong("presetDeadline"));
+            assertFalse(alarms.stream().anyMatch(e -> (day + "/suhoor").equals(e.getString("key"))));
+        }
+        settings.presetFasting = settings.presetFasting.withDays(0);
+        assertTrue(PresetReminders.fastingEnabled(settings));
+        assertEquals(3, whiteWakeCount(first));
+        assertEquals(0, whiteWakeCount(lunarDay(1448, 9, 13)));
+        assertEquals(2, whiteWakeCount(lunarDay(1448, 12, 13)));
+        settings.presetFasting = settings.presetFasting.withEnabled(false);
+        assertEquals(0, whiteWakeCount(first));
+    }
+
+    private long whiteWakeCount(LocalDate day) {
+        return AlertScheduler.plan(settings, day, true, false, false).timeline.values().stream()
+                .flatMap(java.util.Collection::stream).filter(e -> e.getBoolean(PresetReminders.WHITE_SUHOOR)).count();
+    }
+
+    @Test public void whiteSuhoorRejectsInvalidOffsetsAndUnrelatedDays() throws Exception {
+        String key = PresetReminders.WHITE_SUHOOR;
+        var valid = new org.json.JSONObject(settings.snapshot().getString(key));
+        assertTrue(PresetReminders.validStored(key, valid.toString()));
+        assertFalse(PresetReminders.validStored(key, valid.put("offset", 0).toString()));
+        assertFalse(PresetReminders.validStored(key, valid.put("offset", -15)
+                .put("days", PresetReminders.Fast.MONDAY.bit()).toString()));
+    }
+
+    @Test public void whiteSuhoorCanBeEnabledAloneAndEditedAcrossRotation() {
+        settings.presetFasting = settings.presetFasting.withEnabled(true).withDays(0);
+        settings.save();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            activity.openTab(2);
+            PresetReminderPages.showFasting(activity, activity.ui::showDialog);
+            View body = activity.findViewById(android.R.id.content);
+            assertFalse(editOffset(activity, body, -35).isEnabled());
+            find(body, view -> view instanceof CheckBox box
+                    && activity.getString(R.string.white_suhoor_enabled).contentEquals(box.getText())).performClick();
+            editOffset(activity, body, -35).performClick();
+            View picker = ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView();
+            var minutes = wheel(activity, picker, R.string.prayer_offset_minutes);
+            assertEquals(1, minutes.getMinValue());
+            minutes.setValue(44);
+            controller.recreate();
+            shadowOf(Looper.getMainLooper()).idle();
+            var dialog = ShadowAlertDialog.getLatestAlertDialog();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            var restored = controller.get();
+            find(restored.findViewById(android.R.id.content), view -> view instanceof TextView button
+                    && restored.getString(R.string.settings_save).contentEquals(button.getText())).performClick();
+            var saved = new AppSettings(restored);
+            assertEquals(-44, saved.whiteSuhoor.offset());
+            assertTrue(saved.whiteSuhoor.enabled());
+            assertEquals(0, saved.presetFasting.days());
+        }
+    }
+
     @Test public void migratesLegacyFastingSunriseAndSuhoorWithoutMovingTheirTimes() throws Exception {
         application.getSharedPreferences(AppSettings.STORE, Context.MODE_PRIVATE).edit()
                 .putBoolean("fastingOccasions", true).putBoolean("fastingWeekdays", true)

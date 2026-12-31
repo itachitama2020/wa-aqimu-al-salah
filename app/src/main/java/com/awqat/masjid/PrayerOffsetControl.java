@@ -113,7 +113,7 @@ final class PrayerOffsetControl extends LinearLayout {
         private boolean earlierThanPrayer;
 
         Editor(Bundle saved) {
-            earlierThanPrayer = minimum < 0 && (maximum == 0 || (saved == null
+            earlierThanPrayer = minimum < 0 && (maximum <= 0 || (saved == null
                     ? value <= 0 : saved.getBoolean("before")));
             int magnitude = Math.abs(value);
             LinearLayout form = ui.column();
@@ -192,6 +192,7 @@ final class PrayerOffsetControl extends LinearLayout {
         private void limitMinutes(int minute) {
             int limit = earlierThanPrayer ? -minimum : maximum;
             int remaining = limit - hours.getValue() * MINUTES_PER_HOUR;
+            minutes.setMinValue(hours.getValue() == 0 && maximum < 0 ? -maximum : 0);
             minutes.setMaxValue(Math.min(MINUTES_PER_HOUR - 1, remaining));
             minutes.setValue(Math.min(minute, minutes.getMaxValue()));
         }

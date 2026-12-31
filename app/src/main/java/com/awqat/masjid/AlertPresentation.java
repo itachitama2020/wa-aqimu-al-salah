@@ -25,6 +25,7 @@ final class AlertPresentation {
                 .authority(context.getPackageName()).appendPath(id).build();
         Intent intent = new Intent(context, AdhanScreen.class).setData(uri)
                 .putExtra("title", title).putExtra("body", body)
+                .putExtra("playbackScreen", context instanceof AdhanService)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (timed == null) {
             return intent.putExtra("alertKind", "adhan").putExtra("prayer", prayer)

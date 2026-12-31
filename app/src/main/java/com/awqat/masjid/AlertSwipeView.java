@@ -115,6 +115,13 @@ final class AlertSwipeView extends View {
         reset();
     }
 
+    void expireSnooze() {
+        if (!gesture.snoozable || finished) return;
+        gesture.snoozable = false;
+        updateHint();
+        sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+    }
+
     @Override protected void onDetachedFromWindow() {
         reset();
         super.onDetachedFromWindow();

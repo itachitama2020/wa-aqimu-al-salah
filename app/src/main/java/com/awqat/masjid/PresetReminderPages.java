@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -100,6 +101,7 @@ final class PresetReminderPages {
         private AlertDialog timeDialog;
         private TimePicker timePicker;
         private PrayerOffsetControl fastingOffset;
+        private PrayerOffsetControl suhoorOffset;
         private final Map<PresetReminders.Kind, PrayerOffsetControl> dailyOffsets =
                 new EnumMap<>(PresetReminders.Kind.class);
         private PresetReminders.Kind timingKind;
@@ -199,6 +201,7 @@ final class PresetReminderPages {
                 state.putBundle("editor", editor);
             } else {
                 if (fastingOffset != null) captureOffsetState(state, "fasting", fastingOffset);
+                if (suhoorOffset != null) captureOffsetState(state, PresetReminders.WHITE_SUHOOR, suhoorOffset);
                 for (var entry : dailyOffsets.entrySet()) {
                     captureOffsetState(state, entry.getKey().name(), entry.getValue());
                 }
@@ -220,6 +223,10 @@ final class PresetReminderPages {
             restoredEditor = null;
             if (editor == null) return;
             String target = editor.getString("kind", "fasting");
+            if (PresetReminders.WHITE_SUHOOR.equals(target)) {
+                if (suhoorOffset != null) suhoorOffset.restoreEditor(editor.getBundle("offsetPicker"));
+                return;
+            }
             PresetReminders.Kind kind = "fasting".equals(target) ? null : PresetReminders.Kind.valueOf(target);
             if (editor.containsKey("clock")) {
                 time(kind, editor.getInt("clock"));
@@ -236,6 +243,7 @@ final class PresetReminderPages {
             draft.saveChanges(baseline);
             AppSettings persisted = new AppSettings(activity);
             activity.settings.presetFasting = persisted.presetFasting;
+            activity.settings.whiteSuhoor = persisted.whiteSuhoor;
             activity.settings.presetDaily = persisted.presetDaily;
             activity.refreshSchedule();
             destroy(activity);
@@ -256,6 +264,8 @@ final class PresetReminderPages {
         private void clearOffsetControls() {
             if (fastingOffset != null) fastingOffset.dismissEditor();
             fastingOffset = null;
+            if (suhoorOffset != null) suhoorOffset.dismissEditor();
+            suhoorOffset = null;
             for (PrayerOffsetControl control : dailyOffsets.values()) control.dismissEditor();
             dailyOffsets.clear();
         }
@@ -263,7 +273,18 @@ final class PresetReminderPages {
         private void renderFasting() {
             PresetReminders.Fasting value = draft.presetFasting;
             check(R.string.preset_fasting_enabled, value.enabled(), next -> replaceFasting(draft.presetFasting.withEnabled(next)));
-            if (!value.enabled()) return;
+            int firstSetting = body.getChildCount();
+            heading(R.string.preset_fasting_days);
+            for (PresetReminders.Fast day : PresetReminders.Fast.values()) {
+                check(day.label, value.included(day), included -> {
+                    PresetReminders.Fasting current = draft.presetFasting;
+                    int days = included ? current.days() | day.bit() : current.days() & ~day.bit();
+                    draft.presetFasting = current.withDays(days);
+                    updateSaveVisibility();
+                });
+            }
+            ui.line(body);
+            heading(R.string.fasting_selected_reminder);
             action(R.string.preset_anchor, fastingAnchorLabel(value.anchor()), () -> chooseFastingAnchor(draft.presetFasting));
             if (value.anchor() == PresetReminders.FastingAnchor.CLOCK) {
                 action(R.string.preset_fasting_time, clock(value.clock()), () -> time(null, value.clock()));
@@ -278,19 +299,47 @@ final class PresetReminderPages {
                 }
             }
             action(R.string.preset_sound, soundLabel(value.sound()), () -> chooseSound(null, value.sound()));
-            new AlertOptionControls(activity, body, value.alertOptions(), true, next -> {
+            if (!value.enabled()) disableFrom(firstSetting);
+            new AlertOptionControls(activity, body, value.alertOptions(), value.enabled(), next -> {
                 draft.presetFasting = draft.presetFasting.withAlertOptions(next);
                 updateSaveVisibility();
             });
             ui.line(body);
-            heading(R.string.preset_fasting_days);
-            for (PresetReminders.Fast day : PresetReminders.Fast.values()) {
-                check(day.label, value.included(day), included -> {
-                    PresetReminders.Fasting current = draft.presetFasting;
-                    int days = included ? current.days() | day.bit() : current.days() & ~day.bit();
-                    draft.presetFasting = current.withDays(days);
-                    updateSaveVisibility();
-                });
+            renderWhiteSuhoor(value.enabled());
+        }
+
+        private void renderWhiteSuhoor(boolean active) {
+            var rule = draft.whiteSuhoor;
+            int firstSetting = body.getChildCount();
+            check(R.string.white_suhoor_enabled, rule.enabled(), enabled -> {
+                draft.whiteSuhoor = draft.whiteSuhoor.withEnabled(enabled);
+                render();
+            });
+            suhoorOffset = relativeTime(R.string.white_suhoor_lead, -1, rule.offset(), minutes -> {
+                draft.whiteSuhoor = draft.whiteSuhoor.withOffset(minutes);
+                updateSaveVisibility();
+            });
+            action(R.string.white_suhoor_sound, soundLabel(rule.sound()),
+                    () -> chooseSoundFor(PresetReminders.WHITE_SUHOOR, rule.sound()));
+            if (!active || !rule.enabled()) disableFrom(active ? firstSetting + 1 : firstSetting);
+            new AlertOptionControls(activity, body, rule.alertOptions(), active && rule.enabled(), next -> {
+                draft.whiteSuhoor = draft.whiteSuhoor.withAlertOptions(next);
+                updateSaveVisibility();
+            });
+        }
+
+        private void disableFrom(int first) {
+            for (int index = first; index < body.getChildCount(); index++) {
+                View row = body.getChildAt(index);
+                row.setAlpha(.42f);
+                disable(row);
+            }
+        }
+
+        private void disable(View view) {
+            view.setEnabled(false);
+            if (view instanceof ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) disable(group.getChildAt(i));
             }
         }
 
@@ -487,6 +536,10 @@ final class PresetReminderPages {
         }
 
         private void chooseSound(PresetReminders.Kind kind, PresetReminders.Sound value) {
+            chooseSoundFor(kind == null ? "fasting" : kind.name(), value);
+        }
+
+        private void chooseSoundFor(String target, PresetReminders.Sound value) {
             AppSettings.ReminderSound[] sounds = AppSettings.ReminderSound.values();
             String[] names = new String[sounds.length];
             for (int index = 0; index < sounds.length; index++) names[index] = ReminderSoundPicker.label(activity, sounds[index], "");
@@ -495,7 +548,7 @@ final class PresetReminderPages {
                         choice.dismiss();
                         AppSettings.ReminderSound selected = sounds[index];
                         if (selected == AppSettings.ReminderSound.CUSTOM) {
-                            pendingSound = kind == null ? "fasting" : kind.name();
+                            pendingSound = target;
                             try {
                                 activity.startActivityForResult(
                                         ReminderSoundPicker.deviceIntent(activity, value.type(), value.custom()), SOUND_REQUEST);
@@ -504,7 +557,7 @@ final class PresetReminderPages {
                                 activity.toast(activity.getString(R.string.preset_sound_unavailable));
                             }
                         } else {
-                            setSound(kind, new PresetReminders.Sound(selected, ""));
+                            setSound(target, new PresetReminders.Sound(selected, ""));
                         }
                     }).setNegativeButton(android.R.string.cancel, null).create());
         }
@@ -518,13 +571,17 @@ final class PresetReminderPages {
                 activity.toast(activity.getString(R.string.preset_orphan_sound));
                 return;
             }
-            setSound(target.equals("fasting") ? null : PresetReminders.Kind.valueOf(target), selected);
+            setSound(target, selected);
         }
 
-        private void setSound(PresetReminders.Kind kind, PresetReminders.Sound sound) {
-            if (kind == null) {
+        private void setSound(String target, PresetReminders.Sound sound) {
+            if (PresetReminders.WHITE_SUHOOR.equals(target)) {
+                draft.whiteSuhoor = draft.whiteSuhoor.withSound(sound);
+                render();
+            } else if (target.equals("fasting")) {
                 replaceFasting(draft.presetFasting.withSound(sound));
             } else {
+                var kind = PresetReminders.Kind.valueOf(target);
                 PresetReminders.Daily value = draft.presetDaily.get(kind);
                 replaceDaily(kind, new PresetReminders.Daily(value.enabled(), value.anchor(), value.offset(), value.clock(),
                         value.days(), sound, value.alertOptions()));

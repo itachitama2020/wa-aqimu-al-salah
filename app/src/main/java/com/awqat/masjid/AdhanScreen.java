@@ -20,6 +20,10 @@ public final class AdhanScreen extends LocalizedActivity {
         AppSettings settings = new AppSettings(this);
         boolean dark = applyAppearance(settings);
         super.onCreate(state);
+        if (!validSession()) {
+            finish();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
@@ -39,7 +43,7 @@ public final class AdhanScreen extends LocalizedActivity {
         screen.setGravity(Gravity.CENTER);
         backdrop.addView(screen);
         Ui.insetPage(getWindow(), screen, true);
-        boolean snoozable = data != null && TimedAlerts.canSnooze(data.getInt("snoozes"), data.getInt("limit"));
+        boolean snoozable = data != null && TimedAlerts.canSnooze(data, System.currentTimeMillis());
         if (wide) screen.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout contents = ui.column();
         contents.setGravity(Gravity.CENTER);
@@ -105,6 +109,9 @@ public final class AdhanScreen extends LocalizedActivity {
         });
         setContentView(backdrop);
         AlertPresentation.attach(this);
+        if (data != null && data.containsKey("screenSound")) {
+            soundExpiry = new NotificationSoundExpiry(this, data);
+        }
         screen.requestApplyInsets();
     }
 
@@ -207,19 +214,43 @@ public final class AdhanScreen extends LocalizedActivity {
         return text;
     }
 
+    private NotificationSoundExpiry soundExpiry;
+    private final Runnable expireSnooze = () -> swipe.expireSnooze();
+
+    private boolean validSession() {
+        Bundle data = getIntent().getBundleExtra(TimedAlerts.SERVICE_DATA);
+        if (data != null && !TimedAlerts.isCurrent(this, data)) return false;
+        return !getIntent().getBooleanExtra("playbackScreen", false)
+                || AdhanService.ownsScreen(getIntent().getStringExtra("key"), data);
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        if (!validSession()) {
+            finish();
+            return;
+        }
+        if (soundExpiry != null) soundExpiry.refresh();
         Bundle data = getIntent().getBundleExtra(TimedAlerts.SERVICE_DATA);
-        if (data != null && !TimedAlerts.isCurrent(this, data)) finish();
+        if (swipe != null && data != null && data.containsKey("alertDeadline")) {
+            long left = data.getLong("alertDeadline") - System.currentTimeMillis()
+                    - java.util.concurrent.TimeUnit.MINUTES.toMillis(data.getInt("minutes"));
+            if (left <= 0) swipe.expireSnooze();
+            else swipe.postDelayed(expireSnooze, left);
+        }
     }
 
     @Override protected void onDestroy() {
+        if (soundExpiry != null) soundExpiry.cancel();
         AlertPresentation.detach(this);
         super.onDestroy();
     }
 
     @Override protected void onPause() {
-        if (swipe != null) swipe.reset();
+        if (swipe != null) {
+            swipe.removeCallbacks(expireSnooze);
+            swipe.reset();
+        }
         super.onPause();
     }
 }

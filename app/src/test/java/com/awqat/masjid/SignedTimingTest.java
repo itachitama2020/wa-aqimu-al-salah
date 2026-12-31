@@ -363,7 +363,9 @@ public final class SignedTimingTest {
                 CueSounds.playbackPath(context, restored.iqamaSoundFor(DHUHR)));
 
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
-        LocalDate date = LocalDate.of(2026, 12, 11);
+        // The presentation layer also checks the live wall clock against prayer time.
+        LocalDate date = LocalDate.now(restored.zone()).with(
+                java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.FRIDAY));
         ZonedDateTime early = restored.prayerTimes(date).get(FAJR).plusMinutes(restored.earlyOffsetFor(FAJR));
         long time = epoch(early);
         deliverAt(context, time);
@@ -385,6 +387,7 @@ public final class SignedTimingTest {
         assertEquals("early", data.getString("alertKind"));
         assertEquals(ASR.ordinal(), data.getInt("prayer"));
         assertEquals(8, data.getInt("stopMoves"));
+        assertEquals(epoch(restored.prayerTimes(date).get(ASR)), data.getLong("alertDeadline"));
         Robolectric.buildService(AdhanService.class, playback).create().startCommand(0, 1).destroy();
     }
 

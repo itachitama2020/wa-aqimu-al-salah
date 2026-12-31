@@ -20,6 +20,7 @@ record ReminderScene(Kind kind, int day) {
     }
 
     static ReminderScene preset(Bundle event, PresetReminders.Kind kind) {
+        if (event.getBoolean(PresetReminders.WHITE_SUHOOR)) return new ReminderScene(Kind.SUHOOR, 0);
         if (event.getBoolean("presetFasting")) {
             return event.getBoolean("whiteDays") ? new ReminderScene(Kind.WHITE_DAYS, 15)
                     : new ReminderScene(Kind.FASTING, 0);

@@ -7,4 +7,8 @@
     <string name="preset_fasting_previous_offset_hint">Alerts after Fajr on the fasting day are skipped.</string>
     <string name="preset_fasting_today_alert">Fasting reminder for today</string>
     <string name="preset_fasting_generic_alert">Fasting reminder</string>
+    <string name="fasting_selected_reminder">Fasting reminder for selected days</string>
+    <string name="white_suhoor_enabled">Separate suhoor alarm for the White Days</string>
+    <string name="white_suhoor_lead">Before Fajr on the fasting day</string>
+    <string name="white_suhoor_sound">Suhoor alarm sound</string>
 </resources>

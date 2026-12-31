@@ -136,6 +136,70 @@ public class SunriseAlertsTest {
         assertFalse(deliver(sunrise.plusMinutes(12), AFTER).getBoolean("useScreen"));
     }
 
+    @Test public void beforeSunriseUsesOriginalDeadlineAndRejectsLateSnoozes() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        var settings = new AppSettings(app);
+        var options = new AlertOptions(60, 5, AlertOptions.UNLIMITED, 0);
+        var before = settings.sunrise(BEFORE).withEnabled(true).withMinutes(10).withAlertOptions(options);
+        settings.setSunrise(BEFORE, before);
+        settings.save();
+        long now = System.currentTimeMillis();
+        long origin = now - 8 * 60_000L;
+        long deadline = now + 2 * 60_000L;
+        assertEquals(deadline, before.deadline(origin));
+        assertEquals(0L, settings.sunrise(AT).deadline(origin));
+        assertEquals(0L, settings.sunrise(AFTER).deadline(origin));
+        String key = SunriseAlerts.key(settings, monday, BEFORE);
+        AlertScheduler.registerChannels(app);
+        var turn = new TimedAlerts.Turn(key, origin, 2);
+        assertTrue(TimedAlerts.present(app, turn, settings, null, "A", "B",
+                ReminderAudio.bundled(app, "bird_soft"), null, options, before, null));
+        var playback = shadowOf(app).getNextStartedService();
+        assertNotNull(playback);
+        assertEquals(deadline, playback.getLongExtra("clipDeadline", 0));
+        var data = playback.getBundleExtra(TimedAlerts.SERVICE_DATA);
+        assertEquals(deadline, data.getLong("alertDeadline"));
+        assertTrue(TimedAlerts.canSnooze(data, deadline - 300_001L));
+        assertFalse(TimedAlerts.canSnooze(data, deadline - 300_000L));
+        assertFalse(TimedAlerts.complete(app, data, true));
+        assertFalse(app.getSharedPreferences("active_timed_alert", 0).contains("scheduled/" + data.getString("token")));
+        assertEquals(1, TimedAlerts.build(app, "A", "B", data, true, TimedAlerts.CHANNEL).actions.length);
+        var service = Robolectric.buildService(AdhanService.class, playback).create().startCommand(0, 1);
+        service.destroy();
+    }
+
+    @Test public void openScreenDropsSnoozeArrowsWhenNextSnoozeWouldCrossSunrise() {
+        var data = new TimedAlerts.Turn("sunrise", 1, 0).control(AlertOptions.DEFAULT);
+        data.putLong("alertDeadline", System.currentTimeMillis() + 305_000L);
+        app.getSharedPreferences("active_timed_alert", 0).edit()
+                .putLong(data.getString("token"), Long.MAX_VALUE).apply();
+        var intent = AlertPresentation.screen(app, "sunrise", "A", "B", -1, 1, data);
+        intent.putExtra("stopMoves", 1);
+        try (var activity = Robolectric.buildActivity(AdhanScreen.class, intent).setup()) {
+            AlertSwipeView swipe = org.robolectric.util.ReflectionHelpers.getField(activity.get(), "swipe");
+            for (int i = 0; i < 4; i++) assertTrue(swipe.showsArrow(i));
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6));
+            int visible = 0;
+            for (int i = 0; i < 4; i++) if (swipe.showsArrow(i)) visible++;
+            assertEquals(1, visible);
+            assertFalse(activity.get().isFinishing());
+        }
+    }
+
+    @Test public void delayedReplayCannotRevivePreSunriseAlertAtSunrise() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        var settings = new AppSettings(app);
+        settings.setSunrise(BEFORE, settings.sunrise(BEFORE).withEnabled(true).withMinutes(10));
+        settings.save();
+        long sunrise = settings.prayerTimes(monday).get(PrayerEngine.Prayer.SUNRISE).toInstant().toEpochMilli();
+        AlertScheduler.registerChannels(app);
+        var turn = new TimedAlerts.Turn(SunriseAlerts.key(settings, monday, BEFORE), sunrise - 600_000L, 1);
+        AlertScheduler.deliverSnooze(app, turn, sunrise - 500, sunrise);
+        assertNull(shadowOf(app).getNextStartedService());
+        assertNull(shadowOf(app.getSystemService(android.app.NotificationManager.class))
+                .getNotification(turn.key(), AlertScheduler.NOTIFICATION_ID));
+    }
+
     @Test public void silentAndExpiredSunriseDoNotStartPlayback() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
         var settings = new AppSettings(app);

@@ -49,6 +49,11 @@ final class TimedAlerts {
         return used >= 0 && used < Integer.MAX_VALUE && (limit == 0 || used < limit);
     }
 
+    static boolean canSnooze(Bundle data, long now) {
+        return canSnooze(data.getInt("snoozes"), data.getInt("limit"))
+                && now + TimeUnit.MINUTES.toMillis(data.getInt("minutes")) < data.getLong("alertDeadline", Long.MAX_VALUE);
+    }
+
     static boolean present(Context context, Turn turn, AppSettings settings, PrayerEngine.Prayer earlyPrayer,
                            String title, String body, Uri path, String fallbackChannel, AlertOptions options) {
         return present(context, turn, settings, earlyPrayer, title, body, path, fallbackChannel, options, null, null);
@@ -57,6 +62,13 @@ final class TimedAlerts {
     static boolean present(Context context, Turn turn, AppSettings settings, PrayerEngine.Prayer earlyPrayer,
                            String title, String body, Uri path, String fallbackChannel, AlertOptions options,
                            SunriseAlerts.Rule sunrise, ReminderScene scene) {
+        return present(context, turn, settings, earlyPrayer, title, body, path, fallbackChannel,
+                options, sunrise, scene, sunrise == null ? 0L : sunrise.deadline(turn.origin()));
+    }
+
+    static boolean present(Context context, Turn turn, AppSettings settings, PrayerEngine.Prayer earlyPrayer,
+                           String title, String body, Uri path, String fallbackChannel, AlertOptions options,
+                           SunriseAlerts.Rule sunrise, ReminderScene scene, long deadline) {
         if (!PrayerNotifications.allowed(context)) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return false;
@@ -73,6 +85,10 @@ final class TimedAlerts {
         data.putInt("prayer", early ? earlyPrayer.ordinal() : -1);
         data.putInt("stopMoves", early ? settings.earlyStopMoves : settings.stopMoves);
         if (scene != null) scene.write(data);
+        if (deadline > 0 && deadline < Long.MAX_VALUE) {
+            if (System.currentTimeMillis() >= deadline) return false;
+            data.putLong("alertDeadline", deadline);
+        }
         if (sunrise != null) {
             data.putString("alertKind", "sunrise");
             data.putString("sunriseSlot", sunrise.slot().name());
@@ -103,7 +119,13 @@ final class TimedAlerts {
                         context.getString(R.string.swipe_channel) + " · " + soundChannel.getName());
                 if (!ALARM_CHANNEL.equals(screenChannel)) selected = screenChannel;
             }
-            data.putBoolean("nativeSound", !AlertScheduler.QUIET_CHANNEL.equals(selected));
+            var actual = manager.getNotificationChannel(selected);
+            Uri sound = actual == null ? null : actual.getSound();
+            data.putBoolean("nativeSound", sound != null && !AlertScheduler.QUIET_CHANNEL.equals(selected));
+            if (data.getBoolean("useScreen") && data.getBoolean("nativeSound")) {
+                data.putString("screenSound", sound.toString());
+                data.putLong("soundPostedAt", android.os.SystemClock.elapsedRealtime());
+            }
             return show(context, title, body, data, selected) && data.getBoolean("nativeSound");
         }
         if (path != null && AdhanService.playTimedAlert(context, turn.key(), title, body, path, options, data)) return true;
@@ -138,7 +160,7 @@ final class TimedAlerts {
                 .setDeleteIntent(dismiss)
                 .addAction(new Notification.Action.Builder(null, localized.getString(R.string.timed_alert_dismiss),
                         dismiss).build());
-        if (useScreen) {
+        if (useScreen && (audible || data.getBoolean("nativeSound"))) {
             Intent intent = AlertPresentation.screen(context, data.getString("key"), title, body, -1, 0, data);
             PendingIntent screen = PendingIntent.getActivity(context, 0, intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -154,8 +176,10 @@ final class TimedAlerts {
         if (audible && Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
-        if (!audible) builder.setTimeoutAfter(CONTROL_LIFETIME / 2);
-        if (canSnooze(data.getInt("snoozes"), data.getInt("limit"))) {
+        long now = System.currentTimeMillis();
+        if (!audible) builder.setTimeoutAfter(Math.max(1L, Math.min(CONTROL_LIFETIME / 2,
+                data.getLong("alertDeadline", Long.MAX_VALUE) - now)));
+        if (canSnooze(data, now)) {
             builder.addAction(new Notification.Action.Builder(null, localized.getString(R.string.timed_alert_snooze),
                     action(context, SNOOZE, data, false)).build());
         }
@@ -165,7 +189,10 @@ final class TimedAlerts {
     static void showFinished(Context context, String title, String body, Bundle data) {
         if (!isCurrent(context, data) || !PrayerNotifications.allowed(context)
                 || !SunriseAlerts.isEvent(data.getString("key")) && !PrayerNotifications.extraNoticesEnabled(context)) return;
-        show(context, title, body, data, CHANNEL);
+        // Keep the snooze action available without re-opening a finished playback.
+        Bundle controls = new Bundle(data);
+        controls.putBoolean("useScreen", false);
+        show(context, title, body, controls, CHANNEL);
     }
 
     private static int noticeId(String token) {
@@ -191,6 +218,8 @@ final class TimedAlerts {
         }
     }
 
+    static boolean isReplay(Intent intent) { return REPLAY.equals(intent.getAction()); }
+
     static boolean receive(Context context, Intent intent) {
         String command = intent.getAction();
         if (!STOP.equals(command) && !SNOOZE.equals(command) && !REPLAY.equals(command)) return false;
@@ -205,24 +234,29 @@ final class TimedAlerts {
             SharedPreferences store = preferences(context);
             if (when > 0 && store.getLong(scheduled, 0) == when && now >= when - 1_000) {
                 store.edit().remove(scheduled).apply();
-                if (now - when >= MAX_REPLAY_DELAY) return true;
+                if (now - when >= MAX_REPLAY_DELAY || now >= data.getLong("alertDeadline", Long.MAX_VALUE)) return true;
+                // Each snooze has its own token. A repeated broadcast must not ring twice.
+                if (!AlertDeliveryStore.claim(context, "snooze/" + token, now)) return true;
                 AlertScheduler.deliverSnooze(context,
                         new Turn(data.getString("key", ""), data.getLong("origin"), data.getInt("snoozes")), when, now);
             }
             return true;
         }
-        complete(context, data, SNOOZE.equals(command));
+        if (!complete(context, data, SNOOZE.equals(command))) {
+            android.widget.Toast.makeText(L10n.localized(context), R.string.swipe_failed,
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }
         return true;
     }
 
     private static boolean scheduleSnooze(Context context, Bundle data) {
         int used = data.getInt("snoozes");
-        int limit = data.getInt("limit");
         int minutes = data.getInt("minutes");
-        if (!canSnooze(used, limit) || minutes <= 0) return false;
+        long now = System.currentTimeMillis();
+        if (!canSnooze(data, now) || minutes <= 0) return false;
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         if (alarms == null) return false;
-        long at = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes);
+        long at = now + TimeUnit.MINUTES.toMillis(minutes);
         Bundle next = new Bundle(data);
         next.putInt("snoozes", used + 1);
         next.putLong("scheduledAt", at);
@@ -312,7 +346,9 @@ final class TimedAlerts {
 
     static boolean isCurrent(Context context, Bundle data) {
         String token = data.getString("token");
-        return token != null && preferences(context).getLong(token, 0) > System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        return token != null && now < data.getLong("alertDeadline", Long.MAX_VALUE)
+                && preferences(context).getLong(token, 0) > now;
     }
 
     private static SharedPreferences preferences(Context context) {

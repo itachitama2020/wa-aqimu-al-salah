@@ -7,7 +7,7 @@ final class AlertGesture {
     static final int MAX = 10;
     enum Result { NONE, STOP, SNOOZE }
     final int total;
-    final boolean snoozable;
+    boolean snoozable;
     private final Random random;
     private final int firstTarget;
     private int hits;
